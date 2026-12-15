@@ -1,0 +1,167 @@
+import crypto from 'node:crypto';
+import argon2 from 'argon2';
+import jwt from 'jsonwebtoken';
+import { env } from '../config/env.js';
+import { refreshTokenRepository, userRepository } from '../repositories/user.repository.js';
+import {
+  ConflictError,
+  UnauthorizedError,
+} from '../utils/errors.js';
+
+function hashToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function parseDurationMs(expiryStr) {
+  const match = /^(\d+)([smhd])$/.exec(expiryStr);
+  if (!match) return 7 * 24 * 60 * 60 * 1000;
+  const value = Number(match[1]);
+  const unit = match[2];
+  const multipliers = {
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+  };
+  return value * multipliers[unit];
+}
+
+export function serializeUser(user) {
+  return {
+    id: user._id.toString(),
+    fullName: user.fullName,
+    email: user.email,
+    profileMediaId: user.profileMediaId ? user.profileMediaId.toString() : null,
+    timezone: user.timezone,
+    themePreference: user.themePreference,
+    preferences: {
+      themePreference: user.themePreference,
+      notificationsEnabled: user.notificationsEnabled,
+      taskRemindersEnabled: user.taskRemindersEnabled,
+      dailyReminderEnabled: user.dailyReminderEnabled,
+      dailyReminderTime: user.dailyReminderTime,
+      notificationPrivacy: user.notificationPrivacy,
+      soundEnabled: user.soundEnabled,
+      vibrationEnabled: user.vibrationEnabled,
+    },
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}
+
+async function issueTokenPair(user) {
+  const jti = crypto.randomUUID();
+  const accessToken = jwt.sign(
+    { sub: user._id.toString(), type: 'access', jti },
+    env.JWT_ACCESS_SECRET,
+    { expiresIn: env.JWT_ACCESS_EXPIRY }
+  );
+
+  const refreshJti = crypto.randomUUID();
+  const refreshToken = jwt.sign(
+    { sub: user._id.toString(), type: 'refresh', jti: refreshJti },
+    env.JWT_REFRESH_SECRET,
+    { expiresIn: env.JWT_REFRESH_EXPIRY }
+  );
+
+  const expiresAt = new Date(Date.now() + parseDurationMs(env.JWT_REFRESH_EXPIRY));
+  await refreshTokenRepository.create({
+    userId: user._id,
+    tokenHash: hashToken(refreshToken),
+    expiresAt,
+  });
+
+  return {
+    accessToken,
+    refreshToken,
+    expiresIn: env.JWT_ACCESS_EXPIRY,
+  };
+}
+
+export const authService = {
+  async register({ fullName, email, password, timezone }) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const existing = await userRepository.findByEmail(normalizedEmail);
+    if (existing) {
+      throw new ConflictError('An account with this email already exists.');
+    }
+
+    const passwordHash = await argon2.hash(password, {
+      type: argon2.argon2id,
+      memoryCost: 19456,
+      timeCost: 2,
+      parallelism: 1,
+    });
+
+    const user = await userRepository.create({
+      fullName: fullName.trim(),
+      email: normalizedEmail,
+      passwordHash,
+      timezone: timezone || env.DEFAULT_TIMEZONE,
+    });
+
+    const tokens = await issueTokenPair(user);
+    return {
+      user: serializeUser(user),
+      tokens,
+    };
+  },
+
+  async login({ email, password }) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await userRepository.findByEmailWithPassword(normalizedEmail);
+    if (!user) {
+      throw new UnauthorizedError('Invalid email or password.', 'INVALID_CREDENTIALS');
+    }
+
+    const valid = await argon2.verify(user.passwordHash, password);
+    if (!valid) {
+      throw new UnauthorizedError('Invalid email or password.', 'INVALID_CREDENTIALS');
+    }
+
+    const tokens = await issueTokenPair(user);
+    return {
+      user: serializeUser(user),
+      tokens,
+    };
+  },
+
+  async refresh({ refreshToken }) {
+    let payload;
+    try {
+      payload = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET);
+    } catch {
+      throw new UnauthorizedError('Invalid or expired refresh token.', 'INVALID_REFRESH_TOKEN');
+    }
+
+    if (!payload?.sub || payload.type !== 'refresh') {
+      throw new UnauthorizedError('Invalid refresh token.', 'INVALID_REFRESH_TOKEN');
+    }
+
+    const tokenHash = hashToken(refreshToken);
+    const revokedRecord = await refreshTokenRepository.revokeAtomically(tokenHash);
+    if (!revokedRecord) {
+      const existing = await refreshTokenRepository.findByHash(tokenHash);
+      if (existing && existing.revokedAt) {
+        await refreshTokenRepository.revokeAllForUser(existing.userId);
+      }
+      throw new UnauthorizedError('Refresh session is no longer valid.', 'INVALID_REFRESH_TOKEN');
+    }
+
+    const user = await userRepository.findById(payload.sub);
+    if (!user) {
+      throw new UnauthorizedError('Account not found.', 'UNAUTHORIZED');
+    }
+
+    const tokens = await issueTokenPair(user);
+    return {
+      user: serializeUser(user),
+      tokens,
+    };
+  },
+
+  async logout({ refreshToken }) {
+    if (!refreshToken) return;
+    await refreshTokenRepository.revokeAtomically(hashToken(refreshToken));
+  },
+};

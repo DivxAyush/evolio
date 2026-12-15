@@ -1,0 +1,56 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/config/app_config.dart';
+import '../core/theme/app_theme.dart';
+import '../shared/providers/auth_provider.dart';
+import '../shared/providers/core_providers.dart';
+import 'app_router.dart';
+
+class EvolioApp extends ConsumerStatefulWidget {
+  const EvolioApp({super.key});
+
+  @override
+  ConsumerState<EvolioApp> createState() => _EvolioAppState();
+}
+
+class _EvolioAppState extends ConsumerState<EvolioApp> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(localNotificationServiceProvider).initialize(
+        onTap: (payload) {
+          final auth = ref.read(authProvider);
+          if (auth.status != AuthStatus.authenticated) return;
+
+          final router = ref.read(appRouterProvider);
+          final type = payload['type'] as String?;
+          final taskId = payload['taskId'] as String?;
+          final planId = payload['planId'] as String?;
+
+          if (type == 'TASK' && taskId != null && taskId.isNotEmpty) {
+            router.push('/tasks/$taskId${planId != null ? '?planId=$planId' : ''}');
+          } else {
+            router.go('/home');
+          }
+        },
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final themeMode = ref.watch(themeProvider);
+    final router = ref.watch(appRouterProvider);
+
+    return MaterialApp.router(
+      title: AppConfig.appName,
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
+      themeAnimationDuration: const Duration(milliseconds: 220),
+      routerConfig: router,
+    );
+  }
+}

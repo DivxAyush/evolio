@@ -1,0 +1,110 @@
+import argon2 from 'argon2';
+import { Achievement } from '../models/Achievement.js';
+import { DailyTask } from '../models/DailyTask.js';
+import { Task } from '../models/Task.js';
+import { TaskVersion } from '../models/TaskVersion.js';
+import { planRepository } from '../repositories/plan.repository.js';
+import { refreshTokenRepository, userRepository } from '../repositories/user.repository.js';
+import { NotFoundError, UnauthorizedError } from '../utils/errors.js';
+import { serializeUser } from './auth.service.js';
+import { mediaService } from './media.service.js';
+
+export const userService = {
+  async getProfile(userId) {
+    const user = await userRepository.findById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    return serializeUser(user);
+  },
+
+  async updateProfile(userId, { fullName, timezone, profileMediaId }) {
+    const existing = await userRepository.findById(userId);
+    if (!existing) throw new NotFoundError('User not found.');
+
+    const update = {};
+    if (fullName !== undefined) update.fullName = fullName.trim();
+    if (timezone !== undefined) update.timezone = timezone;
+
+    let previousMediaId = null;
+    if (profileMediaId !== undefined) {
+      if (profileMediaId !== null) {
+        await mediaService.assertMediaOwnership(profileMediaId, userId);
+      }
+      if (
+        existing.profileMediaId &&
+        existing.profileMediaId.toString() !== profileMediaId
+      ) {
+        previousMediaId = existing.profileMediaId;
+      }
+      update.profileMediaId = profileMediaId;
+    }
+
+    const updated = await userRepository.updateById(userId, { $set: update });
+
+    if (previousMediaId) {
+      await mediaService.deleteMediaIfUnreferenced(previousMediaId, userId);
+    }
+
+    return serializeUser(updated);
+  },
+
+  async updatePreferences(userId, prefs) {
+    const updated = await userRepository.updateById(userId, { $set: prefs });
+    if (!updated) throw new NotFoundError('User not found.');
+    return serializeUser(updated);
+  },
+
+  async getNotificationPreferences(userId) {
+    const user = await userRepository.findById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+    return {
+      notificationsEnabled: user.notificationsEnabled,
+      taskRemindersEnabled: user.taskRemindersEnabled,
+      dailyReminderEnabled: user.dailyReminderEnabled,
+      dailyReminderTime: user.dailyReminderTime,
+      notificationPrivacy: user.notificationPrivacy,
+      soundEnabled: user.soundEnabled,
+      vibrationEnabled: user.vibrationEnabled,
+    };
+  },
+
+  async changePassword(userId, { currentPassword, newPassword }) {
+    const user = await userRepository.findById(userId, '+passwordHash');
+    if (!user) throw new NotFoundError('User not found.');
+
+    const valid = await argon2.verify(user.passwordHash, currentPassword);
+    if (!valid) {
+      throw new UnauthorizedError('Current password is incorrect.', 'INVALID_PASSWORD');
+    }
+
+    const newHash = await argon2.hash(newPassword, {
+      type: argon2.argon2id,
+      memoryCost: 19456,
+      timeCost: 2,
+      parallelism: 1,
+    });
+
+    await userRepository.updateById(userId, { $set: { passwordHash: newHash } });
+    await refreshTokenRepository.revokeAllForUser(userId);
+  },
+
+  async deleteAccount(userId, { password }) {
+    const user = await userRepository.findById(userId, '+passwordHash');
+    if (!user) throw new NotFoundError('User not found.');
+
+    const valid = await argon2.verify(user.passwordHash, password);
+    if (!valid) {
+      throw new UnauthorizedError('Password confirmation failed.', 'INVALID_PASSWORD');
+    }
+
+    await mediaService.deleteAllUserMedia(userId);
+    await Promise.all([
+      Achievement.deleteMany({ userId }),
+      DailyTask.deleteMany({ userId }),
+      TaskVersion.deleteMany({ userId }),
+      Task.deleteMany({ userId }),
+      planRepository.deleteAllForUser(userId),
+      refreshTokenRepository.deleteAllForUser(userId),
+    ]);
+    await userRepository.deleteById(userId);
+  },
+};

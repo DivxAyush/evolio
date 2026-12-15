@@ -1,0 +1,406 @@
+import 'dart:io';
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../core/constants/app_constants.dart';
+import '../../core/theme/evolio_colors.dart';
+import '../../shared/providers/food_scan_provider.dart';
+import '../../shared/widgets/app_buttons.dart';
+import '../../shared/widgets/app_header.dart';
+
+class FoodScanScreen extends ConsumerStatefulWidget {
+  const FoodScanScreen({super.key});
+
+  @override
+  ConsumerState<FoodScanScreen> createState() => _FoodScanScreenState();
+}
+
+class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
+    with WidgetsBindingObserver {
+  CameraController? _controller;
+  List<CameraDescription> _cameras = [];
+  int _cameraIndex = 0;
+  FlashMode _flashMode = FlashMode.off;
+  bool _initializing = true;
+  bool _permissionDenied = false;
+  bool _capturing = false;
+  String? _error;
+
+  final ImagePicker _picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initCamera();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      controller.dispose();
+      _controller = null;
+    } else if (state == AppLifecycleState.resumed) {
+      _initCamera();
+    }
+  }
+
+  Future<void> _initCamera() async {
+    setState(() {
+      _initializing = true;
+      _permissionDenied = false;
+      _error = null;
+    });
+
+    try {
+      _cameras = await availableCameras();
+      if (_cameras.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _initializing = false;
+          _error = 'No camera available on this device.';
+        });
+        return;
+      }
+
+      if (_cameraIndex >= _cameras.length) _cameraIndex = 0;
+      await _controller?.dispose();
+
+      final nextController = CameraController(
+        _cameras[_cameraIndex],
+        ResolutionPreset.high,
+        enableAudio: false,
+      );
+      await nextController.initialize();
+      await nextController.setFlashMode(_flashMode);
+
+      if (!mounted) {
+        await nextController.dispose();
+        return;
+      }
+      setState(() {
+        _controller = nextController;
+        _initializing = false;
+      });
+    } on CameraException catch (e) {
+      if (!mounted) return;
+      final denied = e.code.toLowerCase().contains('access') ||
+          e.code.toLowerCase().contains('permission');
+      setState(() {
+        _initializing = false;
+        _permissionDenied = denied;
+        _error = denied
+            ? 'Camera permission is required to scan meals directly. You can still upload a photograph from your gallery.'
+            : (e.description ?? 'Unable to open camera.');
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _initializing = false;
+        _error = 'Unable to initialize camera.';
+      });
+    }
+  }
+
+  Future<void> _toggleFlash() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    final nextMode =
+        _flashMode == FlashMode.off ? FlashMode.torch : FlashMode.off;
+    try {
+      await controller.setFlashMode(nextMode);
+      if (mounted) setState(() => _flashMode = nextMode);
+    } catch (_) {}
+  }
+
+  Future<void> _switchCamera() async {
+    if (_cameras.length < 2) return;
+    _cameraIndex = (_cameraIndex + 1) % _cameras.length;
+    await _initCamera();
+  }
+
+  Future<void> _capturePhoto() async {
+    final controller = _controller;
+    if (_capturing || controller == null || !controller.value.isInitialized) {
+      return;
+    }
+    setState(() => _capturing = true);
+    try {
+      final xFile = await controller.takePicture();
+      if (!mounted) return;
+      ref.read(foodScanProvider.notifier).setCapturedImage(File(xFile.path));
+      context.push('/scan/preview');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to capture photo. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _capturing = false);
+    }
+  }
+
+  Future<void> _pickFromGallery() async {
+    try {
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 92,
+      );
+      if (picked == null || !mounted) return;
+      ref.read(foodScanProvider.notifier).setCapturedImage(File(picked.path));
+      context.push('/scan/preview');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to select photo from gallery.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            AppHeader(
+              title: 'Food Scan',
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/home');
+                }
+              },
+              trailing: AppIconButton(
+                icon: _flashMode == FlashMode.off
+                    ? LucideIcons.zapOff
+                    : LucideIcons.zap,
+                semanticLabel: 'Toggle flash',
+                size: 38,
+                iconSize: 18,
+                onPressed: _toggleFlash,
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(22),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Container(color: EvolioColors.matteBlack),
+                            if (_controller != null &&
+                                _controller!.value.isInitialized)
+                              CameraPreview(_controller!)
+                            else if (_initializing)
+                              const Center(
+                                child: CircularProgressIndicator(
+                                  color: EvolioColors.limeGreen,
+                                ),
+                              )
+                            else
+                              Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      _permissionDenied
+                                          ? LucideIcons.cameraOff
+                                          : LucideIcons.circleAlert,
+                                      size: 36,
+                                      color: EvolioColors.offWhite,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      _error ?? 'Camera unavailable.',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            color: EvolioColors.offWhite,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    PrimaryButton(
+                                      label: 'Choose from Gallery',
+                                      onPressed: _pickFromGallery,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    SecondaryButton(
+                                      label: 'Retry Camera',
+                                      onPressed: _initCamera,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            // Four white scanning corner brackets
+                            const IgnorePointer(
+                              child: CustomPaint(
+                                painter: _CornerBracketsPainter(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Position your food inside the frame.',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: colors.secondaryText,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Capture a clear photo for better analysis.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        AppIconButton(
+                          icon: LucideIcons.image,
+                          semanticLabel: 'Upload from gallery',
+                          size: 46,
+                          iconSize: 20,
+                          onPressed: _pickFromGallery,
+                        ),
+                        GestureDetector(
+                          onTap: _capturePhoto,
+                          child: Semantics(
+                            button: true,
+                            label: 'Capture food photo',
+                            child: Container(
+                              width: 68,
+                              height: 68,
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: colors.primaryText,
+                                  width: 2.5,
+                                ),
+                              ),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: colors.primaryText,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        AppIconButton(
+                          icon: LucideIcons.refreshCw,
+                          semanticLabel: 'Switch camera',
+                          size: 46,
+                          iconSize: 20,
+                          onPressed: _cameras.length > 1 ? _switchCamera : null,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    PrimaryButton(
+                      label: 'Capture food',
+                      backgroundColor: colors.isDark
+                          ? colors.accent
+                          : EvolioColors.matteBlack,
+                      foregroundColor: colors.isDark
+                          ? EvolioColors.matteBlack
+                          : EvolioColors.offWhite,
+                      isLoading: _capturing,
+                      onPressed:
+                          (_controller != null && _controller!.value.isInitialized)
+                              ? _capturePhoto
+                              : _pickFromGallery,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CornerBracketsPainter extends CustomPainter {
+  const _CornerBracketsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.9)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round;
+
+    const inset = 28.0;
+    const len = 28.0;
+
+    final left = inset;
+    final right = size.width - inset;
+    final top = inset;
+    final bottom = size.height - inset;
+
+    // Top-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(left, top + len)
+        ..lineTo(left, top)
+        ..lineTo(left + len, top),
+      paint,
+    );
+    // Top-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(right - len, top)
+        ..lineTo(right, top)
+        ..lineTo(right, top + len),
+      paint,
+    );
+    // Bottom-left
+    canvas.drawPath(
+      Path()
+        ..moveTo(left, bottom - len)
+        ..lineTo(left, bottom)
+        ..lineTo(left + len, bottom),
+      paint,
+    );
+    // Bottom-right
+    canvas.drawPath(
+      Path()
+        ..moveTo(right - len, bottom)
+        ..lineTo(right, bottom)
+        ..lineTo(right, bottom - len),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
