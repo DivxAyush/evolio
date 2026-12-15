@@ -16,6 +16,7 @@ import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/nutrition_widgets.dart';
 import '../../shared/widgets/state_widgets.dart';
 import 'task_form_sheet.dart';
+import 'task_options_sheet.dart';
 
 class TaskDetailsScreen extends ConsumerStatefulWidget {
   const TaskDetailsScreen({
@@ -66,18 +67,26 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
     await AppBottomSheet.show(
       context: context,
       builder: (ctx) => ConfirmationSheet(
-        title: 'Archive task?',
+        title: 'Delete task?',
         message:
-            'Archiving keeps today and your past achievements accurate while stopping this task from tomorrow onwards.',
-        confirmLabel: 'Archive Task',
+            'This removes the task from today onwards while keeping your past calendar history accurate.',
+        confirmLabel: 'Delete Task',
         onConfirm: () async {
-          await ref.read(tasksControllerProvider).archiveTask(
-                taskId: task.id,
-                planId: task.planId,
+          try {
+            await ref.read(tasksControllerProvider).archiveTask(
+                  taskId: task.id,
+                  planId: task.planId,
+                );
+            if (ctx.mounted) Navigator.of(ctx).pop();
+            if (mounted) context.pop();
+          } on AppException catch (e) {
+            if (ctx.mounted) Navigator.of(ctx).pop();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(e.message)),
               );
-          ref.invalidate(todayTasksProvider);
-          if (ctx.mounted) Navigator.of(ctx).pop();
-          if (mounted) context.pop();
+            }
+          }
         },
       ),
     );
@@ -96,6 +105,34 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
             AppHeader(
               title: 'Task Details',
               onBack: () => context.pop(),
+              trailing: taskAsync.whenOrNull(
+                data: (task) {
+                  final matchingDaily = dailyView?.tasks
+                      .where((t) => t.taskId == task.id)
+                      .firstOrNull;
+                  final isCompleted = _completedOverride ??
+                      matchingDaily?.isCompleted ??
+                      widget.initialCompleted;
+                  return AppIconButton(
+                    icon: LucideIcons.ellipsisVertical,
+                    semanticLabel: 'Task options',
+                    size: 38,
+                    onPressed: () => TaskOptionsSheet.show(
+                      context,
+                      ref,
+                      taskId: task.id,
+                      taskName: task.name,
+                      planId: task.planId,
+                      existingTask: task,
+                      isCompletedToday:
+                          matchingDaily != null ? isCompleted : null,
+                      onDeleted: () {
+                        if (mounted) context.pop();
+                      },
+                    ),
+                  );
+                },
+              ),
             ),
             Expanded(
               child: taskAsync.when(
@@ -303,7 +340,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                       ),
                       const SizedBox(height: 10),
                       SecondaryButton(
-                        label: 'Archive Task',
+                        label: 'Delete Task',
                         icon: LucideIcons.trash2,
                         destructive: true,
                         onPressed: () => _archiveTask(task),

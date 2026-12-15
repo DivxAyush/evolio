@@ -1,8 +1,12 @@
 import { DateTime } from 'luxon';
-import { TASK_CATEGORIES } from '../constants/index.js';
+import { ACHIEVEMENT_STATUS, TASK_CATEGORIES } from '../constants/index.js';
 import { Achievement } from '../models/Achievement.js';
 import { DailyTask } from '../models/DailyTask.js';
+import { FoodLog } from '../models/FoodLog.js';
+import { TaskVersion } from '../models/TaskVersion.js';
 import { planRepository, taskRepository } from '../repositories/plan.repository.js';
+import { userRepository } from '../repositories/user.repository.js';
+import { calculateDailyNutritionTargets } from './nutrition.service.js';
 import {
   ForbiddenError,
   NotFoundError,
@@ -19,35 +23,197 @@ import {
 import { reconcilePlanAchievements } from './achievement.service.js';
 
 async function resolveSelectedPlan(userId, planId, userTimezone, now) {
+  if (planId) {
+    const match = await planRepository.findByIdAndUser(planId, userId);
+    if (match && !match.archivedAt) {
+      return { selectedPlan: match, availablePlans: [match] };
+    }
+  }
+
   const allPlans = (await planRepository.findAllByUser(userId)).filter(
     (p) => !p.archivedAt
   );
 
-  if (planId) {
-    const match = allPlans.find((p) => p._id.toString() === planId);
-    if (!match) throw new NotFoundError('Plan not found.');
-    return { selectedPlan: match, availablePlans: allPlans };
-  }
-
-  // Pick first active plan, otherwise upcoming, otherwise most recent
-  const active = allPlans.find((p) => {
-    const today = getTodayLocalDate(p.timezone || userTimezone, now);
-    return today >= p.startDate && today <= p.endDate;
-  });
+  // Pick personal routine / first active plan, otherwise auto-provision one
+  const active =
+    allPlans.find((p) => p.isPersonalRoutine) ||
+    allPlans.find((p) => {
+      const today = getTodayLocalDate(p.timezone || userTimezone, now);
+      return today >= p.startDate && today <= p.endDate;
+    }) ||
+    allPlans[0];
 
   if (active) {
     return { selectedPlan: active, availablePlans: allPlans };
   }
 
-  const upcoming = allPlans.find((p) => {
-    const today = getTodayLocalDate(p.timezone || userTimezone, now);
-    return today < p.startDate;
-  });
-
+  const created = await planRepository.ensurePersonalPlan(
+    userId,
+    userTimezone,
+    now
+  );
   return {
-    selectedPlan: upcoming || allPlans[0] || null,
-    availablePlans: allPlans,
+    selectedPlan: created,
+    availablePlans: [created],
   };
+}
+
+async function computeUnreadMissedAlerts(userId, planId, todayLocalDate, user) {
+  const empty = {
+    unreadCount: 0,
+    latestMissedDate: null,
+    totalMissedTasks: 0,
+    days: [],
+  };
+
+  try {
+    const readDate = user?.lastMissedAlertReadDate || null;
+    const dateFilter = readDate
+      ? { $gt: readDate, $lt: todayLocalDate }
+      : { $lt: todayLocalDate };
+
+    const missedAchievements = await Achievement.find({
+      userId,
+      planId,
+      status: ACHIEVEMENT_STATUS.MISSED,
+      localDate: dateFilter,
+    })
+      .sort({ localDate: -1 })
+      .limit(30)
+      .lean()
+      .exec();
+
+    if (!missedAchievements || missedAchievements.length === 0) {
+      return empty;
+    }
+
+    const missedDates = missedAchievements.map((a) => a.localDate);
+    const minDate = missedDates[missedDates.length - 1];
+    const maxDate = missedDates[0];
+
+    const [versions, completedDaily] = await Promise.all([
+      TaskVersion.find({
+        userId,
+        planId,
+        effectiveFromDate: { $lte: maxDate },
+        $or: [{ effectiveToDate: null }, { effectiveToDate: { $gte: minDate } }],
+      })
+        .lean()
+        .exec(),
+      DailyTask.find({
+        userId,
+        planId,
+        localDate: { $gte: minDate, $lte: maxDate },
+        isCompleted: true,
+      })
+        .select('taskId localDate')
+        .lean()
+        .exec(),
+    ]);
+
+    const completedMap = new Map();
+    for (const dt of completedDaily) {
+      if (!completedMap.has(dt.localDate)) {
+        completedMap.set(dt.localDate, new Set());
+      }
+      completedMap.get(dt.localDate).add(dt.taskId.toString());
+    }
+
+    const days = [];
+    let totalMissedTasks = 0;
+
+    for (const localDate of missedDates) {
+      const completedSet = completedMap.get(localDate) || new Set();
+      const seenTaskIds = new Set();
+      const missedTasks = [];
+
+      for (const v of versions) {
+        const tid = v.taskId.toString();
+        if (
+          v.effectiveFromDate <= localDate &&
+          (v.effectiveToDate === null || v.effectiveToDate >= localDate) &&
+          !seenTaskIds.has(tid)
+        ) {
+          seenTaskIds.add(tid);
+          if (!completedSet.has(tid)) {
+            missedTasks.push({
+              taskId: tid,
+              name: v.name,
+              tag: v.tag || '',
+              category: v.category,
+            });
+          }
+        }
+      }
+
+      if (missedTasks.length > 0) {
+        totalMissedTasks += missedTasks.length;
+        days.push({ localDate, missedTasks });
+      }
+    }
+
+    if (days.length === 0) return empty;
+
+    return {
+      unreadCount: days.length,
+      latestMissedDate: days[0].localDate,
+      totalMissedTasks,
+      days,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+async function computeQuickNutritionSummary(userId, targetDate, user) {
+  try {
+    const targets = calculateDailyNutritionTargets(user);
+    const [completedFoodTasks, extraLogs] = await Promise.all([
+      DailyTask.find({
+        userId,
+        localDate: targetDate,
+        isCompleted: true,
+        'taskSnapshot.category': TASK_CATEGORIES.FOOD,
+      })
+        .select('taskSnapshot.nutrition')
+        .lean()
+        .exec(),
+      FoodLog.find({ userId, localDate: targetDate })
+        .select('calories proteinGrams carbsGrams fatGrams')
+        .lean()
+        .exec(),
+    ]);
+
+    let calories = 0;
+    let proteinGrams = 0;
+    for (const dt of completedFoodTasks) {
+      const n = dt.taskSnapshot?.nutrition || {};
+      calories += Number(n.calories) || 0;
+      proteinGrams += Number(n.proteinGrams) || 0;
+    }
+    for (const log of extraLogs) {
+      calories += Number(log.calories) || 0;
+      proteinGrams += Number(log.proteinGrams) || 0;
+    }
+
+    return {
+      configured: targets.configured,
+      calories: Math.round(calories),
+      proteinGrams: Math.round(proteinGrams * 10) / 10,
+      targetCalories: targets.targetCalories,
+      targetProteinGrams: targets.targetProteinGrams,
+      fitnessGoal: targets.fitnessGoal,
+    };
+  } catch {
+    return {
+      configured: false,
+      calories: 0,
+      proteinGrams: 0,
+      targetCalories: 2000,
+      targetProteinGrams: 100,
+      fitnessGoal: null,
+    };
+  }
 }
 
 async function buildWeeklyStrip(plan, todayLocalDate) {
@@ -164,7 +330,7 @@ export const dailyService = {
     const inRange =
       targetDate >= selectedPlan.startDate && targetDate <= selectedPlan.endDate;
 
-    const [tasks, versions, dailyRecords, weeklyStrip] = await Promise.all([
+    const [tasks, versions, dailyRecords, weeklyStrip, user] = await Promise.all([
       taskRepository.findTasksByPlan(selectedPlan._id, userId),
       inRange
         ? taskRepository.findApplicableVersionsForDate(
@@ -181,6 +347,12 @@ export const dailyService = {
           )
         : Promise.resolve([]),
       buildWeeklyStrip(selectedPlan, todayLocalDate),
+      userRepository.findById(userId).catch(() => null),
+    ]);
+
+    const [missedAlerts, nutritionSummary] = await Promise.all([
+      computeUnreadMissedAlerts(userId, selectedPlan._id, todayLocalDate, user),
+      computeQuickNutritionSummary(userId, targetDate, user),
     ]);
 
     const taskById = new Map(tasks.map((t) => [t._id.toString(), t]));
@@ -227,6 +399,8 @@ export const dailyService = {
       todayLocalDate,
       isToday,
       weeklyStrip,
+      missedAlerts,
+      nutritionSummary,
       progress: {
         totalTasks,
         completedTasks,
@@ -345,6 +519,37 @@ export const dailyService = {
         completionPercentage:
           totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
       },
+    };
+  },
+
+  async markMissedAlertsRead(userId, userTimezone, { upToDate = null } = {}, now = new Date()) {
+    const user = await userRepository.findById(userId);
+    if (!user) throw new NotFoundError('User not found.');
+
+    const tz = user.timezone || userTimezone;
+    const todayLocalDate = getTodayLocalDate(tz, now);
+    const yesterday = addDaysToLocalDate(todayLocalDate, -1);
+
+    let targetReadDate = yesterday;
+    if (upToDate && isValidLocalDate(upToDate) && upToDate < todayLocalDate) {
+      targetReadDate = upToDate;
+    }
+
+    if (
+      !user.lastMissedAlertReadDate ||
+      targetReadDate > user.lastMissedAlertReadDate
+    ) {
+      await userRepository.updateById(userId, {
+        $set: { lastMissedAlertReadDate: targetReadDate },
+      });
+    }
+
+    return {
+      lastMissedAlertReadDate:
+        user.lastMissedAlertReadDate &&
+        user.lastMissedAlertReadDate > targetReadDate
+          ? user.lastMissedAlertReadDate
+          : targetReadDate,
     };
   },
 };

@@ -11,6 +11,16 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/today', validate({ query: dailyQuerySchema }), dailyController.getToday);
+router.post(
+  '/missed-alerts/read',
+  validate({
+    body: z
+      .object({ upToDate: localDateSchema.optional() })
+      .optional()
+      .default({}),
+  }),
+  dailyController.markMissedAlertsRead
+);
 router.get(
   '/:date',
   validate({

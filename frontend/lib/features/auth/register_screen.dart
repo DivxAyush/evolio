@@ -23,6 +23,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
+  final _heightController = TextEditingController();
+  final _weightController = TextEditingController();
+  String _fitnessGoal = 'GAIN';
   String? _formError;
   Map<String, String> _fieldErrors = {};
 
@@ -32,6 +35,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
+    _heightController.dispose();
+    _weightController.dispose();
     super.dispose();
   }
 
@@ -50,12 +55,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     } catch (_) {}
 
     try {
+      final h = double.tryParse(_heightController.text.trim());
+      final w = double.tryParse(_weightController.text.trim());
       await ref.read(authProvider.notifier).register(
             fullName: _nameController.text,
             email: _emailController.text,
             password: _passwordController.text,
             confirmPassword: _confirmController.text,
             timezone: timezone,
+            heightCm: h,
+            weightKg: w,
+            fitnessGoal: (h != null && w != null) ? _fitnessGoal : null,
           );
       if (!mounted) return;
       context.go('/home');
@@ -134,13 +144,93 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 PasswordField(
                   label: 'Confirm password',
                   controller: _confirmController,
-                  textInputAction: TextInputAction.done,
+                  textInputAction: TextInputAction.next,
                   validator: (v) => FormValidators.confirmPassword(
                     v,
                     _passwordController.text,
                   ),
                   errorText: _fieldErrors['confirmPassword'],
-                  onFieldSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppTextField(
+                        label: 'Height (cm)',
+                        controller: _heightController,
+                        hintText: '175',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        validator: (v) {
+                          final t = (v ?? '').trim();
+                          if (t.isEmpty) return null;
+                          final n = double.tryParse(t);
+                          if (n == null || n < 80 || n > 260) {
+                            return '80–260 cm';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: AppTextField(
+                        label: 'Weight (kg)',
+                        controller: _weightController,
+                        hintText: '70',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        validator: (v) {
+                          final t = (v ?? '').trim();
+                          if (t.isEmpty) return null;
+                          final n = double.tryParse(t);
+                          if (n == null || n < 25 || n > 350) {
+                            return '25–350 kg';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Goal',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colors.secondaryText,
+                      ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    for (final opt in [
+                      ('GAIN', 'Weight Gain'),
+                      ('LOSS', 'Weight Loss'),
+                      ('MAINTAIN', 'Maintain'),
+                    ])
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: opt.$1 == 'MAINTAIN' ? 0 : 8,
+                          ),
+                          child: ChoiceChip(
+                            label: Center(
+                              child: Text(
+                                opt.$2,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            selected: _fitnessGoal == opt.$1,
+                            selectedColor: colors.accent,
+                            onSelected: (_) =>
+                                setState(() => _fitnessGoal = opt.$1),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 26),
                 PrimaryButton(

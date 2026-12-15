@@ -10,6 +10,7 @@ import '../../shared/providers/core_providers.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/settings_widgets.dart';
+import 'body_profile_sheet.dart';
 import 'profile_sheets.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -60,8 +61,8 @@ class ProfileScreen extends ConsumerWidget {
         confirmLabel: 'Logout',
         destructive: false,
         onConfirm: () async {
-          Navigator.of(ctx).pop();
           await ref.read(authProvider.notifier).logout();
+          if (ctx.mounted) Navigator.of(ctx).pop();
           if (context.mounted) context.go('/login');
         },
       ),
@@ -129,6 +130,56 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 24),
+
+            // Body & Nutrition Targets Card
+            _SectionLabel('Body & Goal'),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          user?.hasBodyProfile == true
+                              ? '${user!.heightCm!.round()} cm · ${user.weightKg!.toStringAsFixed(user.weightKg! == user.weightKg!.roundToDouble() ? 0 : 1)} kg · ${user.nutritionTargets.goalLabel}'
+                              : 'Set height, weight & goal',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => BodyProfileSheet.show(context),
+                        child: Text(
+                          user?.hasBodyProfile == true ? 'Edit' : 'Set up',
+                          style: TextStyle(
+                            color: colors.isDark
+                                ? colors.accent
+                                : colors.primaryText,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    user?.hasBodyProfile == true
+                        ? 'Daily Target: ${user!.nutritionTargets.targetCalories} kcal · ${user.nutritionTargets.targetProteinGrams}g protein'
+                        : 'Used to calculate your personalized daily calorie and protein targets.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
 
             _SectionLabel('Appearance'),
             SettingsRow(

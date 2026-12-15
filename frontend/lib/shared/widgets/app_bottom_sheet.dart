@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
@@ -112,7 +113,7 @@ class AppBottomSheet extends StatelessWidget {
   }
 }
 
-class ConfirmationSheet extends StatelessWidget {
+class ConfirmationSheet extends StatefulWidget {
   const ConfirmationSheet({
     super.key,
     required this.title,
@@ -128,35 +129,57 @@ class ConfirmationSheet extends StatelessWidget {
   final String confirmLabel;
   final bool destructive;
   final bool isLoading;
-  final VoidCallback onConfirm;
+  final FutureOr<void> Function() onConfirm;
+
+  @override
+  State<ConfirmationSheet> createState() => _ConfirmationSheetState();
+}
+
+class _ConfirmationSheetState extends State<ConfirmationSheet> {
+  bool _submitting = false;
+
+  Future<void> _handleConfirm() async {
+    if (_submitting || widget.isLoading) return;
+    setState(() => _submitting = true);
+    try {
+      await widget.onConfirm();
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
+    final busy = _submitting || widget.isLoading;
     return AppBottomSheet(
-      title: title,
+      title: widget.title,
       maxHeightFactor: 0.48,
+      onClose: busy ? () {} : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            message,
+            widget.message,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colors.secondaryText,
                 ),
           ),
           const SizedBox(height: 20),
           PrimaryButton(
-            label: confirmLabel,
-            isLoading: isLoading,
-            backgroundColor: destructive ? colors.failure : colors.accent,
-            foregroundColor: destructive ? Colors.white : colors.accentText,
-            onPressed: onConfirm,
+            label: widget.confirmLabel,
+            isLoading: busy,
+            backgroundColor: widget.destructive ? colors.failure : colors.accent,
+            foregroundColor:
+                widget.destructive ? Colors.white : colors.accentText,
+            onPressed: _handleConfirm,
           ),
           const SizedBox(height: 10),
           SecondaryButton(
             label: 'Cancel',
-            onPressed: isLoading ? null : () => Navigator.of(context).pop(false),
+            onPressed: busy ? null : () => Navigator.of(context).pop(false),
           ),
         ],
       ),

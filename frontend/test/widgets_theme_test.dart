@@ -24,12 +24,12 @@ void main() {
     );
 
     expect(find.bySemanticsLabel('Home'), findsOneWidget);
-    expect(find.bySemanticsLabel('My Plans'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tasks'), findsOneWidget);
     expect(find.bySemanticsLabel('AI Food Scan'), findsOneWidget);
-    expect(find.bySemanticsLabel('Achievements'), findsOneWidget);
+    expect(find.bySemanticsLabel('Nutrition'), findsOneWidget);
     expect(find.bySemanticsLabel('Profile'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Achievements'));
+    await tester.tap(find.bySemanticsLabel('Nutrition'));
     expect(selected, 3);
   });
 

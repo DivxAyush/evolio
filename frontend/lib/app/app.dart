@@ -4,6 +4,7 @@ import '../core/config/app_config.dart';
 import '../core/theme/app_theme.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
+import '../shared/providers/daily_provider.dart';
 import 'app_router.dart';
 
 class EvolioApp extends ConsumerStatefulWidget {
@@ -13,10 +14,12 @@ class EvolioApp extends ConsumerStatefulWidget {
   ConsumerState<EvolioApp> createState() => _EvolioAppState();
 }
 
-class _EvolioAppState extends ConsumerState<EvolioApp> {
+class _EvolioAppState extends ConsumerState<EvolioApp>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(localNotificationServiceProvider).initialize(
         onTap: (payload) {
@@ -36,6 +39,22 @@ class _EvolioAppState extends ConsumerState<EvolioApp> {
         },
       );
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final auth = ref.read(authProvider);
+      if (auth.status == AuthStatus.authenticated) {
+        ref.invalidate(todayTasksProvider);
+      }
+    }
   }
 
   @override

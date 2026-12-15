@@ -130,6 +130,9 @@ class AuthNotifier extends Notifier<AuthState> {
     required String password,
     required String confirmPassword,
     String? timezone,
+    double? heightCm,
+    double? weightKg,
+    String? fitnessGoal,
   }) async {
     state = state.copyWith(isSubmitting: true, clearError: true);
     try {
@@ -141,6 +144,9 @@ class AuthNotifier extends Notifier<AuthState> {
           'password': password,
           'confirmPassword': confirmPassword,
           if (timezone != null) 'timezone': timezone,
+          if (heightCm != null) 'heightCm': heightCm,
+          if (weightKg != null) 'weightKg': weightKg,
+          if (fitnessGoal != null) 'fitnessGoal': fitnessGoal,
         },
       );
       await _persistAuthResponse(data);
@@ -195,10 +201,20 @@ class AuthNotifier extends Notifier<AuthState> {
     String? timezone,
     String? profileMediaId,
     bool clearProfileMedia = false,
+    double? heightCm,
+    double? weightKg,
+    int? age,
+    String? gender,
+    String? fitnessGoal,
   }) async {
     final body = <String, dynamic>{};
     if (fullName != null) body['fullName'] = fullName.trim();
     if (timezone != null) body['timezone'] = timezone;
+    if (heightCm != null) body['heightCm'] = heightCm;
+    if (weightKg != null) body['weightKg'] = weightKg;
+    if (age != null) body['age'] = age;
+    if (gender != null) body['gender'] = gender;
+    if (fitnessGoal != null) body['fitnessGoal'] = fitnessGoal;
     if (clearProfileMedia) {
       body['profileMediaId'] = null;
     } else if (profileMediaId != null) {

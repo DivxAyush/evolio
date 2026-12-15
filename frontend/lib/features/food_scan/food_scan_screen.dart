@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../shared/providers/food_scan_provider.dart';
 import '../../shared/widgets/app_buttons.dart';

@@ -1,0 +1,374 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/theme/evolio_colors.dart';
+import '../../shared/providers/auth_provider.dart';
+import '../../shared/providers/daily_provider.dart';
+import '../../shared/providers/nutrition_provider.dart';
+import '../../shared/widgets/app_bottom_sheet.dart';
+import '../../shared/widgets/app_buttons.dart';
+import '../../shared/widgets/app_text_fields.dart';
+
+class BodyProfileSheet extends ConsumerStatefulWidget {
+  const BodyProfileSheet({super.key});
+
+  static Future<bool?> show(BuildContext context) {
+    return AppBottomSheet.show<bool>(
+      context: context,
+      builder: (_) => const BodyProfileSheet(),
+    );
+  }
+
+  @override
+  ConsumerState<BodyProfileSheet> createState() => _BodyProfileSheetState();
+}
+
+class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _heightCtrl;
+  late final TextEditingController _weightCtrl;
+  late final TextEditingController _ageCtrl;
+  String _goal = 'GAIN';
+  String? _gender;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = ref.read(userProvider);
+    _heightCtrl = TextEditingController(
+      text: user?.heightCm != null ? user!.heightCm!.round().toString() : '',
+    );
+    _weightCtrl = TextEditingController(
+      text: user?.weightKg != null
+          ? (user!.weightKg! == user.weightKg!.roundToDouble()
+              ? user.weightKg!.round().toString()
+              : user.weightKg!.toStringAsFixed(1))
+          : '',
+    );
+    _ageCtrl = TextEditingController(
+      text: user?.age != null ? user!.age!.toString() : '',
+    );
+    _goal = user?.fitnessGoal ?? 'GAIN';
+    _gender = user?.gender;
+  }
+
+  @override
+  void dispose() {
+    _heightCtrl.dispose();
+    _weightCtrl.dispose();
+    _ageCtrl.dispose();
+    super.dispose();
+  }
+
+  ({int calories, int protein})? _previewTargets() {
+    final h = double.tryParse(_heightCtrl.text.trim());
+    final w = double.tryParse(_weightCtrl.text.trim());
+    if (h == null || w == null || h < 80 || w < 25) return null;
+    final age = int.tryParse(_ageCtrl.text.trim()) ?? 25;
+    final offset = _gender == 'MALE' ? 5 : (_gender == 'FEMALE' ? -161 : -78);
+    final bmr = 10 * w + 6.25 * h - 5 * age + offset;
+    final maint = (bmr * 1.45).round().clamp(1200, 8000);
+    int targetCal = maint;
+    double perKg = 1.6;
+    if (_goal == 'GAIN') {
+      targetCal = maint + 350;
+      perKg = 1.8;
+    } else if (_goal == 'LOSS') {
+      targetCal = (maint - 450).clamp(1200, 8000);
+      perKg = 2.0;
+    }
+    return (
+      calories: targetCal,
+      protein: (w * perKg).round().clamp(40, 400),
+    );
+  }
+
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      final h = double.parse(_heightCtrl.text.trim());
+      final w = double.parse(_weightCtrl.text.trim());
+      final ageText = _ageCtrl.text.trim();
+      final age = ageText.isNotEmpty ? int.tryParse(ageText) : null;
+
+      await ref.read(authProvider.notifier).updateProfile(
+            heightCm: h,
+            weightKg: w,
+            age: age,
+            gender: _gender,
+            fitnessGoal: _goal,
+          );
+      ref.invalidate(nutritionTodayProvider);
+      ref.invalidate(nutritionCalendarProvider);
+      ref.invalidate(todayTasksProvider);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on AppException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Unable to save body metrics.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final preview = _previewTargets();
+
+    return AppBottomSheet(
+      title: 'Body & Fitness Goal',
+      stickyFooter: PrimaryButton(
+        label: 'Save & Calculate Targets',
+        isLoading: _saving,
+        onPressed: _save,
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_error != null) ...[
+              FieldError(message: _error!),
+              const SizedBox(height: 12),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: AppTextField(
+                    label: 'Height (cm)',
+                    requiredField: true,
+                    controller: _heightCtrl,
+                    hintText: '175',
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    validator: (v) {
+                      final n = double.tryParse((v ?? '').trim());
+                      if (n == null || n < 80 || n > 260) {
+                        return 'Enter 80–260 cm';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: AppTextField(
+                    label: 'Weight (kg)',
+                    requiredField: true,
+                    controller: _weightCtrl,
+                    hintText: '70',
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    validator: (v) {
+                      final n = double.tryParse((v ?? '').trim());
+                      if (n == null || n < 25 || n > 350) {
+                        return 'Enter 25–350 kg';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Your Goal *',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: colors.secondaryText,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _GoalOptionChip(
+                  label: 'Weight Gain',
+                  icon: LucideIcons.trendingUp,
+                  selected: _goal == 'GAIN',
+                  onTap: () => setState(() => _goal = 'GAIN'),
+                ),
+                const SizedBox(width: 8),
+                _GoalOptionChip(
+                  label: 'Weight Loss',
+                  icon: LucideIcons.trendingDown,
+                  selected: _goal == 'LOSS',
+                  onTap: () => setState(() => _goal = 'LOSS'),
+                ),
+                const SizedBox(width: 8),
+                _GoalOptionChip(
+                  label: 'Maintain',
+                  icon: LucideIcons.minus,
+                  selected: _goal == 'MAINTAIN',
+                  onTap: () => setState(() => _goal = 'MAINTAIN'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: AppTextField(
+                    label: 'Age (optional)',
+                    controller: _ageCtrl,
+                    hintText: '25',
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
+                    validator: (v) {
+                      final t = (v ?? '').trim();
+                      if (t.isEmpty) return null;
+                      final n = int.tryParse(t);
+                      if (n == null || n < 12 || n > 110) {
+                        return '12–110 yrs';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Gender (optional)',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: colors.secondaryText,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<String>(
+                        value: _gender,
+                        hint: const Text('Select'),
+                        items: const [
+                          DropdownMenuItem(value: 'MALE', child: Text('Male')),
+                          DropdownMenuItem(
+                              value: 'FEMALE', child: Text('Female')),
+                          DropdownMenuItem(
+                              value: 'OTHER', child: Text('Other')),
+                        ],
+                        onChanged: (v) => setState(() => _gender = v),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (preview != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: colors.progressCard,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'ESTIMATED DAILY TARGET',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: EvolioColors.offWhite
+                                      .withValues(alpha: 0.65),
+                                  letterSpacing: 0.6,
+                                ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${preview.calories} kcal · ${preview.protein}g protein',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  color: colors.accent,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(LucideIcons.flame, color: colors.accent, size: 22),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GoalOptionChip extends StatelessWidget {
+  const _GoalOptionChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+          decoration: BoxDecoration(
+            color: selected ? colors.accent : colors.elevatedSurface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? colors.accent : colors.border,
+            ),
+          ),
+          child: Column(
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? colors.accentText : colors.secondaryText,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: selected ? colors.accentText : colors.primaryText,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

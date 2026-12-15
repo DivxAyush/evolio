@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -17,16 +18,16 @@ class LocalNotificationService {
 
   bool _initialized = false;
   NotificationTapCallback? _onTap;
+  Future<void> _reconcileChain = Future.value();
 
-  // Versioned channels ensure Android creates fresh high-importance channels.
   static const String _taskChannelId = 'evolio_task_reminders_v2';
   static const String _taskChannelName = 'Task Reminders';
   static const String _taskChannelDesc =
       'Scheduled reminders for your daily food and habit tasks.';
   static const String _dailyChannelId = 'evolio_daily_summary_v2';
-  static const String _dailyChannelName = 'Daily Check-in';
+  static const String _dailyChannelName = 'Daily Completion Reminder';
   static const String _dailyChannelDesc =
-      'Compact evening reminder for remaining daily tasks.';
+      'Compact check-in reminder when today still has incomplete tasks.';
 
   static const int _rollingWindowDays = 14;
   static const int _maxScheduledAlarms = 180;
@@ -161,7 +162,7 @@ class LocalNotificationService {
   }
 
   Future<void> cancelAll() async {
-    if (!_initialized) return;
+    await initialize();
     await _plugin.cancelAll();
   }
 
@@ -169,7 +170,7 @@ class LocalNotificationService {
     required String taskId,
     required String localDate,
   }) async {
-    if (!_initialized) return;
+    await initialize();
     await _plugin.cancel(stableNotificationId('task:$taskId:$localDate'));
   }
 
@@ -178,7 +179,7 @@ class LocalNotificationService {
     required String startDate,
     required String endDate,
   }) async {
-    if (!_initialized) return;
+    await initialize();
     final start = _parseDateOnly(startDate);
     final end = _parseDateOnly(endDate);
     if (start == null || end == null) return;
@@ -342,6 +343,73 @@ class LocalNotificationService {
     );
   }
 
+  Future<void> updateTodayDailyReminder({
+    required bool notificationsEnabled,
+    required bool dailyReminderEnabled,
+    required String dailyReminderTime,
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+    required List<String> remainingTaskNames,
+  }) async {
+    await initialize();
+    final now = tz.TZDateTime.now(tz.local);
+    final today = DateTime(now.year, now.month, now.day);
+    final dateStr = _isoDate(today);
+    final id = stableNotificationId('daily:$dateStr');
+
+    await _plugin.cancel(id);
+
+    if (!notificationsEnabled ||
+        !dailyReminderEnabled ||
+        remainingTaskNames.isEmpty) {
+      return;
+    }
+
+    final parts = dailyReminderTime.split(':');
+    final hour = parts.length == 2 ? (int.tryParse(parts[0]) ?? 22) : 22;
+    final minute = parts.length == 2 ? (int.tryParse(parts[1]) ?? 0) : 0;
+
+    final scheduled = tz.TZDateTime(
+      tz.local,
+      today.year,
+      today.month,
+      today.day,
+      hour,
+      minute,
+    );
+    if (!scheduled.isAfter(now)) return;
+
+    final count = remainingTaskNames.length;
+    final preview = remainingTaskNames.take(3).join(', ');
+    final suffix = count > 3 ? ' +${count - 3} more' : '';
+
+    final mode = await _resolveScheduleMode();
+    await _safeZonedSchedule(
+      id: id,
+      title: privateMode
+          ? 'Evolio'
+          : '$count ${count == 1 ? 'task' : 'tasks'} left today',
+      body: privateMode
+          ? 'Check in on your remaining tasks.'
+          : 'Incomplete: $preview$suffix',
+      scheduled: scheduled,
+      details: NotificationDetails(
+        android: _buildDailyDetails(
+          privateMode: privateMode,
+          playSound: playSound,
+          enableVibration: enableVibration,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: playSound,
+        ),
+      ),
+      mode: mode,
+      payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
+    );
+  }
+
   Future<void> reconcileSchedules({
     required bool notificationsEnabled,
     required bool taskRemindersEnabled,
@@ -351,6 +419,35 @@ class LocalNotificationService {
     required bool playSound,
     required bool enableVibration,
     required List<ScheduledTaskReminderInput> tasks,
+    List<String> remainingTaskNames = const [],
+  }) {
+    // Serialize reconciliations so concurrent calls never cancel each other.
+    _reconcileChain = _reconcileChain.then((_) async {
+      await _performReconcile(
+        notificationsEnabled: notificationsEnabled,
+        taskRemindersEnabled: taskRemindersEnabled,
+        dailyReminderEnabled: dailyReminderEnabled,
+        dailyReminderTime: dailyReminderTime,
+        privateMode: privateMode,
+        playSound: playSound,
+        enableVibration: enableVibration,
+        tasks: tasks,
+        remainingTaskNames: remainingTaskNames,
+      );
+    }).catchError((_) {});
+    return _reconcileChain;
+  }
+
+  Future<void> _performReconcile({
+    required bool notificationsEnabled,
+    required bool taskRemindersEnabled,
+    required bool dailyReminderEnabled,
+    required String dailyReminderTime,
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+    required List<ScheduledTaskReminderInput> tasks,
+    required List<String> remainingTaskNames,
   }) async {
     await initialize();
     await _plugin.cancelAll();
@@ -367,11 +464,14 @@ class LocalNotificationService {
         if (!item.reminderEnabled || item.reminderTime == null) continue;
         final planStart = _parseDateOnly(item.effectiveFromDate);
         final planEnd = _parseDateOnly(item.effectiveToDate);
-        if (planStart == null || planEnd == null) continue;
+        final startCursor = planStart != null && planStart.isAfter(today)
+            ? planStart
+            : today;
+        final limit = planEnd != null && planEnd.isBefore(windowEnd)
+            ? planEnd
+            : windowEnd;
 
-        var cursor = planStart.isAfter(today) ? planStart : today;
-        final limit = planEnd.isBefore(windowEnd) ? planEnd : windowEnd;
-
+        var cursor = startCursor;
         while (!cursor.isAfter(limit) &&
             scheduledCount < _maxScheduledAlarms) {
           final dateStr = _isoDate(cursor);
@@ -397,102 +497,60 @@ class LocalNotificationService {
     }
 
     if (dailyReminderEnabled) {
-      final parts = dailyReminderTime.split(':');
-      final hour = parts.length == 2 ? (int.tryParse(parts[0]) ?? 22) : 22;
-      final minute = parts.length == 2 ? (int.tryParse(parts[1]) ?? 0) : 0;
+      await updateTodayDailyReminder(
+        notificationsEnabled: notificationsEnabled,
+        dailyReminderEnabled: dailyReminderEnabled,
+        dailyReminderTime: dailyReminderTime,
+        privateMode: privateMode,
+        playSound: playSound,
+        enableVibration: enableVibration,
+        remainingTaskNames: remainingTaskNames,
+      );
 
-      for (var i = 0; i <= 7 && scheduledCount < _maxScheduledAlarms; i++) {
-        final target = today.add(Duration(days: i));
-        final dateStr = _isoDate(target);
-        final scheduled = tz.TZDateTime(
-          tz.local,
-          target.year,
-          target.month,
-          target.day,
-          hour,
-          minute,
-        );
-        if (!scheduled.isAfter(now)) continue;
+      // Schedule upcoming days when user has tasks defined
+      if (tasks.isNotEmpty) {
+        final parts = dailyReminderTime.split(':');
+        final hour = parts.length == 2 ? (int.tryParse(parts[0]) ?? 22) : 22;
+        final minute = parts.length == 2 ? (int.tryParse(parts[1]) ?? 0) : 0;
 
-        await _safeZonedSchedule(
-          id: stableNotificationId('daily:$dateStr'),
-          title: privateMode ? 'Evolio' : 'Make today count.',
-          body: privateMode
-              ? 'Check in on your daily plan.'
-              : 'Review remaining tasks before day ends.',
-          scheduled: scheduled,
-          details: NotificationDetails(
-            android: _buildDailyDetails(
-              privateMode: privateMode,
-              playSound: playSound,
-              enableVibration: enableVibration,
+        for (var i = 1; i <= 7 && scheduledCount < _maxScheduledAlarms; i++) {
+          final target = today.add(Duration(days: i));
+          final dateStr = _isoDate(target);
+          final scheduled = tz.TZDateTime(
+            tz.local,
+            target.year,
+            target.month,
+            target.day,
+            hour,
+            minute,
+          );
+          if (!scheduled.isAfter(now)) continue;
+
+          await _safeZonedSchedule(
+            id: stableNotificationId('daily:$dateStr'),
+            title: privateMode ? 'Evolio' : 'Incomplete tasks check-in',
+            body: privateMode
+                ? 'Check in on your daily tasks.'
+                : 'Review any remaining tasks before day ends.',
+            scheduled: scheduled,
+            details: NotificationDetails(
+              android: _buildDailyDetails(
+                privateMode: privateMode,
+                playSound: playSound,
+                enableVibration: enableVibration,
+              ),
+              iOS: DarwinNotificationDetails(
+                presentAlert: true,
+                presentSound: playSound,
+              ),
             ),
-            iOS: DarwinNotificationDetails(
-              presentAlert: true,
-              presentSound: playSound,
-            ),
-          ),
-          mode: mode,
-          payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
-        );
-        scheduledCount++;
+            mode: mode,
+            payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
+          );
+          scheduledCount++;
+        }
       }
     }
-  }
-
-  Future<void> showTestNotification({
-    bool playSound = true,
-    bool enableVibration = true,
-  }) async {
-    await initialize();
-    await _plugin.show(
-      999001,
-      'Evolio Reminder Ready',
-      'Task reminders are active and compact.',
-      NotificationDetails(
-        android: _buildTaskDetails(
-          privateMode: false,
-          playSound: playSound,
-          enableVibration: enableVibration,
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: playSound,
-        ),
-      ),
-      payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
-    );
-  }
-
-  Future<void> scheduleTestNotification({
-    int delaySeconds = 5,
-    bool playSound = true,
-    bool enableVibration = true,
-  }) async {
-    await initialize();
-    final mode = await _resolveScheduleMode();
-    final scheduled = tz.TZDateTime.now(tz.local).add(
-      Duration(seconds: delaySeconds),
-    );
-    await _safeZonedSchedule(
-      id: 999002,
-      title: 'Scheduled Reminder Test',
-      body: 'Delivered on time even in background.',
-      scheduled: scheduled,
-      details: NotificationDetails(
-        android: _buildTaskDetails(
-          privateMode: false,
-          playSound: playSound,
-          enableVibration: enableVibration,
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: playSound,
-        ),
-      ),
-      mode: mode,
-      payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
-    );
   }
 
   DateTime? _parseDateOnly(String raw) {

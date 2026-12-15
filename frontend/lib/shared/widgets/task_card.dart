@@ -75,6 +75,7 @@ class TaskCard extends StatelessWidget {
     this.reminderTime,
     this.isCompleted,
     this.onTap,
+    this.onLongPress,
     this.onToggleCompletion,
     this.trailing,
   });
@@ -87,6 +88,7 @@ class TaskCard extends StatelessWidget {
   final String? reminderTime;
   final bool? isCompleted;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback? onToggleCompletion;
   final Widget? trailing;
 
@@ -106,6 +108,7 @@ class TaskCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadii.card),
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(AppRadii.card),
         child: Container(
           constraints: const BoxConstraints(minHeight: 74),

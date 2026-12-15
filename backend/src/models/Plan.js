@@ -30,7 +30,11 @@ const planSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 1,
-      max: 365,
+      max: 36500,
+    },
+    isPersonalRoutine: {
+      type: Boolean,
+      default: false,
     },
     startDate: {
       type: String,

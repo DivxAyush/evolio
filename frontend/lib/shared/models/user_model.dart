@@ -1,3 +1,55 @@
+class NutritionTargets {
+  const NutritionTargets({
+    this.configured = false,
+    this.heightCm,
+    this.weightKg,
+    this.age,
+    this.gender,
+    this.fitnessGoal,
+    this.maintenanceCalories = 2000,
+    this.targetCalories = 2000,
+    this.targetProteinGrams = 100,
+    this.targetCarbsGrams = 225,
+    this.targetFatGrams = 65,
+  });
+
+  final bool configured;
+  final double? heightCm;
+  final double? weightKg;
+  final int? age;
+  final String? gender;
+  final String? fitnessGoal; // GAIN, LOSS, MAINTAIN
+  final int maintenanceCalories;
+  final int targetCalories;
+  final int targetProteinGrams;
+  final int targetCarbsGrams;
+  final int targetFatGrams;
+
+  String get goalLabel => switch (fitnessGoal) {
+        'GAIN' => 'Weight Gain',
+        'LOSS' => 'Weight Loss',
+        'MAINTAIN' => 'Maintain',
+        _ => 'Not Set',
+      };
+
+  factory NutritionTargets.fromJson(Map<String, dynamic> json) {
+    return NutritionTargets(
+      configured: (json['configured'] as bool?) ?? false,
+      heightCm: (json['heightCm'] as num?)?.toDouble(),
+      weightKg: (json['weightKg'] as num?)?.toDouble(),
+      age: (json['age'] as num?)?.toInt(),
+      gender: json['gender'] as String?,
+      fitnessGoal: json['fitnessGoal'] as String?,
+      maintenanceCalories:
+          (json['maintenanceCalories'] as num?)?.toInt() ?? 2000,
+      targetCalories: (json['targetCalories'] as num?)?.toInt() ?? 2000,
+      targetProteinGrams: (json['targetProteinGrams'] as num?)?.toInt() ?? 100,
+      targetCarbsGrams: (json['targetCarbsGrams'] as num?)?.toInt() ?? 225,
+      targetFatGrams: (json['targetFatGrams'] as num?)?.toInt() ?? 65,
+    );
+  }
+}
+
 class UserPreferences {
   const UserPreferences({
     this.themePreference = 'SYSTEM',
@@ -62,6 +114,12 @@ class UserModel {
     required this.email,
     required this.timezone,
     this.profileMediaId,
+    this.heightCm,
+    this.weightKg,
+    this.age,
+    this.gender,
+    this.fitnessGoal,
+    this.nutritionTargets = const NutritionTargets(),
     this.preferences = const UserPreferences(),
   });
 
@@ -70,6 +128,12 @@ class UserModel {
   final String email;
   final String timezone;
   final String? profileMediaId;
+  final double? heightCm;
+  final double? weightKg;
+  final int? age;
+  final String? gender;
+  final String? fitnessGoal;
+  final NutritionTargets nutritionTargets;
   final UserPreferences preferences;
 
   String get firstName {
@@ -80,14 +144,26 @@ class UserModel {
   String? get profileMediaContentPath =>
       profileMediaId != null ? '/media/$profileMediaId/content' : null;
 
+  bool get hasBodyProfile =>
+      heightCm != null && weightKg != null && fitnessGoal != null;
+
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final prefsRaw = json['preferences'];
+    final targetsRaw = json['nutritionTargets'];
     return UserModel(
       id: (json['id'] as String?) ?? '',
       fullName: (json['fullName'] as String?) ?? '',
       email: (json['email'] as String?) ?? '',
       timezone: (json['timezone'] as String?) ?? 'Asia/Kolkata',
       profileMediaId: json['profileMediaId'] as String?,
+      heightCm: (json['heightCm'] as num?)?.toDouble(),
+      weightKg: (json['weightKg'] as num?)?.toDouble(),
+      age: (json['age'] as num?)?.toInt(),
+      gender: json['gender'] as String?,
+      fitnessGoal: json['fitnessGoal'] as String?,
+      nutritionTargets: targetsRaw is Map<String, dynamic>
+          ? NutritionTargets.fromJson(targetsRaw)
+          : const NutritionTargets(),
       preferences: prefsRaw is Map<String, dynamic>
           ? UserPreferences.fromJson(prefsRaw)
           : const UserPreferences(),
@@ -99,6 +175,12 @@ class UserModel {
     String? timezone,
     String? profileMediaId,
     bool clearProfileMedia = false,
+    double? heightCm,
+    double? weightKg,
+    int? age,
+    String? gender,
+    String? fitnessGoal,
+    NutritionTargets? nutritionTargets,
     UserPreferences? preferences,
   }) {
     return UserModel(
@@ -108,6 +190,12 @@ class UserModel {
       timezone: timezone ?? this.timezone,
       profileMediaId:
           clearProfileMedia ? null : (profileMediaId ?? this.profileMediaId),
+      heightCm: heightCm ?? this.heightCm,
+      weightKg: weightKg ?? this.weightKg,
+      age: age ?? this.age,
+      gender: gender ?? this.gender,
+      fitnessGoal: fitnessGoal ?? this.fitnessGoal,
+      nutritionTargets: nutritionTargets ?? this.nutritionTargets,
       preferences: preferences ?? this.preferences,
     );
   }

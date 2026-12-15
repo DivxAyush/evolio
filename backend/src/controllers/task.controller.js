@@ -2,6 +2,35 @@ import { taskService } from '../services/task.service.js';
 import { sendSuccess } from '../utils/response.js';
 
 export const taskController = {
+  async listDirect(req, res, next) {
+    try {
+      const tasks = await taskService.listUserTasks(req.user.id, req.user.timezone);
+      return sendSuccess(res, {
+        message: 'Tasks fetched successfully.',
+        data: { tasks },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+
+  async createDirect(req, res, next) {
+    try {
+      const task = await taskService.createDirectTask(
+        req.user.id,
+        req.user.timezone,
+        req.body
+      );
+      return sendSuccess(res, {
+        statusCode: 201,
+        message: 'Task created successfully.',
+        data: { task },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+
   async listByPlan(req, res, next) {
     try {
       const tasks = await taskService.listPlanTasks(req.user.id, req.params.planId);
@@ -63,9 +92,15 @@ export const taskController = {
 
   async remove(req, res, next) {
     try {
-      const result = await taskService.archiveTask(req.user.id, req.params.taskId);
+      const immediate = req.query.immediate === 'true';
+      const result = await taskService.archiveTask(
+        req.user.id,
+        req.params.taskId,
+        new Date(),
+        { immediate }
+      );
       return sendSuccess(res, {
-        message: 'Task archived successfully.',
+        message: 'Task deleted successfully.',
         data: result,
       });
     } catch (err) {

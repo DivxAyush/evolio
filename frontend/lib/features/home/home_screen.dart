@@ -18,8 +18,9 @@ import '../../shared/widgets/progress_indicators.dart';
 import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/state_widgets.dart';
 import '../../shared/widgets/task_card.dart';
-import '../plans/plan_form_sheet.dart';
+import '../profile/body_profile_sheet.dart';
 import '../tasks/task_form_sheet.dart';
+import '../tasks/task_options_sheet.dart';
 
 enum _HomeCategoryFilter { all, food, habit }
 
@@ -39,7 +40,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureNotificationPermission());
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _ensureNotificationPermission());
   }
 
   Future<void> _ensureNotificationPermission() async {
@@ -75,57 +77,99 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  void _openPlanSelector(DailyViewModel view) {
-    final colors = context.evolioColors;
+  Future<void> _openCreateTask() async {
+    await TaskFormSheet.show(context);
+  }
+
+  void _openMissedAlerts(MissedAlertsSummary alerts) {
+    final daysSnapshot = List<MissedAlertDay>.from(alerts.days);
+    ref.read(todayTasksProvider.notifier).markMissedAlertsRead();
+
     AppBottomSheet.show(
       context: context,
-      builder: (ctx) => AppBottomSheet(
-        title: 'Select active plan',
-        maxHeightFactor: 0.5,
+      builder: (_) => AppBottomSheet(
+        title: 'Missed Tasks',
+        maxHeightFactor: 0.72,
         child: Column(
-          children: view.availablePlans.map((opt) {
-            final selected = opt.id == view.plan?.id;
-            return ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              leading: Icon(
-                LucideIcons.layers,
-                size: 20,
-                color: selected ? colors.success : colors.secondaryText,
-              ),
-              title: Text(
-                opt.name,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tasks you missed on previous days:',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            ...daysSnapshot.map(
+              (day) => Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: context.evolioColors.elevatedSurface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: context.evolioColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          LucideIcons.calendar,
+                          size: 14,
+                          color: context.evolioColors.failure,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          EvolioDateUtils.formatShortDate(day.localDate),
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(
+                                fontSize: 14.5,
+                                color: context.evolioColors.failure,
+                              ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 8),
+                    ...day.missedTasks.map(
+                      (task) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Icon(
+                              task.category == TaskCategory.food
+                                  ? LucideIcons.utensils
+                                  : LucideIcons.target,
+                              size: 14,
+                              color: context.evolioColors.secondaryText,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                task.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ),
+                            if (task.tag.isNotEmpty)
+                              Text(
+                                task.tag,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              subtitle: Text(opt.status),
-              trailing: selected
-                  ? Icon(LucideIcons.check, size: 18, color: colors.success)
-                  : null,
-              onTap: () async {
-                Navigator.of(ctx).pop();
-                await ref.read(todayTasksProvider.notifier).selectPlan(opt.id);
-              },
-            );
-          }).toList(),
+            ),
+          ],
         ),
       ),
     );
-  }
-
-  Future<void> _openCreatePlan() async {
-    final created = await PlanFormSheet.show(context);
-    if (created != null && mounted) {
-      ref.invalidate(todayTasksProvider);
-      context.push('/plans/${created.id}');
-    }
-  }
-
-  Future<void> _openCreateTask(String planId) async {
-    final created = await TaskFormSheet.show(context, planId: planId);
-    if (created != null && mounted) {
-      ref.invalidate(todayTasksProvider);
-    }
   }
 
   @override
@@ -174,9 +218,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                         AppIconButton(
+                          icon: LucideIcons.trophy,
+                          semanticLabel: 'Consistency calendar',
+                          onPressed: () => context.push('/achievements'),
+                        ),
+                        const SizedBox(width: 8),
+                        AppIconButton(
                           icon: LucideIcons.bell,
                           semanticLabel: 'Notification preferences',
-                          onPressed: () => context.push('/profile/notifications'),
+                          onPressed: () =>
+                              context.push('/profile/notifications'),
                         ),
                       ],
                     ),
@@ -192,7 +243,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       AppConstants.tagline,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
 
                     // 3. Body Content (Async)
                     dailyAsync.when(
@@ -204,19 +255,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         onRetry: _onRefresh,
                       ),
                       data: (view) {
-                        if (view.plan == null) {
-                          return EmptyState(
-                            icon: LucideIcons.layers,
-                            title: 'Your better self starts here.',
-                            description:
-                                'Create a personal plan and begin your daily journey.',
-                            actionLabel: 'Create my first plan',
-                            onAction: _openCreatePlan,
-                          );
-                        }
-
-                        final plan = view.plan!;
                         final progress = view.progress;
+                        final nutrition = view.nutritionSummary;
                         final foodTasks = view.tasks
                             .where((t) => t.category == TaskCategory.food)
                             .toList();
@@ -224,141 +264,211 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             .where((t) => t.category == TaskCategory.dailyHabit)
                             .toList();
 
+                        final calRatio = nutrition.targetCalories > 0
+                            ? (nutrition.calories / nutrition.targetCalories)
+                                .clamp(0.0, 1.0)
+                            : 0.0;
+                        final proRatio = nutrition.targetProteinGrams > 0
+                            ? (nutrition.proteinGrams /
+                                    nutrition.targetProteinGrams)
+                                .clamp(0.0, 1.0)
+                            : 0.0;
+
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (view.isStaleCache) const OfflineBanner(),
 
-                            // Active Plan Progress Card
-                            GestureDetector(
-                              onTap: () => context.push('/plans/${plan.id}'),
-                              child: Container(
-                                width: double.infinity,
-                                constraints: const BoxConstraints(minHeight: 128),
-                                padding: const EdgeInsets.all(18),
-                                decoration: BoxDecoration(
-                                  color: colors.progressCard,
-                                  borderRadius: BorderRadius.circular(22),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
+                            // Clickable Unread Missed Tasks Red Banner
+                            if (view.missedAlerts.hasUnread) ...[
+                              _MissedTasksBanner(
+                                alerts: view.missedAlerts,
+                                onTap: () =>
+                                    _openMissedAlerts(view.missedAlerts),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+
+                            // Dashboard Progress & Nutrition Summary Card
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(18),
+                              decoration: BoxDecoration(
+                                color: colors.progressCard,
+                                borderRadius: BorderRadius.circular(22),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  GestureDetector(
+                                    onTap: () => context.push('/achievements'),
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                'ACTIVE PLAN',
+                                                "TODAY'S ROUTINE",
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .labelSmall
                                                     ?.copyWith(
-                                                      color: EvolioColors.offWhite
-                                                          .withValues(alpha: 0.65),
+                                                      color: EvolioColors
+                                                          .offWhite
+                                                          .withValues(
+                                                              alpha: 0.65),
                                                       letterSpacing: 0.7,
                                                     ),
                                               ),
-                                              if (view.availablePlans.length > 1) ...[
-                                                const SizedBox(width: 8),
-                                                GestureDetector(
-                                                  onTap: () =>
-                                                      _openPlanSelector(view),
-                                                  child: Container(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 2,
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                progress.totalTasks == 0
+                                                    ? 'No tasks added yet'
+                                                    : '${progress.completedTasks} of ${progress.totalTasks} tasks completed',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleMedium
+                                                    ?.copyWith(
+                                                      color:
+                                                          EvolioColors.offWhite,
+                                                      fontWeight:
+                                                          FontWeight.w600,
                                                     ),
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.white
-                                                          .withValues(alpha: 0.12),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              999),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                'Food ${progress.foodCompleted}/${progress.foodTotal} · Habits ${progress.habitCompleted}/${progress.habitTotal}',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: EvolioColors
+                                                          .offWhite
+                                                          .withValues(
+                                                              alpha: 0.72),
                                                     ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Text(
-                                                          'Switch',
-                                                          style: TextStyle(
-                                                            color: colors.accent,
-                                                            fontSize: 10.5,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(width: 2),
-                                                        Icon(
-                                                          LucideIcons.chevronDown,
-                                                          size: 11,
-                                                          color: colors.accent,
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
+                                              ),
                                             ],
                                           ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            plan.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleLarge
-                                                ?.copyWith(
-                                                  color: EvolioColors.offWhite,
+                                        ),
+                                        const SizedBox(width: 14),
+                                        ProgressRing(
+                                          percentage:
+                                              progress.completionPercentage,
+                                          size: 68,
+                                          strokeWidth: 7,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Divider(
+                                    height: 1,
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  GestureDetector(
+                                    onTap: () {
+                                      if (!nutrition.configured) {
+                                        BodyProfileSheet.show(context);
+                                      } else {
+                                        context.go('/nutrition');
+                                      }
+                                    },
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  LucideIcons.flame,
+                                                  size: 14,
+                                                  color: colors.accent,
                                                 ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            plan.status == 'UPCOMING'
-                                                ? 'Starts ${EvolioDateUtils.formatShortDate(plan.startDate)}'
-                                                : 'Day ${plan.currentDay} of ${plan.durationDays}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: EvolioColors.offWhite
-                                                      .withValues(alpha: 0.7),
+                                                const SizedBox(width: 5),
+                                                Text(
+                                                  nutrition.configured
+                                                      ? 'Nutrition Intake'
+                                                      : 'Set Height, Weight & Goal',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelMedium
+                                                      ?.copyWith(
+                                                        color: EvolioColors
+                                                            .offWhite,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
                                                 ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            '${progress.completedTasks} of ${progress.totalTasks} tasks completed',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: EvolioColors.offWhite
-                                                      .withValues(alpha: 0.9),
-                                                  fontWeight: FontWeight.w500,
+                                              ],
+                                            ),
+                                            Text(
+                                              nutrition.configured
+                                                  ? '${nutrition.calories}/${nutrition.targetCalories} kcal · ${nutrition.proteinGrams.toStringAsFixed(0)}/${nutrition.targetProteinGrams}g P'
+                                                  : 'Tap to calculate targets',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall
+                                                  ?.copyWith(
+                                                    color: colors.accent,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (nutrition.configured) ...[
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: ProgressBar(
+                                                  progress: calRatio,
+                                                  height: 5,
+                                                  trackColor: Colors.white
+                                                      .withValues(alpha: 0.14),
+                                                  activeColor: colors.accent,
                                                 ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: ProgressBar(
+                                                  progress: proRatio,
+                                                  height: 5,
+                                                  trackColor: Colors.white
+                                                      .withValues(alpha: 0.14),
+                                                  activeColor:
+                                                      const Color(0xFF4ADE80),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ],
-                                      ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 14),
-                                    ProgressRing(
-                                      percentage: progress.completionPercentage,
-                                      size: 74,
-                                      strokeWidth: 7,
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(height: 18),
 
                             // 4. Weekly Date Strip
                             if (view.weeklyStrip.isNotEmpty) ...[
-                              _WeeklyDateStrip(days: view.weeklyStrip),
+                              GestureDetector(
+                                onTap: () => context.push('/achievements'),
+                                child: _WeeklyDateStrip(days: view.weeklyStrip),
+                              ),
                               const SizedBox(height: 18),
                             ],
 
@@ -370,7 +480,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     "Today's tasks",
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.titleLarge,
+                                    style:
+                                        Theme.of(context).textTheme.titleLarge,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -389,10 +500,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     const SizedBox(width: 8),
                                     AppIconButton(
                                       icon: LucideIcons.plus,
-                                      semanticLabel: 'Add task to plan',
+                                      semanticLabel: 'Add task',
+                                      backgroundColor: colors.accent,
+                                      iconColor: colors.accentText,
                                       size: 34,
                                       iconSize: 18,
-                                      onPressed: () => _openCreateTask(plan.id),
+                                      onPressed: _openCreateTask,
                                     ),
                                   ],
                                 ),
@@ -419,9 +532,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 icon: LucideIcons.target,
                                 title: 'No tasks for today yet',
                                 description:
-                                    'Add Food or Daily Habit tasks to start tracking today.',
+                                    'Add Food or Daily Habit tasks directly to start tracking today.',
                                 actionLabel: 'Add Task',
-                                onAction: () => _openCreateTask(plan.id),
+                                onAction: _openCreateTask,
                               )
                             else ...[
                               if (_filter == _HomeCategoryFilter.all ||
@@ -431,7 +544,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     title: 'Food Tasks',
                                     completedCount: progress.foodCompleted,
                                     totalCount: progress.foodTotal,
-                                    expanded: _filter != _HomeCategoryFilter.all ||
+                                    expanded: _filter !=
+                                            _HomeCategoryFilter.all ||
                                         _foodExpanded,
                                     showHeader:
                                         _filter == _HomeCategoryFilter.all,
@@ -443,6 +557,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     onTapTask: (t) => context.push(
                                       '/tasks/${t.taskId}?planId=${t.planId}&completed=${t.isCompleted}&date=${view.localDate}',
                                     ),
+                                    onLongPressTask: (t) =>
+                                        TaskOptionsSheet.show(
+                                      context,
+                                      ref,
+                                      taskId: t.taskId,
+                                      taskName: t.name,
+                                      planId: t.planId,
+                                      isCompletedToday: t.isCompleted,
+                                    ),
                                   ),
                               if (_filter == _HomeCategoryFilter.all ||
                                   _filter == _HomeCategoryFilter.habit)
@@ -451,7 +574,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     title: 'Daily Habits',
                                     completedCount: progress.habitCompleted,
                                     totalCount: progress.habitTotal,
-                                    expanded: _filter != _HomeCategoryFilter.all ||
+                                    expanded: _filter !=
+                                            _HomeCategoryFilter.all ||
                                         _habitExpanded,
                                     showHeader:
                                         _filter == _HomeCategoryFilter.all,
@@ -462,6 +586,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     onToggleTask: _toggleTask,
                                     onTapTask: (t) => context.push(
                                       '/tasks/${t.taskId}?planId=${t.planId}&completed=${t.isCompleted}&date=${view.localDate}',
+                                    ),
+                                    onLongPressTask: (t) =>
+                                        TaskOptionsSheet.show(
+                                      context,
+                                      ref,
+                                      taskId: t.taskId,
+                                      taskName: t.name,
+                                      planId: t.planId,
+                                      isCompletedToday: t.isCompleted,
                                     ),
                                   ),
                               if (_filter == _HomeCategoryFilter.food &&
@@ -496,6 +629,73 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
+class _MissedTasksBanner extends StatelessWidget {
+  const _MissedTasksBanner({
+    required this.alerts,
+    required this.onTap,
+  });
+
+  final MissedAlertsSummary alerts;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final dayCount = alerts.unreadCount;
+    final taskCount = alerts.totalMissedTasks;
+    final title = dayCount == 1 && alerts.days.isNotEmpty
+        ? 'You missed $taskCount ${taskCount == 1 ? 'task' : 'tasks'} on ${EvolioDateUtils.formatShortDate(alerts.days.first.localDate)}'
+        : 'You missed $taskCount tasks across $dayCount days';
+
+    return Material(
+      color: colors.failure.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.failure.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            children: [
+              Icon(LucideIcons.circleAlert, size: 20, color: colors.failure),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: colors.failure,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Tap to see date-wise missed tasks',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.failure.withValues(alpha: 0.85),
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(LucideIcons.chevronRight, size: 18, color: colors.failure),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WeeklyDateStrip extends StatelessWidget {
   const _WeeklyDateStrip({required this.days});
 
@@ -515,7 +715,7 @@ class _WeeklyDateStrip extends StatelessWidget {
         Border? border;
 
         if (isAchieved) {
-          circleBg = colors.isDark ? colors.accent : colors.accent;
+          circleBg = colors.accent;
           textColor = EvolioColors.matteBlack;
         } else if (isMissed) {
           circleBg = colors.failure;
@@ -581,6 +781,7 @@ class _TaskCategoryGroup extends StatelessWidget {
     required this.tasks,
     required this.onToggleTask,
     required this.onTapTask,
+    required this.onLongPressTask,
   });
 
   final String title;
@@ -592,6 +793,7 @@ class _TaskCategoryGroup extends StatelessWidget {
   final List<DailyTaskItem> tasks;
   final ValueChanged<DailyTaskItem> onToggleTask;
   final ValueChanged<DailyTaskItem> onTapTask;
+  final ValueChanged<DailyTaskItem> onLongPressTask;
 
   @override
   Widget build(BuildContext context) {
@@ -636,21 +838,28 @@ class _TaskCategoryGroup extends StatelessWidget {
           const SizedBox(height: 4),
         ],
         if (expanded)
-          ...tasks.map(
-            (task) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: TaskCard(
-                name: task.name,
-                subtitle: task.description,
-                tag: task.tag,
-                category: task.category,
-                mediaContentPath: task.mediaContentPath,
-                reminderTime: task.reminderEnabled ? task.reminderTime : null,
-                isCompleted: task.isCompleted,
-                onTap: () => onTapTask(task),
-                onToggleCompletion: () => onToggleTask(task),
-              ),
-            ),
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: tasks.length,
+            itemBuilder: (context, index) {
+              final task = tasks[index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TaskCard(
+                  name: task.name,
+                  subtitle: task.description,
+                  tag: task.tag,
+                  category: task.category,
+                  mediaContentPath: task.mediaContentPath,
+                  reminderTime: task.reminderEnabled ? task.reminderTime : null,
+                  isCompleted: task.isCompleted,
+                  onTap: () => onTapTask(task),
+                  onLongPress: () => onLongPressTask(task),
+                  onToggleCompletion: () => onToggleTask(task),
+                ),
+              );
+            },
           ),
         const SizedBox(height: 6),
       ],

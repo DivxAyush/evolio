@@ -3,6 +3,7 @@ import { Task } from '../models/Task.js';
 import { TaskVersion } from '../models/TaskVersion.js';
 import { DailyTask } from '../models/DailyTask.js';
 import { Achievement } from '../models/Achievement.js';
+import { getTodayLocalDate } from '../utils/date.js';
 
 export const planRepository = {
   create(data) {
@@ -27,6 +28,31 @@ export const planRepository = {
 
   deleteAllForUser(userId) {
     return Plan.deleteMany({ userId }).exec();
+  },
+
+  async ensurePersonalPlan(userId, timezone = 'Asia/Kolkata', now = new Date()) {
+    const existing = await Plan.findOne({
+      userId,
+      archivedAt: null,
+    })
+      .sort({ isPersonalRoutine: -1, createdAt: -1 })
+      .exec();
+
+    if (existing) {
+      return existing;
+    }
+
+    const todayLocalDate = getTodayLocalDate(timezone, now);
+    return Plan.create({
+      userId,
+      name: 'Daily Routine',
+      description: 'Personal daily habits and meals',
+      durationDays: 36500,
+      isPersonalRoutine: true,
+      startDate: todayLocalDate,
+      endDate: '2099-12-31',
+      timezone: timezone || 'Asia/Kolkata',
+    });
   },
 };
 

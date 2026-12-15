@@ -1,6 +1,7 @@
 import { TASK_CATEGORIES } from '../constants/index.js';
 import { Task } from '../models/Task.js';
 import { TaskVersion } from '../models/TaskVersion.js';
+import { DailyTask } from '../models/DailyTask.js';
 import { planRepository, taskRepository } from '../repositories/plan.repository.js';
 import {
   ConflictError,
@@ -52,6 +53,16 @@ export function serializeTaskWithVersion(task, version, { pendingFutureVersion =
 }
 
 export const taskService = {
+  async listUserTasks(userId, userTimezone = 'Asia/Kolkata', now = new Date()) {
+    const plan = await planRepository.ensurePersonalPlan(userId, userTimezone, now);
+    return this.listPlanTasks(userId, plan._id.toString(), now);
+  },
+
+  async createDirectTask(userId, userTimezone = 'Asia/Kolkata', payload, now = new Date()) {
+    const plan = await planRepository.ensurePersonalPlan(userId, userTimezone, now);
+    return this.createTask(userId, plan._id.toString(), payload, now);
+  },
+
   async createTask(userId, planId, payload, now = new Date()) {
     const plan = await planRepository.findByIdAndUser(planId, userId);
     if (!plan || plan.archivedAt) {
@@ -325,7 +336,7 @@ export const taskService = {
     };
   },
 
-  async archiveTask(userId, taskId, now = new Date()) {
+  async archiveTask(userId, taskId, now = new Date(), { immediate = false } = {}) {
     const task = await taskRepository.findTaskByIdAndUser(taskId, userId);
     if (!task) throw new NotFoundError('Task not found.');
     if (task.archivedAt) {
@@ -350,6 +361,35 @@ export const taskService = {
       );
       task.archivedAt = now;
       task.archivedEffectiveDate = plan.startDate;
+      task.reminderEnabled = false;
+      await task.save();
+    } else if (immediate) {
+      // Immediate deletion removes task from today forward while preserving yesterday and prior days
+      const yesterdayLocalDate = addDaysToLocalDate(todayLocalDate, -1);
+      await TaskVersion.deleteMany({
+        taskId: task._id,
+        userId,
+        effectiveFromDate: { $gte: todayLocalDate },
+      });
+      await TaskVersion.updateMany(
+        {
+          taskId: task._id,
+          userId,
+          effectiveFromDate: { $lt: todayLocalDate },
+          $or: [
+            { effectiveToDate: null },
+            { effectiveToDate: { $gte: todayLocalDate } },
+          ],
+        },
+        { $set: { effectiveToDate: yesterdayLocalDate } }
+      );
+      await DailyTask.deleteMany({
+        taskId: task._id,
+        userId,
+        localDate: todayLocalDate,
+      });
+      task.archivedAt = now;
+      task.archivedEffectiveDate = todayLocalDate;
       task.reminderEnabled = false;
       await task.save();
     } else {

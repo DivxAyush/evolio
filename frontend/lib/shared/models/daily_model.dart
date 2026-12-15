@@ -29,6 +29,112 @@ class WeeklyStripDay {
   }
 }
 
+class MissedTaskItem {
+  const MissedTaskItem({
+    required this.taskId,
+    required this.name,
+    required this.tag,
+    required this.category,
+  });
+
+  final String taskId;
+  final String name;
+  final String tag;
+  final TaskCategory category;
+
+  factory MissedTaskItem.fromJson(Map<String, dynamic> json) {
+    return MissedTaskItem(
+      taskId: (json['taskId'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      tag: (json['tag'] as String?) ?? '',
+      category: TaskCategory.fromApi(json['category'] as String?),
+    );
+  }
+}
+
+class MissedAlertDay {
+  const MissedAlertDay({
+    required this.localDate,
+    required this.missedTasks,
+  });
+
+  final String localDate;
+  final List<MissedTaskItem> missedTasks;
+
+  factory MissedAlertDay.fromJson(Map<String, dynamic> json) {
+    final raw = (json['missedTasks'] as List?) ?? [];
+    return MissedAlertDay(
+      localDate: (json['localDate'] as String?) ?? '',
+      missedTasks: raw
+          .whereType<Map<String, dynamic>>()
+          .map(MissedTaskItem.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class MissedAlertsSummary {
+  const MissedAlertsSummary({
+    this.unreadCount = 0,
+    this.totalMissedTasks = 0,
+    this.latestMissedDate,
+    this.days = const [],
+  });
+
+  final int unreadCount;
+  final int totalMissedTasks;
+  final String? latestMissedDate;
+  final List<MissedAlertDay> days;
+
+  bool get hasUnread => days.isNotEmpty;
+
+  static const empty = MissedAlertsSummary();
+
+  factory MissedAlertsSummary.fromJson(Map<String, dynamic> json) {
+    final rawDays = (json['days'] as List?) ?? [];
+    return MissedAlertsSummary(
+      unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+      totalMissedTasks: (json['totalMissedTasks'] as num?)?.toInt() ?? 0,
+      latestMissedDate: json['latestMissedDate'] as String?,
+      days: rawDays
+          .whereType<Map<String, dynamic>>()
+          .map(MissedAlertDay.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class QuickNutritionSummary {
+  const QuickNutritionSummary({
+    this.configured = false,
+    this.calories = 0,
+    this.proteinGrams = 0,
+    this.targetCalories = 2000,
+    this.targetProteinGrams = 100,
+    this.fitnessGoal,
+  });
+
+  final bool configured;
+  final int calories;
+  final double proteinGrams;
+  final int targetCalories;
+  final int targetProteinGrams;
+  final String? fitnessGoal;
+
+  static const empty = QuickNutritionSummary();
+
+  factory QuickNutritionSummary.fromJson(Map<String, dynamic> json) {
+    return QuickNutritionSummary(
+      configured: (json['configured'] as bool?) ?? false,
+      calories: (json['calories'] as num?)?.toInt() ?? 0,
+      proteinGrams: (json['proteinGrams'] as num?)?.toDouble() ?? 0,
+      targetCalories: (json['targetCalories'] as num?)?.toInt() ?? 2000,
+      targetProteinGrams: (json['targetProteinGrams'] as num?)?.toInt() ?? 100,
+      fitnessGoal: json['fitnessGoal'] as String?,
+    );
+  }
+}
+
 class DailyProgress {
   const DailyProgress({
     required this.totalTasks,
@@ -203,6 +309,8 @@ class DailyViewModel {
     required this.tasks,
     required this.availablePlans,
     this.plan,
+    this.missedAlerts = MissedAlertsSummary.empty,
+    this.nutritionSummary = QuickNutritionSummary.empty,
     this.isStaleCache = false,
   });
 
@@ -213,11 +321,15 @@ class DailyViewModel {
   final List<WeeklyStripDay> weeklyStrip;
   final DailyProgress progress;
   final List<DailyTaskItem> tasks;
+  final MissedAlertsSummary missedAlerts;
+  final QuickNutritionSummary nutritionSummary;
   final bool isStaleCache;
 
   DailyViewModel copyWith({
     DailyProgress? progress,
     List<DailyTaskItem>? tasks,
+    MissedAlertsSummary? missedAlerts,
+    QuickNutritionSummary? nutritionSummary,
     bool? isStaleCache,
   }) {
     return DailyViewModel(
@@ -228,6 +340,8 @@ class DailyViewModel {
       weeklyStrip: weeklyStrip,
       progress: progress ?? this.progress,
       tasks: tasks ?? this.tasks,
+      missedAlerts: missedAlerts ?? this.missedAlerts,
+      nutritionSummary: nutritionSummary ?? this.nutritionSummary,
       isStaleCache: isStaleCache ?? this.isStaleCache,
     );
   }
@@ -241,6 +355,8 @@ class DailyViewModel {
     final stripRaw = (json['weeklyStrip'] as List?) ?? [];
     final tasksRaw = (json['tasks'] as List?) ?? [];
     final progRaw = json['progress'];
+    final missedRaw = json['missedAlerts'];
+    final nutritionRaw = json['nutritionSummary'];
 
     return DailyViewModel(
       plan: planRaw is Map<String, dynamic>
@@ -263,6 +379,12 @@ class DailyViewModel {
           .whereType<Map<String, dynamic>>()
           .map(DailyTaskItem.fromJson)
           .toList(),
+      missedAlerts: missedRaw is Map<String, dynamic>
+          ? MissedAlertsSummary.fromJson(missedRaw)
+          : MissedAlertsSummary.empty,
+      nutritionSummary: nutritionRaw is Map<String, dynamic>
+          ? QuickNutritionSummary.fromJson(nutritionRaw)
+          : QuickNutritionSummary.empty,
       isStaleCache: isStaleCache,
     );
   }

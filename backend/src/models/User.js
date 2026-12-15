@@ -65,6 +65,39 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    heightCm: {
+      type: Number,
+      min: 80,
+      max: 260,
+      default: null,
+    },
+    weightKg: {
+      type: Number,
+      min: 25,
+      max: 350,
+      default: null,
+    },
+    age: {
+      type: Number,
+      min: 12,
+      max: 110,
+      default: null,
+    },
+    gender: {
+      type: String,
+      enum: ['MALE', 'FEMALE', 'OTHER', null],
+      default: null,
+    },
+    fitnessGoal: {
+      type: String,
+      enum: ['GAIN', 'LOSS', 'MAINTAIN', null],
+      default: null,
+    },
+    lastMissedAlertReadDate: {
+      type: String,
+      default: null,
+      match: /^\d{4}-\d{2}-\d{2}$/,
+    },
   },
   {
     timestamps: true,

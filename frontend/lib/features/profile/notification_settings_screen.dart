@@ -55,37 +55,6 @@ class _NotificationSettingsScreenState
     }
   }
 
-  Future<void> _sendInstantTest() async {
-    final prefs = ref.read(preferencesProvider);
-    final svc = ref.read(localNotificationServiceProvider);
-    if (!_osPermissionGranted) {
-      await _requestPermission();
-    }
-    await svc.showTestNotification(
-      playSound: prefs.soundEnabled,
-      enableVibration: prefs.vibrationEnabled,
-    );
-  }
-
-  Future<void> _schedule5sTest() async {
-    final prefs = ref.read(preferencesProvider);
-    final svc = ref.read(localNotificationServiceProvider);
-    if (!_osPermissionGranted || !_exactAlarmsAllowed) {
-      await _requestPermission();
-    }
-    await svc.scheduleTestNotification(
-      delaySeconds: 5,
-      playSound: prefs.soundEnabled,
-      enableVibration: prefs.vibrationEnabled,
-    );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Test reminder scheduled for 5 seconds (works even if app is closed).'),
-      ),
-    );
-  }
-
   Future<void> _updatePref(Map<String, dynamic> patch) async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -195,7 +164,7 @@ class _NotificationSettingsScreenState
                   _PrefSwitchTile(
                     title: 'Daily completion reminder',
                     subtitle:
-                        'Evening check-in before your local calendar day ends.',
+                        'Alerts you at this time if today still has incomplete tasks.',
                     value: prefs.dailyReminderEnabled,
                     enabled: prefs.notificationsEnabled,
                     onChanged: (v) => _updatePref({'dailyReminderEnabled': v}),
@@ -236,51 +205,8 @@ class _NotificationSettingsScreenState
                     onChanged: (v) => _updatePref({'vibrationEnabled': v}),
                   ),
                   const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Verify notification delivery',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Test compact alerts right now or after 5 seconds (close the app to verify background delivery).',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: SecondaryButton(
-                                label: 'Test Now',
-                                height: 42,
-                                onPressed: _sendInstantTest,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: PrimaryButton(
-                                label: 'Test in 5s',
-                                height: 42,
-                                onPressed: _schedule5sTest,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
                   Text(
-                    'Reminders are scheduled locally on your device for active plan dates only. Delivery depends on device battery optimization settings.',
+                    'Reminders are scheduled locally on your device. If a task reminder does not fire on time, allow Alarms & Reminders and disable battery restriction for Evolio.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],

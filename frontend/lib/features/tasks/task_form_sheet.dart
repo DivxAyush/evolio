@@ -8,10 +8,9 @@ import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../core/utils/image_utils.dart';
 import '../../core/validators/form_validators.dart';
-import '../../shared/models/plan_model.dart';
 import '../../shared/models/task_model.dart';
+import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/core_providers.dart';
-import '../../shared/providers/daily_provider.dart';
 import '../../shared/providers/plans_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
@@ -208,9 +207,8 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
       _fieldErrors = {};
     });
 
-    if (_selectedPlanId == null || _selectedPlanId!.isEmpty) {
-      setState(() => _formError = 'Please select a plan for this task.');
-      return;
+    if (_selectedPlanId != null && _selectedPlanId!.isEmpty) {
+      _selectedPlanId = null;
     }
 
     if (!_formKey.currentState!.validate()) return;
@@ -245,7 +243,7 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
       if (_isEditing) {
         final res = await controller.updateTask(
           taskId: widget.existing!.id,
-          planId: _selectedPlanId!,
+          planId: _selectedPlanId,
           name: _nameController.text,
           tag: _tagController.text,
           description: _detailsController.text,
@@ -260,7 +258,7 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
         takesEffectTomorrow = res.takesEffectTomorrow;
       } else {
         savedTask = await controller.createTask(
-          planId: _selectedPlanId!,
+          planId: _selectedPlanId,
           name: _nameController.text,
           tag: _tagController.text,
           description: _detailsController.text,
@@ -272,17 +270,29 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
         );
       }
 
-      if (_reminderEnabled) {
+      if (_reminderEnabled && _reminderTime != null) {
         try {
-          await ref.read(localNotificationServiceProvider).requestPermissions();
+          final svc = ref.read(localNotificationServiceProvider);
+          await svc.requestPermissions();
+          final prefs = ref.read(preferencesProvider);
+          if (prefs.notificationsEnabled && prefs.taskRemindersEnabled) {
+            final now = DateTime.now();
+            final todayIso =
+                '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+            await svc.scheduleTaskOccurrence(
+              taskId: savedTask.id,
+              planId: savedTask.planId,
+              taskName: savedTask.name,
+              localDate: todayIso,
+              hhmm: _reminderTime!,
+              privateMode: prefs.notificationPrivacy,
+              playSound: prefs.soundEnabled,
+              enableVibration: prefs.vibrationEnabled,
+            );
+          }
         } catch (_) {}
       }
 
-      try {
-        await ref.read(todayTasksProvider.notifier).refresh();
-      } catch (_) {
-        ref.invalidate(todayTasksProvider);
-      }
       if (!mounted) return;
       if (takesEffectTomorrow) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -312,12 +322,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    final plansAsync = ref.watch(plansProvider);
-    final availablePlans = plansAsync.valueOrNull ?? const <PlanModel>[];
-
-    if (_selectedPlanId == null && availablePlans.isNotEmpty) {
-      _selectedPlanId = availablePlans.first.id;
-    }
 
     return AppBottomSheet(
       title: _isEditing ? 'Edit Task' : 'Create Task',
@@ -349,31 +353,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
             if (_formError != null) ...[
               FieldError(message: _formError!),
               const SizedBox(height: 12),
-            ],
-            if (widget.allowPlanSelection) ...[
-              Text(
-                'Plan *',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: colors.secondaryText,
-                    ),
-              ),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                value: availablePlans.any((p) => p.id == _selectedPlanId)
-                    ? _selectedPlanId
-                    : null,
-                decoration: const InputDecoration(hintText: 'Select plan'),
-                items: availablePlans
-                    .map(
-                      (p) => DropdownMenuItem(
-                        value: p.id,
-                        child: Text(p.name, overflow: TextOverflow.ellipsis),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setState(() => _selectedPlanId = v),
-              ),
-              const SizedBox(height: 14),
             ],
             ImageUpload(
               localFile: _selectedImage,

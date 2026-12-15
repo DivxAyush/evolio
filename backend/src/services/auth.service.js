@@ -3,6 +3,7 @@ import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { refreshTokenRepository, userRepository } from '../repositories/user.repository.js';
+import { calculateDailyNutritionTargets } from './nutrition.service.js';
 import {
   ConflictError,
   UnauthorizedError,
@@ -34,6 +35,13 @@ export function serializeUser(user) {
     profileMediaId: user.profileMediaId ? user.profileMediaId.toString() : null,
     timezone: user.timezone,
     themePreference: user.themePreference,
+    heightCm: user.heightCm ?? null,
+    weightKg: user.weightKg ?? null,
+    age: user.age ?? null,
+    gender: user.gender ?? null,
+    fitnessGoal: user.fitnessGoal ?? null,
+    lastMissedAlertReadDate: user.lastMissedAlertReadDate ?? null,
+    nutritionTargets: calculateDailyNutritionTargets(user),
     preferences: {
       themePreference: user.themePreference,
       notificationsEnabled: user.notificationsEnabled,
@@ -79,7 +87,17 @@ async function issueTokenPair(user) {
 }
 
 export const authService = {
-  async register({ fullName, email, password, timezone }) {
+  async register({
+    fullName,
+    email,
+    password,
+    timezone,
+    heightCm = null,
+    weightKg = null,
+    age = null,
+    gender = null,
+    fitnessGoal = null,
+  }) {
     const normalizedEmail = email.trim().toLowerCase();
     const existing = await userRepository.findByEmail(normalizedEmail);
     if (existing) {
@@ -98,6 +116,11 @@ export const authService = {
       email: normalizedEmail,
       passwordHash,
       timezone: timezone || env.DEFAULT_TIMEZONE,
+      heightCm,
+      weightKg,
+      age,
+      gender,
+      fitnessGoal,
     });
 
     const tokens = await issueTokenPair(user);

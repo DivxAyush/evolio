@@ -26,6 +26,11 @@ export const registerSchema = z
       .trim()
       .refine(isValidTimezone, 'Invalid IANA timezone.')
       .optional(),
+    heightCm: z.coerce.number().min(80).max(260).nullable().optional(),
+    weightKg: z.coerce.number().min(25).max(350).nullable().optional(),
+    age: z.coerce.number().int().min(12).max(110).nullable().optional(),
+    gender: z.enum(['MALE', 'FEMALE', 'OTHER']).nullable().optional(),
+    fitnessGoal: z.enum(['GAIN', 'LOSS', 'MAINTAIN']).nullable().optional(),
   })
   .strict()
   .superRefine((data, ctx) => {

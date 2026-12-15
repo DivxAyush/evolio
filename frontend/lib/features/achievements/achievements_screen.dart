@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
-import '../../shared/models/plan_model.dart';
 import '../../shared/providers/achievements_provider.dart';
-import '../../shared/providers/plans_provider.dart';
 import '../../shared/widgets/achievement_widgets.dart';
-import '../../shared/widgets/app_bottom_sheet.dart';
+import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/state_widgets.dart';
 import 'achievement_day_sheet.dart';
 
@@ -20,123 +19,42 @@ class AchievementsScreen extends ConsumerWidget {
         DateTime(current.year, current.month + deltaMonths, 1);
   }
 
-  void _openPlanSelector(
-    BuildContext context,
-    WidgetRef ref,
-    List<PlanModel> plans,
-    String? currentPlanId,
-  ) {
-    final colors = context.evolioColors;
-    AppBottomSheet.show(
-      context: context,
-      builder: (ctx) => AppBottomSheet(
-        title: 'Select plan',
-        maxHeightFactor: 0.5,
-        child: Column(
-          children: plans.map((plan) {
-            final selected = plan.id == currentPlanId;
-            return ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              leading: Icon(
-                LucideIcons.layers,
-                size: 19,
-                color: selected ? colors.success : colors.secondaryText,
-              ),
-              title: Text(plan.name),
-              subtitle: Text('${plan.durationDays} days · ${plan.status}'),
-              trailing: selected
-                  ? Icon(LucideIcons.check, size: 18, color: colors.success)
-                  : null,
-              onTap: () {
-                ref.read(achievementPlanIdProvider.notifier).state = plan.id;
-                Navigator.of(ctx).pop();
-              },
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.evolioColors;
     final selectedMonth = ref.watch(achievementSelectedMonthProvider);
     final calendarAsync = ref.watch(calendarProvider);
-    final plans = ref.watch(plansProvider).valueOrNull ?? const <PlanModel>[];
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
-          color: colors.accent,
-          onRefresh: () async {
-            ref.invalidate(calendarProvider);
-            ref.invalidate(achievementSummaryProvider);
-          },
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Achievements',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Every day is a step forward.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (plans.length > 1)
-                    GestureDetector(
-                      onTap: () => _openPlanSelector(
-                        context,
-                        ref,
-                        plans,
-                        calendarAsync.valueOrNull?.planId,
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surface,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Plan',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: colors.primaryText,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              LucideIcons.chevronDown,
-                              size: 14,
-                              color: colors.secondaryText,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
+        child: Column(
+          children: [
+            if (context.canPop())
+              AppHeader(
+                title: 'Consistency',
+                onBack: () => context.pop(),
               ),
-              const SizedBox(height: 16),
+            Expanded(
+              child: RefreshIndicator(
+                color: colors.accent,
+                onRefresh: () async {
+                  ref.invalidate(calendarProvider);
+                  ref.invalidate(achievementSummaryProvider);
+                },
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 40),
+                  children: [
+                    Text(
+                      'Achievements',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Every day is a step forward.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 16),
 
               calendarAsync.when(
                 loading: () => const LoadingSkeleton(itemCount: 4),
@@ -231,8 +149,11 @@ class AchievementsScreen extends ConsumerWidget {
                   );
                 },
               ),
-            ],
-          ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

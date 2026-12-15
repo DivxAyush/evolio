@@ -170,13 +170,17 @@ export async function reconcilePlanAchievements(plan, now = new Date()) {
 async function resolveTargetPlan(userId, planId) {
   if (planId) {
     const plan = await planRepository.findByIdAndUser(planId, userId);
-    if (!plan) throw new NotFoundError('Plan not found.');
-    return plan;
+    if (plan) return plan;
   }
 
   const plans = await planRepository.findAllByUser(userId);
   const nonArchived = plans.filter((p) => !p.archivedAt);
-  if (nonArchived.length === 0) return null;
+  if (nonArchived.length === 0) {
+    return planRepository.ensurePersonalPlan(userId);
+  }
+
+  const personal = nonArchived.find((p) => p.isPersonalRoutine);
+  if (personal) return personal;
 
   // Prefer currently active plan
   for (const plan of nonArchived) {

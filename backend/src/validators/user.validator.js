@@ -17,6 +17,11 @@ export const updateProfileSchema = z
       .refine(isValidTimezone, 'Invalid IANA timezone.')
       .optional(),
     profileMediaId: objectIdSchema.nullable().optional(),
+    heightCm: z.coerce.number().min(80, 'Height must be at least 80 cm.').max(260, 'Height must be at most 260 cm.').nullable().optional(),
+    weightKg: z.coerce.number().min(25, 'Weight must be at least 25 kg.').max(350, 'Weight must be at most 350 kg.').nullable().optional(),
+    age: z.coerce.number().int().min(12, 'Age must be at least 12.').max(110, 'Age must be at most 110.').nullable().optional(),
+    gender: z.enum(['MALE', 'FEMALE', 'OTHER']).nullable().optional(),
+    fitnessGoal: z.enum(['GAIN', 'LOSS', 'MAINTAIN']).nullable().optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {

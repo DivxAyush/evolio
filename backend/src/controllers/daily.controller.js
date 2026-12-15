@@ -49,4 +49,20 @@ export const dailyController = {
       return next(err);
     }
   },
+
+  async markMissedAlertsRead(req, res, next) {
+    try {
+      const data = await dailyService.markMissedAlertsRead(
+        req.user.id,
+        req.user.timezone,
+        { upToDate: req.body?.upToDate || null }
+      );
+      return sendSuccess(res, {
+        message: 'Missed alerts marked as read.',
+        data,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
 };

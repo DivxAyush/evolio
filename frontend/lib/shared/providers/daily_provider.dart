@@ -1,11 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/notifications/local_notification_service.dart';
 import '../models/daily_model.dart';
 import '../models/task_model.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
-import 'plans_provider.dart';
+import 'nutrition_provider.dart';
 
 class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
   final Set<String> _inFlightTaskIds = {};
@@ -24,16 +25,10 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       );
     }
 
-    final selectedPlanId = ref.watch(selectedPlanIdProvider);
     final prefs = ref.read(localPreferencesServiceProvider);
 
     try {
-      final data = await ref.read(dioClientProvider).get(
-        '/daily/today',
-        queryParameters: {
-          if (selectedPlanId != null) 'planId': selectedPlanId,
-        },
-      );
+      final data = await ref.read(dioClientProvider).get('/daily/today');
       if (auth.user != null) {
         await prefs.cacheDailySnapshot(auth.user!.id, data);
       }
@@ -41,24 +36,55 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       await _reconcileLocalReminders(view);
       return view;
     } catch (e) {
-      if (auth.user != null) {
+      if ((e is NetworkOfflineException || e is TimeoutAppException) &&
+          auth.user != null) {
         final cached = prefs.getCachedDailySnapshot(auth.user!.id);
         if (cached != null) {
-          return DailyViewModel.fromJson(cached, isStaleCache: true);
+          final cachedView = DailyViewModel.fromJson(cached, isStaleCache: true);
+          await _reconcileLocalReminders(cachedView);
+          return cachedView;
         }
       }
       rethrow;
     }
   }
 
-  Future<void> selectPlan(String planId) async {
-    await ref.read(localPreferencesServiceProvider).setSelectedPlanId(planId);
-    ref.read(selectedPlanIdProvider.notifier).state = planId;
-  }
-
   Future<void> refresh() async {
     ref.invalidateSelf();
     await future;
+  }
+
+  Future<void> markMissedAlertsRead() async {
+    final current = state.valueOrNull;
+    if (current == null || !current.missedAlerts.hasUnread) return;
+    final upToDate = current.missedAlerts.latestMissedDate;
+
+    state = AsyncValue.data(
+      current.copyWith(missedAlerts: MissedAlertsSummary.empty),
+    );
+
+    try {
+      await ref.read(dioClientProvider).post(
+        '/daily/missed-alerts/read',
+        data: {if (upToDate != null) 'upToDate': upToDate},
+      );
+      final userId = ref.read(userProvider)?.id;
+      if (userId != null) {
+        final prefs = ref.read(localPreferencesServiceProvider);
+        final cached = prefs.getCachedDailySnapshot(userId);
+        if (cached != null) {
+          cached['missedAlerts'] = {
+            'unreadCount': 0,
+            'totalMissedTasks': 0,
+            'latestMissedDate': null,
+            'days': [],
+          };
+          await prefs.cacheDailySnapshot(userId, cached);
+        }
+      }
+    } catch (_) {
+      // Keep UI clear during session; backend will reconcile if offline.
+    }
   }
 
   Future<void> setTaskCompletion({
@@ -97,8 +123,30 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       habitCompleted: habitTasks.where((t) => t.isCompleted).length,
     );
 
+    final targetTask = updatedTasks.firstWhere((t) => t.taskId == taskId);
+    var updatedNutrition = current.nutritionSummary;
+    if (targetTask.category == TaskCategory.food &&
+        targetTask.nutrition != null) {
+      final delta = isCompleted ? 1 : -1;
+      final calDelta = ((targetTask.nutrition!.calories ?? 0) * delta).round();
+      final proDelta = (targetTask.nutrition!.proteinGrams ?? 0) * delta;
+      updatedNutrition = QuickNutritionSummary(
+        configured: current.nutritionSummary.configured,
+        calories: (current.nutritionSummary.calories + calDelta).clamp(0, 99999),
+        proteinGrams:
+            (current.nutritionSummary.proteinGrams + proDelta).clamp(0, 9999),
+        targetCalories: current.nutritionSummary.targetCalories,
+        targetProteinGrams: current.nutritionSummary.targetProteinGrams,
+        fitnessGoal: current.nutritionSummary.fitnessGoal,
+      );
+    }
+
     state = AsyncValue.data(
-      current.copyWith(tasks: updatedTasks, progress: optimisticProgress),
+      current.copyWith(
+        tasks: updatedTasks,
+        progress: optimisticProgress,
+        nutritionSummary: updatedNutrition,
+      ),
     );
 
     try {
@@ -108,7 +156,8 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       );
 
       final notificationService = ref.read(localNotificationServiceProvider);
-      final targetTask = updatedTasks.firstWhere((t) => t.taskId == taskId);
+      final prefs = ref.read(preferencesProvider);
+
       if (isCompleted) {
         await notificationService.cancelTaskOccurrence(
           taskId: taskId,
@@ -116,23 +165,39 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         );
       } else if (targetTask.reminderEnabled &&
           targetTask.reminderTime != null &&
-          current.plan != null) {
-        final prefs = ref.read(preferencesProvider);
-        if (prefs.notificationsEnabled && prefs.taskRemindersEnabled) {
-          await notificationService.scheduleTaskOccurrence(
-            taskId: taskId,
-            planId: current.plan!.id,
-            taskName: targetTask.name,
-            localDate: current.localDate,
-            hhmm: targetTask.reminderTime!,
-            privateMode: prefs.notificationPrivacy,
-            playSound: prefs.soundEnabled,
-            enableVibration: prefs.vibrationEnabled,
-          );
-        }
+          current.plan != null &&
+          prefs.notificationsEnabled &&
+          prefs.taskRemindersEnabled) {
+        await notificationService.scheduleTaskOccurrence(
+          taskId: taskId,
+          planId: current.plan!.id,
+          taskName: targetTask.name,
+          localDate: current.localDate,
+          hhmm: targetTask.reminderTime!,
+          privateMode: prefs.notificationPrivacy,
+          playSound: prefs.soundEnabled,
+          enableVibration: prefs.vibrationEnabled,
+        );
       }
+
+      // Update today's incomplete-task daily reminder immediately
+      final remainingNames = updatedTasks
+          .where((t) => !t.isCompleted)
+          .map((t) => t.name)
+          .toList();
+      await notificationService.updateTodayDailyReminder(
+        notificationsEnabled: prefs.notificationsEnabled,
+        dailyReminderEnabled: prefs.dailyReminderEnabled,
+        dailyReminderTime: prefs.dailyReminderTime,
+        privateMode: prefs.notificationPrivacy,
+        playSound: prefs.soundEnabled,
+        enableVibration: prefs.vibrationEnabled,
+        remainingTaskNames: remainingNames,
+      );
+
+      ref.invalidate(nutritionTodayProvider);
+      ref.invalidate(nutritionCalendarProvider);
     } catch (e) {
-      // Rollback optimistic update on backend rejection
       state = AsyncValue.data(previousState);
       rethrow;
     } finally {
@@ -143,6 +208,11 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
   Future<void> _reconcileLocalReminders(DailyViewModel view) async {
     final prefs = ref.read(preferencesProvider);
     final plan = view.plan;
+    final remainingNames = view.tasks
+        .where((t) => !t.isCompleted)
+        .map((t) => t.name)
+        .toList();
+
     if (plan == null) {
       await ref.read(localNotificationServiceProvider).reconcileSchedules(
             notificationsEnabled: prefs.notificationsEnabled,
@@ -153,6 +223,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
             playSound: prefs.soundEnabled,
             enableVibration: prefs.vibrationEnabled,
             tasks: const [],
+            remainingTaskNames: remainingNames,
           );
       return;
     }
@@ -181,6 +252,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
           playSound: prefs.soundEnabled,
           enableVibration: prefs.vibrationEnabled,
           tasks: inputs,
+          remainingTaskNames: remainingNames,
         );
   }
 }
@@ -189,17 +261,18 @@ final todayTasksProvider =
     AsyncNotifierProvider<TodayTasksNotifier, DailyViewModel>(
         TodayTasksNotifier.new);
 
-// Derived providers required by specification
 final totalTasksCountProvider = Provider<int>((ref) {
   return ref.watch(todayTasksProvider).valueOrNull?.progress.totalTasks ?? 0;
 });
 
 final completedTasksCountProvider = Provider<int>((ref) {
-  return ref.watch(todayTasksProvider).valueOrNull?.progress.completedTasks ?? 0;
+  return ref.watch(todayTasksProvider).valueOrNull?.progress.completedTasks ??
+      0;
 });
 
 final remainingTasksCountProvider = Provider<int>((ref) {
-  return ref.watch(todayTasksProvider).valueOrNull?.progress.remainingTasks ?? 0;
+  return ref.watch(todayTasksProvider).valueOrNull?.progress.remainingTasks ??
+      0;
 });
 
 final dailyCompletionPercentageProvider = Provider<int>((ref) {

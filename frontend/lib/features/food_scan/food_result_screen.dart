@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../core/validators/form_validators.dart';
 import '../../shared/models/food_analysis_model.dart';
 import '../../shared/models/task_model.dart';
+import '../../shared/providers/core_providers.dart';
 import '../../shared/providers/food_scan_provider.dart';
-import '../../shared/providers/plans_provider.dart';
+import '../../shared/providers/nutrition_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
@@ -16,12 +18,18 @@ import '../../shared/widgets/app_text_fields.dart';
 import '../../shared/widgets/nutrition_widgets.dart';
 import '../tasks/task_form_sheet.dart';
 
-class FoodResultScreen extends ConsumerWidget {
+class FoodResultScreen extends ConsumerStatefulWidget {
   const FoodResultScreen({super.key});
+
+  @override
+  ConsumerState<FoodResultScreen> createState() => _FoodResultScreenState();
+}
+
+class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
+  bool _loggingToNutrition = false;
 
   Future<void> _editItemQuantity(
     BuildContext context,
-    WidgetRef ref,
     int index,
     FoodAnalysisItem item,
   ) async {
@@ -34,15 +42,70 @@ class FoodResultScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _logToTodayNutrition(
+    BuildContext context,
+    FoodScanState scanState,
+  ) async {
+    final result = scanState.result;
+    if (result == null || _loggingToNutrition) return;
+    setState(() => _loggingToNutrition = true);
+
+    try {
+      String? uploadedMediaId;
+      if (scanState.capturedFile != null) {
+        final uploadRes = await ref.read(dioClientProvider).uploadImage(
+          '/media/upload',
+          file: scanState.capturedFile!,
+          fields: {'purpose': 'FOOD_SCAN'},
+        );
+        final mediaJson = uploadRes['media'] as Map<String, dynamic>;
+        uploadedMediaId = mediaJson['id'] as String?;
+      }
+
+      final notes = result.foodItems
+          .map((i) =>
+              '${i.quantity == i.quantity.roundToDouble() ? i.quantity.toInt() : i.quantity} ${i.unit} ${i.name}')
+          .join(', ');
+
+      await ref.read(nutritionControllerProvider).addFoodLog(
+            name: result.mealName,
+            calories: result.totals.calories,
+            proteinGrams: result.totals.proteinGrams,
+            carbsGrams: result.totals.carbsGrams,
+            fatGrams: result.totals.fatGrams,
+            notes: notes,
+            mediaId: uploadedMediaId,
+            source: 'AI_GROQ',
+          );
+
+      if (!mounted) return;
+      ref.read(foodScanProvider.notifier).reset();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Added to today\'s nutrition intake.')),
+      );
+      context.go('/nutrition');
+    } on AppException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to log nutrition intake.')),
+      );
+    } finally {
+      if (mounted) setState(() => _loggingToNutrition = false);
+    }
+  }
+
   Future<void> _openCreateTaskSheet(
     BuildContext context,
-    WidgetRef ref,
     FoodScanState scanState,
   ) async {
     final result = scanState.result;
     if (result == null) return;
 
-    final selectedPlan = ref.read(activePlanProvider);
     final summaryDesc = result.foodItems
         .map((i) =>
             '${i.quantity == i.quantity.roundToDouble() ? i.quantity.toInt() : i.quantity} ${i.unit} ${i.name}')
@@ -66,9 +129,7 @@ class FoodResultScreen extends ConsumerWidget {
 
     final created = await TaskFormSheet.show(
       context,
-      planId: selectedPlan?.id,
       prefill: prefill,
-      allowPlanSelection: true,
     );
 
     if (created != null && context.mounted) {
@@ -78,7 +139,7 @@ class FoodResultScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = context.evolioColors;
     final scanState = ref.watch(foodScanProvider);
     final result = scanState.result;
@@ -176,7 +237,7 @@ class FoodResultScreen extends ConsumerWidget {
                       child: FoodItemCard(
                         item: item,
                         onEditQuantity: () =>
-                            _editItemQuantity(context, ref, index, item),
+                            _editItemQuantity(context, index, item),
                         onRemove: result.foodItems.length > 1
                             ? () => ref
                                 .read(foodScanProvider.notifier)
@@ -194,17 +255,28 @@ class FoodResultScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 20),
                   PrimaryButton(
-                    label: 'Create Food Task',
-                    onPressed: () =>
-                        _openCreateTaskSheet(context, ref, scanState),
+                    label: "Log to Today's Nutrition",
+                    icon: LucideIcons.flame,
+                    isLoading: _loggingToNutrition,
+                    onPressed: () => _logToTodayNutrition(context, scanState),
+                  ),
+                  const SizedBox(height: 10),
+                  SecondaryButton(
+                    label: 'Create Daily Food Task',
+                    icon: LucideIcons.plus,
+                    onPressed: _loggingToNutrition
+                        ? null
+                        : () => _openCreateTaskSheet(context, scanState),
                   ),
                   const SizedBox(height: 10),
                   SecondaryButton(
                     label: 'Scan Another Food',
-                    onPressed: () {
-                      ref.read(foodScanProvider.notifier).reset();
-                      context.go('/scan');
-                    },
+                    onPressed: _loggingToNutrition
+                        ? null
+                        : () {
+                            ref.read(foodScanProvider.notifier).reset();
+                            context.go('/scan');
+                          },
                   ),
                 ],
               ),
