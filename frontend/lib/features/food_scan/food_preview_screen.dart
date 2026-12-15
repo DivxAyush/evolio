@@ -22,10 +22,19 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
   Timer? _statusTimer;
   int _statusIdx = 0;
 
-  static const _statusMessages = [
-    'Identifying food items.',
-    'Estimating portion sizes.',
-    'Preparing nutritional information.',
+  static const _aiSteps = [
+    (
+      title: 'Vision AI detecting food items',
+      subtitle: 'Scanning plate & ingredients',
+    ),
+    (
+      title: 'Estimating weights & portions',
+      subtitle: 'Mapping serving sizes in grams',
+    ),
+    (
+      title: 'Computing calories & macros',
+      subtitle: 'Protein, carbs & fat breakdown',
+    ),
   ];
 
   @override
@@ -33,7 +42,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
     super.initState();
     _scanController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 1700),
     )..repeat(reverse: true);
   }
 
@@ -45,11 +54,15 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
   }
 
   Future<void> _analyze() async {
-    _statusIdx = 0;
+    setState(() => _statusIdx = 0);
     _statusTimer?.cancel();
     _statusTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       if (!mounted) return;
-      setState(() => _statusIdx = (_statusIdx + 1) % _statusMessages.length);
+      setState(() {
+        if (_statusIdx < _aiSteps.length - 1) {
+          _statusIdx++;
+        }
+      });
     });
 
     await ref.read(foodScanProvider.notifier).analyzeCapturedImage();
@@ -75,6 +88,8 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
           child: Center(
             child: PrimaryButton(
               label: 'Return to Food Scan',
+              expand: false,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               onPressed: () => context.pop(),
             ),
           ),
@@ -87,7 +102,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
         child: Column(
           children: [
             AppHeader(
-              title: isAnalyzing ? 'Analyzing Food' : 'Preview Photo',
+              title: isAnalyzing ? 'AI Food Analysis' : 'Preview Photo',
               onBack: () {
                 if (isAnalyzing) {
                   ref.read(foodScanProvider.notifier).cancelAnalysis();
@@ -112,26 +127,107 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                               AnimatedBuilder(
                                 animation: _scanController,
                                 builder: (context, _) {
+                                  final t = _scanController.value;
                                   return Stack(
+                                    fit: StackFit.expand,
                                     children: [
                                       Container(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.32),
+                                        color: Colors.black.withValues(alpha: 0.42),
                                       ),
-                                      Align(
-                                        alignment: Alignment(
-                                          0,
-                                          -0.85 + (_scanController.value * 1.7),
+                                      // AI grid overlay
+                                      const IgnorePointer(
+                                        child: CustomPaint(
+                                          painter: _AiGridOverlayPainter(),
                                         ),
+                                      ),
+                                      // Glowing AI scan beam
+                                      Align(
+                                        alignment: Alignment(0, -0.88 + (t * 1.76)),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              height: 36,
+                                              margin: const EdgeInsets.symmetric(
+                                                horizontal: 12,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  begin: Alignment.topCenter,
+                                                  end: Alignment.bottomCenter,
+                                                  colors: [
+                                                    EvolioColors.limeGreen
+                                                        .withValues(alpha: 0.0),
+                                                    EvolioColors.limeGreen
+                                                        .withValues(alpha: 0.28),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            Container(
+                                              height: 3,
+                                              margin: const EdgeInsets.symmetric(
+                                                horizontal: 12,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: EvolioColors.limeGreen,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: EvolioColors.limeGreen
+                                                        .withValues(alpha: 0.8),
+                                                    blurRadius: 14,
+                                                    spreadRadius: 2,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      // Floating AI Vision badge
+                                      Positioned(
+                                        top: 14,
+                                        left: 14,
                                         child: Container(
-                                          height: 3,
-                                          margin: const EdgeInsets.symmetric(
-                                            horizontal: 16,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: colors.accent,
+                                            color: EvolioColors.matteBlack
+                                                .withValues(alpha: 0.85),
                                             borderRadius:
                                                 BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: EvolioColors.limeGreen
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                LucideIcons.sparkles,
+                                                size: 14,
+                                                color: EvolioColors.limeGreen,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'VISION AI SCANNING',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color:
+                                                          EvolioColors.offWhite,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      letterSpacing: 0.6,
+                                                    ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ),
@@ -143,29 +239,91 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     if (isAnalyzing) ...[
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colors.primaryText,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            _statusMessages[_statusIdx],
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                        ],
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: colors.surface,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Column(
+                          children: List.generate(_aiSteps.length, (i) {
+                            final step = _aiSteps[i];
+                            final isDone = i < _statusIdx;
+                            final isCurrent = i == _statusIdx;
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                bottom: i == _aiSteps.length - 1 ? 0 : 10,
+                              ),
+                              child: Row(
+                                children: [
+                                  if (isDone)
+                                    Icon(
+                                      LucideIcons.circleCheck,
+                                      size: 18,
+                                      color: colors.success,
+                                    )
+                                  else if (isCurrent)
+                                    SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: colors.isDark
+                                            ? colors.accent
+                                            : colors.primaryText,
+                                      ),
+                                    )
+                                  else
+                                    Icon(
+                                      LucideIcons.circle,
+                                      size: 18,
+                                      color: colors.mutedText,
+                                    ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          step.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.copyWith(
+                                                fontWeight: isCurrent
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w500,
+                                                color: isCurrent || isDone
+                                                    ? colors.primaryText
+                                                    : colors.mutedText,
+                                              ),
+                                        ),
+                                        if (isCurrent)
+                                          Text(
+                                            step.subtitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       SecondaryButton(
                         label: 'Cancel',
                         onPressed: () {
@@ -182,23 +340,23 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                       Row(
                         children: [
                           Icon(
-                            LucideIcons.info,
+                            LucideIcons.sparkles,
                             size: 15,
                             color: colors.secondaryText,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Food photographs are sent to Groq AI for nutritional estimation.',
+                              'Analyzed by Vision AI for calorie & macro estimation.',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
                       PrimaryButton(
-                        label: 'Analyze Food',
-                        icon: LucideIcons.scanLine,
+                        label: 'Analyze with AI',
+                        icon: LucideIcons.sparkles,
                         onPressed: _analyze,
                       ),
                       const SizedBox(height: 10),
@@ -216,4 +374,69 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
       ),
     );
   }
+}
+
+class _AiGridOverlayPainter extends CustomPainter {
+  const _AiGridOverlayPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = EvolioColors.limeGreen.withValues(alpha: 0.12)
+      ..strokeWidth = 1;
+
+    const cols = 4;
+    const rows = 5;
+    for (var i = 1; i < cols; i++) {
+      final x = size.width * (i / cols);
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
+    for (var i = 1; i < rows; i++) {
+      final y = size.height * (i / rows);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    final cornerPaint = Paint()
+      ..color = EvolioColors.limeGreen.withValues(alpha: 0.9)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+
+    const inset = 18.0;
+    const len = 22.0;
+    final right = size.width - inset;
+    final bottom = size.height - inset;
+
+    canvas.drawPath(
+      Path()
+        ..moveTo(inset, inset + len)
+        ..lineTo(inset, inset)
+        ..lineTo(inset + len, inset),
+      cornerPaint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(right - len, inset)
+        ..lineTo(right, inset)
+        ..lineTo(right, inset + len),
+      cornerPaint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(inset, bottom - len)
+        ..lineTo(inset, bottom)
+        ..lineTo(inset + len, bottom),
+      cornerPaint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(right - len, bottom)
+        ..lineTo(right, bottom)
+        ..lineTo(right, bottom - len),
+      cornerPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

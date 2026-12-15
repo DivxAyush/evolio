@@ -9,6 +9,7 @@ import '../../core/utils/date_utils.dart';
 import '../../shared/models/daily_model.dart';
 import '../../shared/models/task_model.dart';
 import '../../shared/providers/auth_provider.dart';
+import '../../shared/providers/core_providers.dart';
 import '../../shared/providers/daily_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
@@ -33,6 +34,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   _HomeCategoryFilter _filter = _HomeCategoryFilter.all;
   bool _foodExpanded = true;
   bool _habitExpanded = true;
+  bool _checkedNotifPermission = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureNotificationPermission());
+  }
+
+  Future<void> _ensureNotificationPermission() async {
+    if (_checkedNotifPermission) return;
+    _checkedNotifPermission = true;
+    final prefs = ref.read(preferencesProvider);
+    if (!prefs.notificationsEnabled) return;
+    final svc = ref.read(localNotificationServiceProvider);
+    final enabled = await svc.arePermissionsEnabled();
+    if (!enabled) {
+      final granted = await svc.requestPermissions();
+      if (granted && mounted) {
+        ref.invalidate(todayTasksProvider);
+      }
+    }
+  }
 
   Future<void> _onRefresh() async {
     await ref.read(todayTasksProvider.notifier).refresh();
@@ -341,13 +364,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                             // 5. Daily Tasks Header + Add Task
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  "Today's tasks",
-                                  style: Theme.of(context).textTheme.titleLarge,
+                                Expanded(
+                                  child: Text(
+                                    "Today's tasks",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.titleLarge,
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
                                       '${progress.completedTasks}/${progress.totalTasks}',
@@ -579,12 +607,16 @@ class _TaskCategoryGroup extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: colors.secondaryText,
-                          fontWeight: FontWeight.w600,
-                        ),
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: colors.secondaryText,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Text(

@@ -71,6 +71,10 @@ class ProtectedMediaImage extends ConsumerWidget {
             width: width,
             height: height,
             fit: fit,
+            memCacheWidth: width != null && width!.isFinite
+                ? (width! * 2.5).round()
+                : 720,
+            maxWidthDiskCache: 900,
             placeholder: (_, __) => buildFallback(),
             errorWidget: (_, __, ___) => buildFallback(),
           ),

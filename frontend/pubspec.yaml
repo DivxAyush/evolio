@@ -39,8 +39,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/
-    - assets/images/
-    - assets/icons/
   fonts:
     - family: Manrope
       fonts:

@@ -23,7 +23,8 @@ class NetworkOfflineException extends AppException {
 
 class TimeoutAppException extends AppException {
   const TimeoutAppException([
-    String message = 'Request timed out. Please try again.',
+    String message =
+        'Server is taking a bit longer to respond. Please try again.',
   ]) : super(message: message, code: 'TIMEOUT');
 }
 

@@ -70,7 +70,7 @@ class FoodScanNotifier extends Notifier<FoodScanState> {
         '/food/analyze',
         file: compressed,
         cancelToken: _cancelToken,
-        receiveTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 75),
       );
       final result = FoodAnalysisResult.fromJson(data);
       state = state.copyWith(

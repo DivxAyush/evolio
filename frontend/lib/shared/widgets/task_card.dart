@@ -159,9 +159,13 @@ class TaskCard extends StatelessWidget {
                             color: colors.mutedText,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            EvolioDateUtils.formatDisplayTime(reminderTime),
-                            style: Theme.of(context).textTheme.labelSmall,
+                          Flexible(
+                            child: Text(
+                              EvolioDateUtils.formatDisplayTime(reminderTime),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
                           ),
                         ],
                       ),

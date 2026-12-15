@@ -12,6 +12,8 @@ class PrimaryButton extends StatelessWidget {
     this.backgroundColor,
     this.foregroundColor,
     this.height = 52,
+    this.expand = true,
+    this.padding,
   });
 
   final String label;
@@ -21,6 +23,8 @@ class PrimaryButton extends StatelessWidget {
   final Color? backgroundColor;
   final Color? foregroundColor;
   final double height;
+  final bool expand;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +34,7 @@ class PrimaryButton extends StatelessWidget {
     final enabled = onPressed != null && !isLoading;
 
     return SizedBox(
-      width: double.infinity,
+      width: expand ? double.infinity : null,
       height: height,
       child: ElevatedButton(
         onPressed: enabled ? onPressed : null,
@@ -41,6 +45,7 @@ class PrimaryButton extends StatelessWidget {
           disabledForegroundColor: fg.withValues(alpha: 0.55),
           elevation: 0,
           shadowColor: Colors.transparent,
+          padding: padding,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.button),
           ),

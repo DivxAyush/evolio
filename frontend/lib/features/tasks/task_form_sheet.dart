@@ -272,7 +272,17 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
         );
       }
 
-      ref.invalidate(todayTasksProvider);
+      if (_reminderEnabled) {
+        try {
+          await ref.read(localNotificationServiceProvider).requestPermissions();
+        } catch (_) {}
+      }
+
+      try {
+        await ref.read(todayTasksProvider.notifier).refresh();
+      } catch (_) {
+        ref.invalidate(todayTasksProvider);
+      }
       if (!mounted) return;
       if (takesEffectTomorrow) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -529,7 +539,14 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
             const SizedBox(height: 16),
             ReminderToggle(
               value: _reminderEnabled,
-              onChanged: (v) => setState(() => _reminderEnabled = v),
+              onChanged: (v) async {
+                setState(() => _reminderEnabled = v);
+                if (v) {
+                  await ref
+                      .read(localNotificationServiceProvider)
+                      .requestPermissions();
+                }
+              },
             ),
             if (_reminderEnabled) ...[
               const SizedBox(height: 10),

@@ -223,20 +223,30 @@ class PlanDetailsScreen extends ConsumerWidget {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    'Day ${plan.currentDay} of ${plan.durationDays}',
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
+                                  Flexible(
+                                    child: Text(
+                                      'Day ${plan.currentDay} of ${plan.durationDays}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
                                   ),
-                                  Text(
-                                    '${plan.achievedDays} achieved days',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                          color: colors.success,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      '${plan.achievedDays} achieved days',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colors.success,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -281,23 +291,29 @@ class PlanDetailsScreen extends ConsumerWidget {
                         const SizedBox(height: 20),
 
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'Daily tasks',
-                              style: Theme.of(context).textTheme.titleLarge,
+                            Expanded(
+                              child: Text(
+                                'Daily tasks',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
                             ),
                             if (plan.status != 'COMPLETED' &&
-                                plan.status != 'ARCHIVED')
-                              SizedBox(
-                                width: 120,
-                                child: PrimaryButton(
-                                  label: 'Add Task',
-                                  height: 40,
-                                  icon: LucideIcons.plus,
-                                  onPressed: () => _addTask(context, ref),
+                                plan.status != 'ARCHIVED') ...[
+                              const SizedBox(width: 12),
+                              PrimaryButton(
+                                label: 'Add Task',
+                                height: 40,
+                                icon: LucideIcons.plus,
+                                expand: false,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
                                 ),
+                                onPressed: () => _addTask(context, ref),
                               ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 12),
@@ -323,32 +339,34 @@ class PlanDetailsScreen extends ConsumerWidget {
                               );
                             }
 
-                            return Column(
-                              children: taskList
-                                  .map(
-                                    (task) => Padding(
-                                      padding: const EdgeInsets.only(bottom: 10),
-                                      child: TaskCard(
-                                        name: task.name,
-                                        subtitle: task.description,
-                                        tag: task.tag,
-                                        category: task.category,
-                                        mediaContentPath: task.mediaContentPath,
-                                        reminderTime: task.reminderEnabled
-                                            ? task.reminderTime
-                                            : null,
-                                        trailing: Icon(
-                                          LucideIcons.chevronRight,
-                                          size: 18,
-                                          color: colors.mutedText,
-                                        ),
-                                        onTap: () => context.push(
-                                          '/tasks/${task.id}?planId=$planId',
-                                        ),
-                                      ),
+                            return ListView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: taskList.length,
+                              itemBuilder: (context, index) {
+                                final task = taskList[index];
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: TaskCard(
+                                    name: task.name,
+                                    subtitle: task.description,
+                                    tag: task.tag,
+                                    category: task.category,
+                                    mediaContentPath: task.mediaContentPath,
+                                    reminderTime: task.reminderEnabled
+                                        ? task.reminderTime
+                                        : null,
+                                    trailing: Icon(
+                                      LucideIcons.chevronRight,
+                                      size: 18,
+                                      color: colors.mutedText,
                                     ),
-                                  )
-                                  .toList(),
+                                    onTap: () => context.push(
+                                      '/tasks/${task.id}?planId=$planId',
+                                    ),
+                                  ),
+                                );
+                              },
                             );
                           },
                         ),

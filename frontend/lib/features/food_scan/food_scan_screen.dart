@@ -279,63 +279,41 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                     ),
                     const SizedBox(height: 16),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
                         AppIconButton(
                           icon: LucideIcons.image,
                           semanticLabel: 'Upload from gallery',
-                          size: 46,
+                          size: 48,
                           iconSize: 20,
                           onPressed: _pickFromGallery,
                         ),
-                        GestureDetector(
-                          onTap: _capturePhoto,
-                          child: Semantics(
-                            button: true,
-                            label: 'Capture food photo',
-                            child: Container(
-                              width: 68,
-                              height: 68,
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: colors.primaryText,
-                                  width: 2.5,
-                                ),
-                              ),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: colors.primaryText,
-                                ),
-                              ),
-                            ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: PrimaryButton(
+                            label: 'Capture Food',
+                            icon: LucideIcons.camera,
+                            backgroundColor: colors.isDark
+                                ? colors.accent
+                                : EvolioColors.matteBlack,
+                            foregroundColor: colors.isDark
+                                ? EvolioColors.matteBlack
+                                : EvolioColors.offWhite,
+                            isLoading: _capturing,
+                            onPressed: (_controller != null &&
+                                    _controller!.value.isInitialized)
+                                ? _capturePhoto
+                                : _pickFromGallery,
                           ),
                         ),
+                        const SizedBox(width: 12),
                         AppIconButton(
                           icon: LucideIcons.refreshCw,
                           semanticLabel: 'Switch camera',
-                          size: 46,
+                          size: 48,
                           iconSize: 20,
                           onPressed: _cameras.length > 1 ? _switchCamera : null,
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 14),
-                    PrimaryButton(
-                      label: 'Capture food',
-                      backgroundColor: colors.isDark
-                          ? colors.accent
-                          : EvolioColors.matteBlack,
-                      foregroundColor: colors.isDark
-                          ? EvolioColors.matteBlack
-                          : EvolioColors.offWhite,
-                      isLoading: _capturing,
-                      onPressed:
-                          (_controller != null && _controller!.value.isInitialized)
-                              ? _capturePhoto
-                              : _pickFromGallery,
                     ),
                   ],
                 ),

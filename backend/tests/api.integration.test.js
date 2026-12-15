@@ -36,6 +36,18 @@ describe('Express REST API Integration', () => {
     assert.equal(res.body.data.service, 'evolio-backend');
   });
 
+  it('GET /healthz and /api/v1/keep-alive return fast cronjob keep-alive status', async () => {
+    const rootPing = await request(app).get('/healthz');
+    assert.equal(rootPing.status, 200);
+    assert.equal(rootPing.body.success, true);
+    assert.equal(rootPing.body.status, 'ok');
+
+    const apiPing = await request(app).get('/api/v1/keep-alive');
+    assert.equal(apiPing.status, 200);
+    assert.equal(apiPing.body.success, true);
+    assert.equal(apiPing.body.service, 'evolio-backend');
+  });
+
   it('POST /api/v1/auth/register returns field-level validation errors for invalid input', async () => {
     const res = await request(app).post('/api/v1/auth/register').send({
       fullName: ' ',

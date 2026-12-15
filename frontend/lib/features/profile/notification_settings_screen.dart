@@ -22,6 +22,7 @@ class NotificationSettingsScreen extends ConsumerStatefulWidget {
 class _NotificationSettingsScreenState
     extends ConsumerState<NotificationSettingsScreen> {
   bool _osPermissionGranted = true;
+  bool _exactAlarmsAllowed = true;
   bool _saving = false;
 
   @override
@@ -31,21 +32,58 @@ class _NotificationSettingsScreenState
   }
 
   Future<void> _checkOsPermissions() async {
-    final enabled = await ref
-        .read(localNotificationServiceProvider)
-        .arePermissionsEnabled();
+    final svc = ref.read(localNotificationServiceProvider);
+    final enabled = await svc.arePermissionsEnabled();
+    final exact = await svc.canScheduleExactAlarms();
     if (mounted) {
-      setState(() => _osPermissionGranted = enabled);
+      setState(() {
+        _osPermissionGranted = enabled;
+        _exactAlarmsAllowed = exact;
+      });
     }
   }
 
   Future<void> _requestPermission() async {
-    final granted = await ref
-        .read(localNotificationServiceProvider)
-        .requestPermissions();
+    final svc = ref.read(localNotificationServiceProvider);
+    final granted = await svc.requestPermissions();
+    final exact = await svc.canScheduleExactAlarms();
     if (mounted) {
-      setState(() => _osPermissionGranted = granted);
+      setState(() {
+        _osPermissionGranted = granted;
+        _exactAlarmsAllowed = exact;
+      });
     }
+  }
+
+  Future<void> _sendInstantTest() async {
+    final prefs = ref.read(preferencesProvider);
+    final svc = ref.read(localNotificationServiceProvider);
+    if (!_osPermissionGranted) {
+      await _requestPermission();
+    }
+    await svc.showTestNotification(
+      playSound: prefs.soundEnabled,
+      enableVibration: prefs.vibrationEnabled,
+    );
+  }
+
+  Future<void> _schedule5sTest() async {
+    final prefs = ref.read(preferencesProvider);
+    final svc = ref.read(localNotificationServiceProvider);
+    if (!_osPermissionGranted || !_exactAlarmsAllowed) {
+      await _requestPermission();
+    }
+    await svc.scheduleTestNotification(
+      delaySeconds: 5,
+      playSound: prefs.soundEnabled,
+      enableVibration: prefs.vibrationEnabled,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Test reminder scheduled for 5 seconds (works even if app is closed).'),
+      ),
+    );
   }
 
   Future<void> _updatePref(Map<String, dynamic> patch) async {
@@ -84,7 +122,7 @@ class _NotificationSettingsScreenState
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
                 children: [
-                  if (!_osPermissionGranted) ...[
+                  if (!_osPermissionGranted || !_exactAlarmsAllowed) ...[
                     Container(
                       padding: const EdgeInsets.all(14),
                       margin: const EdgeInsets.only(bottom: 16),
@@ -108,7 +146,9 @@ class _NotificationSettingsScreenState
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Notification permission is disabled',
+                                  !_osPermissionGranted
+                                      ? 'Notification permission is disabled'
+                                      : 'Exact alarm permission needed',
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleMedium
@@ -119,12 +159,16 @@ class _NotificationSettingsScreenState
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Local task and daily completion reminders require device notification permission.',
+                            !_osPermissionGranted
+                                ? 'Local task and daily completion reminders require device notification permission.'
+                                : 'Allow Alarms & Reminders so notifications deliver on time when the app is closed.',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                           const SizedBox(height: 10),
                           SecondaryButton(
-                            label: 'Allow Notifications',
+                            label: !_osPermissionGranted
+                                ? 'Allow Notifications'
+                                : 'Allow Exact Alarms',
                             height: 42,
                             onPressed: _requestPermission,
                           ),
@@ -192,6 +236,49 @@ class _NotificationSettingsScreenState
                     onChanged: (v) => _updatePref({'vibrationEnabled': v}),
                   ),
                   const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Verify notification delivery',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Test compact alerts right now or after 5 seconds (close the app to verify background delivery).',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SecondaryButton(
+                                label: 'Test Now',
+                                height: 42,
+                                onPressed: _sendInstantTest,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: PrimaryButton(
+                                label: 'Test in 5s',
+                                height: 42,
+                                onPressed: _schedule5sTest,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   Text(
                     'Reminders are scheduled locally on your device for active plan dates only. Delivery depends on device battery optimization settings.',
                     style: Theme.of(context).textTheme.bodySmall,

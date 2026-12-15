@@ -9,6 +9,7 @@ import {
   validateAndComputeGroqFoodResult,
 } from '../src/services/food-analysis.service.js';
 import { AiUsage } from '../src/models/AiUsage.js';
+import { env } from '../src/config/env.js';
 import { RateLimitError, ServiceUnavailableError, ValidationError } from '../src/utils/errors.js';
 
 describe('Image Validation & Sharp Optimization', () => {
@@ -188,7 +189,7 @@ describe('Groq Food Analysis Validation & Quotas', () => {
       exec: async () => null,
     }));
     mock.method(AiUsage, 'findOne', () => ({
-      exec: async () => ({ requestCount: 3 }),
+      exec: async () => ({ requestCount: env.AI_SCAN_DAILY_LIMIT }),
     }));
 
     await assert.rejects(

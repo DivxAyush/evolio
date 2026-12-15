@@ -85,49 +85,56 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     return Scaffold(
       backgroundColor: EvolioColors.matteBlack,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          child: Column(
-            children: [
-              const Spacer(),
-              if (reduceMotion)
-                logoWidget
-              else
-                logoWidget
-                    .animate()
-                    .fadeIn(duration: 320.ms)
-                    .scale(
-                      begin: const Offset(0.92, 0.92),
-                      end: const Offset(1, 1),
-                      duration: 320.ms,
-                      curve: Curves.easeOutCubic,
+        child: SizedBox(
+          width: double.infinity,
+          height: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Spacer(),
+                Center(
+                  child: reduceMotion
+                      ? logoWidget
+                      : logoWidget
+                          .animate()
+                          .fadeIn(duration: 320.ms)
+                          .scale(
+                            begin: const Offset(0.92, 0.92),
+                            end: const Offset(1, 1),
+                            duration: 320.ms,
+                            curve: Curves.easeOutCubic,
+                          ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 28),
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: EvolioColors.offWhite.withValues(alpha: 0.8),
+                        ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: 160,
+                    child: PrimaryButton(
+                      label: 'Retry',
+                      onPressed: _initialize,
                     ),
-              if (_error != null) ...[
-                const SizedBox(height: 28),
+                  ),
+                ],
+                const Spacer(),
                 Text(
-                  _error!,
+                  AppConstants.developerCredit,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: EvolioColors.offWhite.withValues(alpha: 0.8),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: EvolioColors.offWhite.withValues(alpha: 0.55),
                       ),
                 ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: 160,
-                  child: PrimaryButton(
-                    label: 'Retry',
-                    onPressed: _initialize,
-                  ),
-                ),
               ],
-              const Spacer(),
-              Text(
-                AppConstants.developerCredit,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: EvolioColors.offWhite.withValues(alpha: 0.55),
-                    ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

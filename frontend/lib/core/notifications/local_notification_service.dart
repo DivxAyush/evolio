@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -17,20 +18,32 @@ class LocalNotificationService {
   bool _initialized = false;
   NotificationTapCallback? _onTap;
 
-  static const String _taskChannelId = 'evolio_task_reminders';
+  // Versioned channels ensure Android creates fresh high-importance channels.
+  static const String _taskChannelId = 'evolio_task_reminders_v2';
   static const String _taskChannelName = 'Task Reminders';
-  static const String _dailyChannelId = 'evolio_daily_summary';
-  static const String _dailyChannelName = 'Daily Completion Reminder';
+  static const String _taskChannelDesc =
+      'Scheduled reminders for your daily food and habit tasks.';
+  static const String _dailyChannelId = 'evolio_daily_summary_v2';
+  static const String _dailyChannelName = 'Daily Check-in';
+  static const String _dailyChannelDesc =
+      'Compact evening reminder for remaining daily tasks.';
 
-  static const int _rollingWindowDays = 21;
+  static const int _rollingWindowDays = 14;
+  static const int _maxScheduledAlarms = 180;
+  static const Color _accentColor = Color(0xFFC6F135);
 
   Future<void> initialize({NotificationTapCallback? onTap}) async {
-    _onTap = onTap;
+    if (onTap != null) {
+      _onTap = onTap;
+    }
     if (_initialized) return;
 
     tz_data.initializeTimeZones();
     try {
-      final tzName = await FlutterTimezone.getLocalTimezone();
+      var tzName = await FlutterTimezone.getLocalTimezone();
+      if (tzName == 'Asia/Calcutta') {
+        tzName = 'Asia/Kolkata';
+      }
       tz.setLocalLocation(tz.getLocation(tzName));
     } catch (_) {
       tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
@@ -54,15 +67,49 @@ class LocalNotificationService {
       },
     );
 
+    if (!kIsWeb && Platform.isAndroid) {
+      final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await androidImpl?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _taskChannelId,
+          _taskChannelName,
+          description: _taskChannelDesc,
+          importance: Importance.max,
+          playSound: true,
+          enableVibration: true,
+          enableLights: true,
+          ledColor: _accentColor,
+        ),
+      );
+      await androidImpl?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _dailyChannelId,
+          _dailyChannelName,
+          description: _dailyChannelDesc,
+          importance: Importance.high,
+          playSound: true,
+          enableVibration: true,
+          enableLights: true,
+          ledColor: _accentColor,
+        ),
+      );
+    }
+
     _initialized = true;
   }
 
   Future<bool> requestPermissions() async {
     if (kIsWeb) return false;
+    await initialize();
     if (Platform.isAndroid) {
       final androidImpl = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
       final granted = await androidImpl?.requestNotificationsPermission();
+      final exactAllowed = await canScheduleExactAlarms();
+      if (!exactAllowed) {
+        await androidImpl?.requestExactAlarmsPermission();
+      }
       return granted ?? false;
     }
     if (Platform.isIOS) {
@@ -80,12 +127,28 @@ class LocalNotificationService {
 
   Future<bool> arePermissionsEnabled() async {
     if (kIsWeb) return false;
+    await initialize();
     if (Platform.isAndroid) {
       final androidImpl = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
       return (await androidImpl?.areNotificationsEnabled()) ?? false;
     }
     return true;
+  }
+
+  Future<bool> canScheduleExactAlarms() async {
+    if (kIsWeb || !Platform.isAndroid) return true;
+    await initialize();
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    return (await androidImpl?.canScheduleExactNotifications()) ?? true;
+  }
+
+  Future<AndroidScheduleMode> _resolveScheduleMode() async {
+    final exact = await canScheduleExactAlarms();
+    return exact
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
   }
 
   int stableNotificationId(String key) {
@@ -116,13 +179,102 @@ class LocalNotificationService {
     required String endDate,
   }) async {
     if (!_initialized) return;
-    final start = DateTime.parse(startDate);
-    final end = DateTime.parse(endDate);
+    final start = _parseDateOnly(startDate);
+    final end = _parseDateOnly(endDate);
+    if (start == null || end == null) return;
     var cursor = start;
     while (!cursor.isAfter(end)) {
       final dateStr = _isoDate(cursor);
       await _plugin.cancel(stableNotificationId('task:$taskId:$dateStr'));
       cursor = cursor.add(const Duration(days: 1));
+    }
+  }
+
+  AndroidNotificationDetails _buildTaskDetails({
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+  }) {
+    return AndroidNotificationDetails(
+      _taskChannelId,
+      _taskChannelName,
+      channelDescription: _taskChannelDesc,
+      importance: Importance.max,
+      priority: Priority.high,
+      color: _accentColor,
+      subText: 'Task Reminder',
+      category: AndroidNotificationCategory.reminder,
+      visibility: privateMode
+          ? NotificationVisibility.private
+          : NotificationVisibility.public,
+      styleInformation: const DefaultStyleInformation(true, true),
+      playSound: playSound,
+      enableVibration: enableVibration,
+      autoCancel: true,
+    );
+  }
+
+  AndroidNotificationDetails _buildDailyDetails({
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+  }) {
+    return AndroidNotificationDetails(
+      _dailyChannelId,
+      _dailyChannelName,
+      channelDescription: _dailyChannelDesc,
+      importance: Importance.high,
+      priority: Priority.high,
+      color: _accentColor,
+      subText: 'Daily Check-in',
+      category: AndroidNotificationCategory.reminder,
+      visibility: privateMode
+          ? NotificationVisibility.private
+          : NotificationVisibility.public,
+      styleInformation: const DefaultStyleInformation(true, true),
+      playSound: playSound,
+      enableVibration: enableVibration,
+      autoCancel: true,
+    );
+  }
+
+  Future<void> _safeZonedSchedule({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduled,
+    required NotificationDetails details,
+    required AndroidScheduleMode mode,
+    required String payload,
+  }) async {
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduled,
+        details,
+        androidScheduleMode: mode,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: payload,
+      );
+    } catch (_) {
+      if (mode == AndroidScheduleMode.exactAllowWhileIdle) {
+        try {
+          await _plugin.zonedSchedule(
+            id,
+            title,
+            body,
+            scheduled,
+            details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            payload: payload,
+          );
+        } catch (_) {}
+      }
     }
   }
 
@@ -135,14 +287,16 @@ class LocalNotificationService {
     required bool privateMode,
     required bool playSound,
     required bool enableVibration,
+    AndroidScheduleMode? scheduleMode,
   }) async {
-    if (!_initialized) return;
+    await initialize();
     final parts = hhmm.split(':');
     if (parts.length != 2) return;
     final hour = int.tryParse(parts[0]) ?? 9;
     final minute = int.tryParse(parts[1]) ?? 0;
 
-    final parsedDate = DateTime.parse(localDate);
+    final parsedDate = _parseDateOnly(localDate);
+    if (parsedDate == null) return;
     final scheduled = tz.TZDateTime(
       tz.local,
       parsedDate.year,
@@ -154,22 +308,22 @@ class LocalNotificationService {
 
     if (!scheduled.isAfter(tz.TZDateTime.now(tz.local))) return;
 
+    final displayTime = _formatDisplayTime(hour, minute);
     final title = privateMode ? 'Evolio Reminder' : taskName;
     final body = privateMode
-        ? 'You have a scheduled item in your active plan.'
-        : "It's time to complete your planned task.";
+        ? 'Scheduled item · $displayTime'
+        : '$displayTime · Tap to mark complete';
 
-    await _plugin.zonedSchedule(
-      stableNotificationId('task:$taskId:$localDate'),
-      title,
-      body,
-      scheduled,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          _taskChannelId,
-          _taskChannelName,
-          importance: Importance.high,
-          priority: Priority.high,
+    final mode = scheduleMode ?? await _resolveScheduleMode();
+
+    await _safeZonedSchedule(
+      id: stableNotificationId('task:$taskId:$localDate'),
+      title: title,
+      body: body,
+      scheduled: scheduled,
+      details: NotificationDetails(
+        android: _buildTaskDetails(
+          privateMode: privateMode,
           playSound: playSound,
           enableVibration: enableVibration,
         ),
@@ -178,9 +332,7 @@ class LocalNotificationService {
           presentSound: playSound,
         ),
       ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
+      mode: mode,
       payload: jsonEncode({
         'type': 'TASK',
         'taskId': taskId,
@@ -200,24 +352,28 @@ class LocalNotificationService {
     required bool enableVibration,
     required List<ScheduledTaskReminderInput> tasks,
   }) async {
-    if (!_initialized) return;
+    await initialize();
     await _plugin.cancelAll();
     if (!notificationsEnabled) return;
 
-    final now = DateTime.now();
+    final mode = await _resolveScheduleMode();
+    final now = tz.TZDateTime.now(tz.local);
     final today = DateTime(now.year, now.month, now.day);
     final windowEnd = today.add(const Duration(days: _rollingWindowDays));
+    var scheduledCount = 0;
 
     if (taskRemindersEnabled) {
       for (final item in tasks) {
         if (!item.reminderEnabled || item.reminderTime == null) continue;
-        final planStart = DateTime.parse(item.effectiveFromDate);
-        final planEnd = DateTime.parse(item.effectiveToDate);
+        final planStart = _parseDateOnly(item.effectiveFromDate);
+        final planEnd = _parseDateOnly(item.effectiveToDate);
+        if (planStart == null || planEnd == null) continue;
 
         var cursor = planStart.isAfter(today) ? planStart : today;
         final limit = planEnd.isBefore(windowEnd) ? planEnd : windowEnd;
 
-        while (!cursor.isAfter(limit)) {
+        while (!cursor.isAfter(limit) &&
+            scheduledCount < _maxScheduledAlarms) {
           final dateStr = _isoDate(cursor);
           final isTodayCompleted =
               item.completedToday && dateStr == _isoDate(today);
@@ -231,7 +387,9 @@ class LocalNotificationService {
               privateMode: privateMode,
               playSound: playSound,
               enableVibration: enableVibration,
+              scheduleMode: mode,
             );
+            scheduledCount++;
           }
           cursor = cursor.add(const Duration(days: 1));
         }
@@ -243,7 +401,7 @@ class LocalNotificationService {
       final hour = parts.length == 2 ? (int.tryParse(parts[0]) ?? 22) : 22;
       final minute = parts.length == 2 ? (int.tryParse(parts[1]) ?? 0) : 0;
 
-      for (var i = 0; i <= 7; i++) {
+      for (var i = 0; i <= 7 && scheduledCount < _maxScheduledAlarms; i++) {
         final target = today.add(Duration(days: i));
         final dateStr = _isoDate(target);
         final scheduled = tz.TZDateTime(
@@ -254,21 +412,18 @@ class LocalNotificationService {
           hour,
           minute,
         );
-        if (!scheduled.isAfter(tz.TZDateTime.now(tz.local))) continue;
+        if (!scheduled.isAfter(now)) continue;
 
-        await _plugin.zonedSchedule(
-          stableNotificationId('daily:$dateStr'),
-          privateMode ? 'Evolio' : 'Make today count.',
-          privateMode
+        await _safeZonedSchedule(
+          id: stableNotificationId('daily:$dateStr'),
+          title: privateMode ? 'Evolio' : 'Make today count.',
+          body: privateMode
               ? 'Check in on your daily plan.'
-              : 'Review your remaining tasks before the day ends.',
-          scheduled,
-          NotificationDetails(
-            android: AndroidNotificationDetails(
-              _dailyChannelId,
-              _dailyChannelName,
-              importance: Importance.defaultImportance,
-              priority: Priority.defaultPriority,
+              : 'Review remaining tasks before day ends.',
+          scheduled: scheduled,
+          details: NotificationDetails(
+            android: _buildDailyDetails(
+              privateMode: privateMode,
               playSound: playSound,
               enableVibration: enableVibration,
             ),
@@ -277,13 +432,91 @@ class LocalNotificationService {
               presentSound: playSound,
             ),
           ),
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
+          mode: mode,
           payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
         );
+        scheduledCount++;
       }
     }
+  }
+
+  Future<void> showTestNotification({
+    bool playSound = true,
+    bool enableVibration = true,
+  }) async {
+    await initialize();
+    await _plugin.show(
+      999001,
+      'Evolio Reminder Ready',
+      'Task reminders are active and compact.',
+      NotificationDetails(
+        android: _buildTaskDetails(
+          privateMode: false,
+          playSound: playSound,
+          enableVibration: enableVibration,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: playSound,
+        ),
+      ),
+      payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
+    );
+  }
+
+  Future<void> scheduleTestNotification({
+    int delaySeconds = 5,
+    bool playSound = true,
+    bool enableVibration = true,
+  }) async {
+    await initialize();
+    final mode = await _resolveScheduleMode();
+    final scheduled = tz.TZDateTime.now(tz.local).add(
+      Duration(seconds: delaySeconds),
+    );
+    await _safeZonedSchedule(
+      id: 999002,
+      title: 'Scheduled Reminder Test',
+      body: 'Delivered on time even in background.',
+      scheduled: scheduled,
+      details: NotificationDetails(
+        android: _buildTaskDetails(
+          privateMode: false,
+          playSound: playSound,
+          enableVibration: enableVibration,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: playSound,
+        ),
+      ),
+      mode: mode,
+      payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
+    );
+  }
+
+  DateTime? _parseDateOnly(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.length >= 10) {
+      final datePart = trimmed.substring(0, 10);
+      final parts = datePart.split('-');
+      if (parts.length == 3) {
+        final y = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        final d = int.tryParse(parts[2]);
+        if (y != null && m != null && d != null) {
+          return DateTime(y, m, d);
+        }
+      }
+    }
+    return DateTime.tryParse(trimmed);
+  }
+
+  String _formatDisplayTime(int hour, int minute) {
+    final period = hour >= 12 ? 'PM' : 'AM';
+    final h12 = hour % 12 == 0 ? 12 : hour % 12;
+    final mStr = minute.toString().padLeft(2, '0');
+    return '$h12:$mStr $period';
   }
 
   String _isoDate(DateTime dt) {
