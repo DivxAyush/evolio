@@ -17,20 +17,34 @@ export function calculateDailyNutritionTargets(user) {
   const fitnessGoal = user?.fitnessGoal ?? null;
   const age = user?.age ?? null;
   const gender = user?.gender ?? null;
+  const customCalories = user?.customCalorieTarget ?? null;
+  const customProtein = user?.customProteinTarget ?? null;
 
   if (!heightCm || !weightKg || !fitnessGoal) {
+    const autoCalories = 2000;
+    const autoProteinGrams = 100;
+    const targetCalories = customCalories ?? autoCalories;
+    const targetProteinGrams = customProtein ?? autoProteinGrams;
+    const targetFatGrams = Math.max(35, Math.round((targetCalories * 0.25) / 9));
+    const remainingCal = Math.max(
+      0,
+      targetCalories - targetProteinGrams * 4 - targetFatGrams * 9
+    );
     return {
-      configured: false,
+      configured: Boolean(customCalories || customProtein),
+      isCustomTargets: Boolean(customCalories || customProtein),
       heightCm,
       weightKg,
       age,
       gender,
       fitnessGoal,
-      maintenanceCalories: 2000,
-      targetCalories: 2000,
-      targetProteinGrams: 100,
-      targetCarbsGrams: 225,
-      targetFatGrams: 65,
+      maintenanceCalories: autoCalories,
+      autoCalories,
+      autoProteinGrams,
+      targetCalories,
+      targetProteinGrams,
+      targetCarbsGrams: Math.round(remainingCal / 4),
+      targetFatGrams,
     };
   }
 
@@ -40,17 +54,19 @@ export function calculateDailyNutritionTargets(user) {
   const bmr = 10 * weightKg + 6.25 * heightCm - 5 * effectiveAge + genderOffset;
   const maintenanceCalories = Math.max(1200, Math.round(bmr * 1.45));
 
-  let targetCalories = maintenanceCalories;
+  let autoCalories = maintenanceCalories;
   let proteinPerKg = 1.6;
   if (fitnessGoal === 'GAIN') {
-    targetCalories = maintenanceCalories + 350;
+    autoCalories = maintenanceCalories + 350;
     proteinPerKg = 1.8;
   } else if (fitnessGoal === 'LOSS') {
-    targetCalories = Math.max(1200, maintenanceCalories - 450);
+    autoCalories = Math.max(1200, maintenanceCalories - 450);
     proteinPerKg = 2.0;
   }
 
-  const targetProteinGrams = Math.max(40, Math.round(weightKg * proteinPerKg));
+  const autoProteinGrams = Math.max(40, Math.round(weightKg * proteinPerKg));
+  const targetCalories = customCalories ?? autoCalories;
+  const targetProteinGrams = customProtein ?? autoProteinGrams;
   const targetFatGrams = Math.max(35, Math.round((targetCalories * 0.25) / 9));
   const remainingCal = Math.max(
     0,
@@ -60,12 +76,15 @@ export function calculateDailyNutritionTargets(user) {
 
   return {
     configured: true,
+    isCustomTargets: Boolean(customCalories || customProtein),
     heightCm,
     weightKg,
     age,
     gender,
     fitnessGoal,
     maintenanceCalories,
+    autoCalories,
+    autoProteinGrams,
     targetCalories,
     targetProteinGrams,
     targetCarbsGrams,

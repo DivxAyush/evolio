@@ -21,6 +21,7 @@ import {
   isValidLocalDate,
 } from '../utils/date.js';
 import { reconcilePlanAchievements } from './achievement.service.js';
+import { runService } from './run.service.js';
 
 async function resolveSelectedPlan(userId, planId, userTimezone, now) {
   if (planId) {
@@ -302,12 +303,20 @@ export const dailyService = {
     );
 
     if (!selectedPlan) {
+      const targetDate = date || getTodayLocalDate(userTimezone, now);
+      const runSummary = await runService.getDashboardRunSummary(
+        userId,
+        userTimezone,
+        targetDate,
+        now
+      );
       return {
         plan: null,
         availablePlans: [],
-        localDate: date || getTodayLocalDate(userTimezone, now),
+        localDate: targetDate,
         isToday: true,
         weeklyStrip: [],
+        runSummary,
         progress: {
           totalTasks: 0,
           completedTasks: 0,
@@ -350,9 +359,10 @@ export const dailyService = {
       userRepository.findById(userId).catch(() => null),
     ]);
 
-    const [missedAlerts, nutritionSummary] = await Promise.all([
+    const [missedAlerts, nutritionSummary, runSummary] = await Promise.all([
       computeUnreadMissedAlerts(userId, selectedPlan._id, todayLocalDate, user),
       computeQuickNutritionSummary(userId, targetDate, user),
+      runService.getDashboardRunSummary(userId, selectedPlan.timezone, targetDate, now),
     ]);
 
     const taskById = new Map(tasks.map((t) => [t._id.toString(), t]));
@@ -401,6 +411,7 @@ export const dailyService = {
       weeklyStrip,
       missedAlerts,
       nutritionSummary,
+      runSummary,
       progress: {
         totalTasks,
         completedTasks,

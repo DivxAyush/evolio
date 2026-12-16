@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/nutrition_model.dart';
 import '../models/user_model.dart';
@@ -10,25 +11,72 @@ final nutritionCalendarMonthProvider = StateProvider<DateTime>((ref) {
   return DateTime(now.year, now.month, 1);
 });
 
-final nutritionTodayProvider =
-    FutureProvider<NutritionDailyView>((ref) async {
-  final auth = ref.watch(authProvider);
-  if (auth.status != AuthStatus.authenticated) {
-    return const NutritionDailyView(
-      localDate: '',
-      todayLocalDate: '',
-      isToday: true,
-      targets: NutritionTargets(),
-      totals: MacroTotals(),
-      taskTotals: MacroTotals(),
-      taskItems: [],
-      extraTotals: MacroTotals(),
-      extraItems: [],
-    );
+class NutritionTodayNotifier extends AsyncNotifier<NutritionDailyView> {
+  static const _cacheKey = 'nutrition_today';
+
+  static const _empty = NutritionDailyView(
+    localDate: '',
+    todayLocalDate: '',
+    isToday: true,
+    targets: NutritionTargets(),
+    totals: MacroTotals(),
+    taskTotals: MacroTotals(),
+    taskItems: [],
+    extraTotals: MacroTotals(),
+    extraItems: [],
+  );
+
+  @override
+  Future<NutritionDailyView> build() async {
+    final auth = ref.watch(authProvider);
+    if (auth.status != AuthStatus.authenticated) return _empty;
+
+    final userId = auth.user?.id;
+    if (userId != null) {
+      final cached = ref
+          .read(localPreferencesServiceProvider)
+          .getCachedScopedJson(userId, _cacheKey);
+      if (cached != null) {
+        unawaited(silentRefresh());
+        return NutritionDailyView.fromJson(cached);
+      }
+    }
+
+    return _fetch(userId);
   }
-  final data = await ref.read(dioClientProvider).get('/nutrition/today');
-  return NutritionDailyView.fromJson(data);
-});
+
+  Future<NutritionDailyView> _fetch(String? userId) async {
+    final data = await ref.read(dioClientProvider).get('/nutrition/today');
+    if (userId != null) {
+      await ref
+          .read(localPreferencesServiceProvider)
+          .cacheScopedJson(userId, _cacheKey, data);
+    }
+    return NutritionDailyView.fromJson(data);
+  }
+
+  Future<void> silentRefresh() async {
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) return;
+    try {
+      final fresh = await _fetch(auth.user?.id);
+      state = AsyncValue.data(fresh);
+    } catch (_) {}
+  }
+
+  Future<void> refresh() async {
+    if (!state.hasValue) {
+      ref.invalidateSelf();
+      await future;
+      return;
+    }
+    await silentRefresh();
+  }
+}
+
+final nutritionTodayProvider =
+    AsyncNotifierProvider<NutritionTodayNotifier, NutritionDailyView>(
+        NutritionTodayNotifier.new);
 
 final nutritionDayDetailsProvider =
     FutureProvider.family<NutritionDailyView, String>((ref, date) async {
@@ -39,29 +87,79 @@ final nutritionDayDetailsProvider =
   return NutritionDailyView.fromJson(data);
 });
 
-final nutritionCalendarProvider =
-    FutureProvider<NutritionCalendarModel>((ref) async {
-  final auth = ref.watch(authProvider);
-  if (auth.status != AuthStatus.authenticated) {
-    final now = DateTime.now();
-    return NutritionCalendarModel(
-      year: now.year,
-      month: now.month,
-      todayLocalDate: '',
-      targets: const NutritionTargets(),
-      days: const [],
-    );
+class NutritionCalendarNotifier extends AsyncNotifier<NutritionCalendarModel> {
+  @override
+  Future<NutritionCalendarModel> build() async {
+    final auth = ref.watch(authProvider);
+    final monthDate = ref.watch(nutritionCalendarMonthProvider);
+    if (auth.status != AuthStatus.authenticated) {
+      return NutritionCalendarModel(
+        year: monthDate.year,
+        month: monthDate.month,
+        todayLocalDate: '',
+        targets: const NutritionTargets(),
+        days: const [],
+      );
+    }
+
+    final userId = auth.user?.id;
+    final key = 'nutrition_cal_${monthDate.year}_${monthDate.month}';
+    if (userId != null) {
+      final cached = ref
+          .read(localPreferencesServiceProvider)
+          .getCachedScopedJson(userId, key);
+      if (cached != null) {
+        unawaited(silentRefresh());
+        return NutritionCalendarModel.fromJson(cached);
+      }
+    }
+
+    return _fetch(userId, monthDate);
   }
-  final monthDate = ref.watch(nutritionCalendarMonthProvider);
-  final data = await ref.read(dioClientProvider).get(
-    '/nutrition/calendar',
-    queryParameters: {
-      'year': monthDate.year,
-      'month': monthDate.month,
-    },
-  );
-  return NutritionCalendarModel.fromJson(data);
-});
+
+  Future<NutritionCalendarModel> _fetch(
+    String? userId,
+    DateTime monthDate,
+  ) async {
+    final data = await ref.read(dioClientProvider).get(
+      '/nutrition/calendar',
+      queryParameters: {
+        'year': monthDate.year,
+        'month': monthDate.month,
+      },
+    );
+    if (userId != null) {
+      final key = 'nutrition_cal_${monthDate.year}_${monthDate.month}';
+      await ref
+          .read(localPreferencesServiceProvider)
+          .cacheScopedJson(userId, key, data);
+    }
+    return NutritionCalendarModel.fromJson(data);
+  }
+
+  Future<void> silentRefresh() async {
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) return;
+    final monthDate = ref.read(nutritionCalendarMonthProvider);
+    try {
+      final fresh = await _fetch(auth.user?.id, monthDate);
+      state = AsyncValue.data(fresh);
+    } catch (_) {}
+  }
+
+  Future<void> refresh() async {
+    if (!state.hasValue) {
+      ref.invalidateSelf();
+      await future;
+      return;
+    }
+    await silentRefresh();
+  }
+}
+
+final nutritionCalendarProvider =
+    AsyncNotifierProvider<NutritionCalendarNotifier, NutritionCalendarModel>(
+        NutritionCalendarNotifier.new);
 
 final nutritionControllerProvider = Provider<NutritionController>((ref) {
   return NutritionController(ref);
@@ -97,19 +195,21 @@ class NutritionController {
       },
     );
     final log = FoodLogEntry.fromJson(data['log'] as Map<String, dynamic>);
-    _invalidateAll(localDate);
+    await _refreshAll(localDate);
     return log;
   }
 
   Future<void> deleteFoodLog(String logId, {String? localDate}) async {
     await _ref.read(dioClientProvider).delete('/nutrition/logs/$logId');
-    _invalidateAll(localDate);
+    await _refreshAll(localDate);
   }
 
-  void _invalidateAll(String? date) {
-    _ref.invalidate(nutritionTodayProvider);
-    _ref.invalidate(nutritionCalendarProvider);
-    _ref.invalidate(todayTasksProvider);
+  Future<void> _refreshAll(String? date) async {
+    await Future.wait([
+      _ref.read(nutritionTodayProvider.notifier).silentRefresh(),
+      _ref.read(nutritionCalendarProvider.notifier).silentRefresh(),
+      _ref.read(todayTasksProvider.notifier).silentRefresh(),
+    ]);
     if (date != null && date.isNotEmpty) {
       _ref.invalidate(nutritionDayDetailsProvider(date));
     }

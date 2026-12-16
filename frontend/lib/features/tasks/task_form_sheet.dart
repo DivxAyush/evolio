@@ -1,12 +1,9 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
-import '../../core/utils/image_utils.dart';
 import '../../core/validators/form_validators.dart';
 import '../../shared/models/task_model.dart';
 import '../../shared/providers/auth_provider.dart';
@@ -15,13 +12,11 @@ import '../../shared/providers/plans_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
-import '../../shared/widgets/image_upload.dart';
 import '../../shared/widgets/reminder_widgets.dart';
 import '../../shared/widgets/selectors.dart';
 
 class TaskFormPrefill {
   const TaskFormPrefill({
-    this.localImageFile,
     this.name,
     this.tag,
     this.description,
@@ -29,7 +24,6 @@ class TaskFormPrefill {
     this.nutrition,
   });
 
-  final File? localImageFile;
   final String? name;
   final String? tag;
   final String? description;
@@ -83,9 +77,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
   late final TextEditingController _carbsController;
   late final TextEditingController _fatController;
 
-  final ImagePicker _picker = ImagePicker();
-  File? _selectedImage;
-  bool _removeExistingImage = false;
   late TaskCategory _category;
   late bool _reminderEnabled;
   String? _reminderTime;
@@ -104,7 +95,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
     final prefill = widget.prefill;
 
     _selectedPlanId = existing?.planId ?? widget.planId;
-    _selectedImage = prefill?.localImageFile;
 
     _nameController = TextEditingController(
       text: existing?.name ?? prefill?.name ?? '',
@@ -159,28 +149,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
     super.dispose();
   }
 
-  Future<void> _pickImage(ImageSource source) async {
-    try {
-      final picked = await _picker.pickImage(source: source, imageQuality: 92);
-      if (picked == null) return;
-      final compressed = await ImageUtils.validateAndCompressImage(
-        File(picked.path),
-      );
-      if (!mounted) return;
-      setState(() {
-        _selectedImage = compressed;
-        _removeExistingImage = false;
-        _formError = null;
-      });
-    } on AppException catch (e) {
-      if (!mounted) return;
-      setState(() => _formError = e.message);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _formError = 'Unable to select image.');
-    }
-  }
-
   TaskNutrition? _buildNutritionPayload() {
     if (_category != TaskCategory.food) return null;
     final cal = double.tryParse(_caloriesController.text.trim());
@@ -224,18 +192,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
 
     setState(() => _isSubmitting = true);
     try {
-      String? uploadedMediaId;
-      if (_selectedImage != null) {
-        final purpose = widget.prefill != null ? 'FOOD_SCAN' : 'TASK';
-        final uploadRes = await ref.read(dioClientProvider).uploadImage(
-          '/media/upload',
-          file: _selectedImage!,
-          fields: {'purpose': purpose},
-        );
-        final mediaJson = uploadRes['media'] as Map<String, dynamic>;
-        uploadedMediaId = mediaJson['id'] as String;
-      }
-
       final controller = ref.read(tasksControllerProvider);
       TaskModel savedTask;
       bool takesEffectTomorrow = false;
@@ -248,8 +204,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
           tag: _tagController.text,
           description: _detailsController.text,
           category: _category,
-          mediaId: uploadedMediaId,
-          clearMedia: _removeExistingImage && uploadedMediaId == null,
           nutrition: _buildNutritionPayload(),
           reminderEnabled: _reminderEnabled,
           reminderTime: _reminderEnabled ? _reminderTime : null,
@@ -263,7 +217,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
           tag: _tagController.text,
           description: _detailsController.text,
           category: _category,
-          mediaId: uploadedMediaId,
           nutrition: _buildNutritionPayload(),
           reminderEnabled: _reminderEnabled,
           reminderTime: _reminderEnabled ? _reminderTime : null,
@@ -354,20 +307,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
               FieldError(message: _formError!),
               const SizedBox(height: 12),
             ],
-            ImageUpload(
-              localFile: _selectedImage,
-              existingMediaContentPath: _removeExistingImage
-                  ? null
-                  : widget.existing?.mediaContentPath,
-              placeholderLabel: 'Add photograph',
-              onPickCamera: () => _pickImage(ImageSource.camera),
-              onPickGallery: () => _pickImage(ImageSource.gallery),
-              onRemove: () => setState(() {
-                _selectedImage = null;
-                _removeExistingImage = true;
-              }),
-            ),
-            const SizedBox(height: 16),
             AppTextField(
               label: 'Task name',
               requiredField: true,

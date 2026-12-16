@@ -48,9 +48,10 @@ class NutritionScreen extends ConsumerWidget {
         child: RefreshIndicator(
           color: colors.accent,
           onRefresh: () async {
-            ref.invalidate(nutritionTodayProvider);
-            ref.invalidate(nutritionCalendarProvider);
-            await ref.read(nutritionTodayProvider.future);
+            await Future.wait([
+              ref.read(nutritionTodayProvider.notifier).refresh(),
+              ref.read(nutritionCalendarProvider.notifier).refresh(),
+            ]);
           },
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -125,6 +126,8 @@ class NutritionScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
 
                     nutritionAsync.when(
+                      skipLoadingOnReload: true,
+                      skipLoadingOnRefresh: true,
                       loading: () => const LoadingSkeleton(itemCount: 4),
                       error: (err, _) => ErrorState(
                         message: err is AppException
@@ -498,6 +501,8 @@ class NutritionScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 8),
                             calendarAsync.when(
+                              skipLoadingOnReload: true,
+                              skipLoadingOnRefresh: true,
                               loading: () => const LoadingSkeleton(itemCount: 2),
                               error: (_, __) => ErrorState(
                                 message: 'Could not load nutrition calendar.',

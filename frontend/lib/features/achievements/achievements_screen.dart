@@ -57,6 +57,8 @@ class AchievementsScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
 
               calendarAsync.when(
+                skipLoadingOnReload: true,
+                skipLoadingOnRefresh: true,
                 loading: () => const LoadingSkeleton(itemCount: 4),
                 error: (err, _) => ErrorState(
                   message: err is AppException

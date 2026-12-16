@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:evolio/core/theme/app_theme.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
+import 'package:evolio/features/premium/membership_screen.dart';
 import 'package:evolio/shared/models/achievement_model.dart';
+import 'package:evolio/shared/models/run_model.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
 import 'package:evolio/shared/widgets/floating_tab_bar.dart';
 import 'package:evolio/shared/widgets/progress_indicators.dart';
@@ -70,5 +72,26 @@ void main() {
       ),
     );
     expect(find.text('14'), findsOneWidget);
+  });
+
+  testWidgets('MembershipScreen displays ₹30/month Pro features cleanly',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: const MembershipScreen(),
+      ),
+    );
+    expect(find.text('₹30'), findsOneWidget);
+    expect(find.text('AI Food Scan'), findsOneWidget);
+    expect(find.text('Stridio Running'), findsOneWidget);
+  });
+
+  test('StridioFormat & RunSummaryModel parse and format metrics accurately', () {
+    expect(StridioFormat.distanceKm(5240), '5.24');
+    expect(StridioFormat.duration(3665), '1:01:05');
+    expect(StridioFormat.pace(322), '5:22');
+    final empty = RunSummaryModel.fromJson(const {'hasData': false});
+    expect(empty.hasData, isFalse);
   });
 }

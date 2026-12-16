@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
@@ -5,6 +6,7 @@ import '../core/theme/app_theme.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
 import '../shared/providers/daily_provider.dart';
+import '../shared/providers/run_provider.dart';
 import 'app_router.dart';
 
 class EvolioApp extends ConsumerStatefulWidget {
@@ -52,7 +54,9 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     if (state == AppLifecycleState.resumed) {
       final auth = ref.read(authProvider);
       if (auth.status == AuthStatus.authenticated) {
-        ref.invalidate(todayTasksProvider);
+        unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
+        unawaited(ref.read(activeRunProvider.notifier).hydrateFromNative());
+        unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
       }
     }
   }

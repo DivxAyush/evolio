@@ -1,12 +1,15 @@
 class NutritionTargets {
   const NutritionTargets({
     this.configured = false,
+    this.isCustomTargets = false,
     this.heightCm,
     this.weightKg,
     this.age,
     this.gender,
     this.fitnessGoal,
     this.maintenanceCalories = 2000,
+    this.autoCalories = 2000,
+    this.autoProteinGrams = 100,
     this.targetCalories = 2000,
     this.targetProteinGrams = 100,
     this.targetCarbsGrams = 225,
@@ -14,12 +17,15 @@ class NutritionTargets {
   });
 
   final bool configured;
+  final bool isCustomTargets;
   final double? heightCm;
   final double? weightKg;
   final int? age;
   final String? gender;
   final String? fitnessGoal; // GAIN, LOSS, MAINTAIN
   final int maintenanceCalories;
+  final int autoCalories;
+  final int autoProteinGrams;
   final int targetCalories;
   final int targetProteinGrams;
   final int targetCarbsGrams;
@@ -33,8 +39,11 @@ class NutritionTargets {
       };
 
   factory NutritionTargets.fromJson(Map<String, dynamic> json) {
+    final targetCal = (json['targetCalories'] as num?)?.toInt() ?? 2000;
+    final targetPro = (json['targetProteinGrams'] as num?)?.toInt() ?? 100;
     return NutritionTargets(
       configured: (json['configured'] as bool?) ?? false,
+      isCustomTargets: (json['isCustomTargets'] as bool?) ?? false,
       heightCm: (json['heightCm'] as num?)?.toDouble(),
       weightKg: (json['weightKg'] as num?)?.toDouble(),
       age: (json['age'] as num?)?.toInt(),
@@ -42,8 +51,11 @@ class NutritionTargets {
       fitnessGoal: json['fitnessGoal'] as String?,
       maintenanceCalories:
           (json['maintenanceCalories'] as num?)?.toInt() ?? 2000,
-      targetCalories: (json['targetCalories'] as num?)?.toInt() ?? 2000,
-      targetProteinGrams: (json['targetProteinGrams'] as num?)?.toInt() ?? 100,
+      autoCalories: (json['autoCalories'] as num?)?.toInt() ?? targetCal,
+      autoProteinGrams:
+          (json['autoProteinGrams'] as num?)?.toInt() ?? targetPro,
+      targetCalories: targetCal,
+      targetProteinGrams: targetPro,
       targetCarbsGrams: (json['targetCarbsGrams'] as num?)?.toInt() ?? 225,
       targetFatGrams: (json['targetFatGrams'] as num?)?.toInt() ?? 65,
     );

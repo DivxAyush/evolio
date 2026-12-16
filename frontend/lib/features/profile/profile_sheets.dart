@@ -120,13 +120,64 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
     }
   }
 
+  void _showAvatarSourceSheet(BuildContext context, bool hasImage) {
+    final colors = context.evolioColors;
+    AppBottomSheet.show(
+      context: context,
+      builder: (ctx) => AppBottomSheet(
+        title: hasImage ? 'Update profile photo' : 'Select profile photo',
+        maxHeightFactor: 0.42,
+        child: Column(
+          children: [
+            ListTile(
+              leading: Icon(LucideIcons.camera, color: colors.primaryText),
+              title: const Text('Take Photo'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _pickImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: Icon(LucideIcons.image, color: colors.primaryText),
+              title: const Text('Choose from Gallery'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _pickImage(ImageSource.gallery);
+              },
+            ),
+            if (hasImage)
+              ListTile(
+                leading: Icon(LucideIcons.trash2, color: colors.failure),
+                title: Text(
+                  'Remove Photo',
+                  style: TextStyle(color: colors.failure),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() {
+                    _selectedImage = null;
+                    _removeExisting = true;
+                  });
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.evolioColors;
     final user = ref.watch(userProvider);
     final tzOptions = {
       ..._commonTimezones,
       if (!_commonTimezones.contains(_timezone)) _timezone,
     }.toList();
+    final existingPath =
+        _removeExisting ? null : user?.profileMediaContentPath;
+    final hasImage =
+        _selectedImage != null || (existingPath != null && existingPath.isNotEmpty);
 
     return AppBottomSheet(
       title: 'Edit Profile',
@@ -144,17 +195,78 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
               FieldError(message: _error!),
               const SizedBox(height: 12),
             ],
-            ImageUpload(
-              localFile: _selectedImage,
-              existingMediaContentPath:
-                  _removeExisting ? null : user?.profileMediaContentPath,
-              placeholderLabel: 'Upload profile photograph',
-              onPickCamera: () => _pickImage(ImageSource.camera),
-              onPickGallery: () => _pickImage(ImageSource.gallery),
-              onRemove: () => setState(() {
-                _selectedImage = null;
-                _removeExisting = true;
-              }),
+            Center(
+              child: GestureDetector(
+                onTap: () => _showAvatarSourceSheet(context, hasImage),
+                child: Column(
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 104,
+                          height: 104,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: colors.elevatedSurface,
+                            border: Border.all(
+                              color: colors.border,
+                              width: 1.5,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: _selectedImage != null
+                              ? Image.file(_selectedImage!, fit: BoxFit.cover)
+                              : (existingPath != null && existingPath.isNotEmpty)
+                                  ? ProtectedMediaImage(
+                                      contentPath: existingPath,
+                                      fallbackIcon: LucideIcons.userRound,
+                                      width: 104,
+                                      height: 104,
+                                      borderRadius: 52,
+                                      iconSize: 40,
+                                    )
+                                  : Icon(
+                                      LucideIcons.userRound,
+                                      size: 42,
+                                      color: colors.secondaryText,
+                                    ),
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: colors.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: colors.surface,
+                                width: 2.5,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              LucideIcons.camera,
+                              size: 16,
+                              color: colors.accentText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      hasImage ? 'Tap to change photo' : 'Tap to add photo',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.secondaryText,
+                            fontWeight: FontWeight.w500,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             AppTextField(

@@ -16,7 +16,6 @@ import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/nutrition_widgets.dart';
 import '../../shared/widgets/state_widgets.dart';
 import 'task_form_sheet.dart';
-import 'task_options_sheet.dart';
 
 class TaskDetailsScreen extends ConsumerStatefulWidget {
   const TaskDetailsScreen({
@@ -105,37 +104,11 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
             AppHeader(
               title: 'Task Details',
               onBack: () => context.pop(),
-              trailing: taskAsync.whenOrNull(
-                data: (task) {
-                  final matchingDaily = dailyView?.tasks
-                      .where((t) => t.taskId == task.id)
-                      .firstOrNull;
-                  final isCompleted = _completedOverride ??
-                      matchingDaily?.isCompleted ??
-                      widget.initialCompleted;
-                  return AppIconButton(
-                    icon: LucideIcons.ellipsisVertical,
-                    semanticLabel: 'Task options',
-                    size: 38,
-                    onPressed: () => TaskOptionsSheet.show(
-                      context,
-                      ref,
-                      taskId: task.id,
-                      taskName: task.name,
-                      planId: task.planId,
-                      existingTask: task,
-                      isCompletedToday:
-                          matchingDaily != null ? isCompleted : null,
-                      onDeleted: () {
-                        if (mounted) context.pop();
-                      },
-                    ),
-                  );
-                },
-              ),
             ),
             Expanded(
               child: taskAsync.when(
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
                 loading: () => const Padding(
                   padding: EdgeInsets.all(18),
                   child: LoadingSkeleton(itemCount: 3),
@@ -163,17 +136,20 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   return ListView(
                     padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
                     children: [
-                      ProtectedMediaImage(
-                        contentPath: task.mediaContentPath,
-                        fallbackIcon: isFood
-                            ? LucideIcons.utensils
-                            : LucideIcons.target,
-                        width: double.infinity,
-                        height: 184,
-                        borderRadius: 18,
-                        iconSize: 40,
-                      ),
-                      const SizedBox(height: 16),
+                      if (task.mediaContentPath != null &&
+                          task.mediaContentPath!.isNotEmpty) ...[
+                        ProtectedMediaImage(
+                          contentPath: task.mediaContentPath,
+                          fallbackIcon: isFood
+                              ? LucideIcons.utensils
+                              : LucideIcons.target,
+                          width: double.infinity,
+                          height: 184,
+                          borderRadius: 18,
+                          iconSize: 40,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       Row(
                         children: [
                           Container(
@@ -313,37 +289,66 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      if (canToggleToday) ...[
-                        PrimaryButton(
-                          label: isCompleted
-                              ? 'Undo Completion'
-                              : 'Mark Complete',
-                          icon: isCompleted
-                              ? LucideIcons.circle
-                              : LucideIcons.circleCheck,
-                          isLoading: _toggling,
-                          onPressed: () =>
-                              _toggleCompletion(task, isCompleted),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      SecondaryButton(
-                        label: 'Edit Task',
-                        icon: LucideIcons.pencil,
-                        onPressed: () async {
-                          await TaskFormSheet.show(
-                            context,
-                            planId: task.planId,
-                            existing: task,
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      SecondaryButton(
-                        label: 'Delete Task',
-                        icon: LucideIcons.trash2,
-                        destructive: true,
-                        onPressed: () => _archiveTask(task),
+                      Row(
+                        children: [
+                          if (canToggleToday) ...[
+                            Expanded(
+                              flex: 3,
+                              child: SizedBox(
+                                height: 46,
+                                child: PrimaryButton(
+                                  label: isCompleted ? 'Undo' : 'Complete',
+                                  icon: isCompleted
+                                      ? LucideIcons.circle
+                                      : LucideIcons.circleCheck,
+                                  isLoading: _toggling,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  onPressed: () =>
+                                      _toggleCompletion(task, isCompleted),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            flex: 2,
+                            child: SizedBox(
+                              height: 46,
+                              child: SecondaryButton(
+                                label: 'Edit',
+                                icon: LucideIcons.pencil,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                onPressed: () async {
+                                  await TaskFormSheet.show(
+                                    context,
+                                    planId: task.planId,
+                                    existing: task,
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: SizedBox(
+                              height: 46,
+                              child: SecondaryButton(
+                                label: 'Delete',
+                                icon: LucideIcons.trash2,
+                                destructive: true,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                onPressed: () => _archiveTask(task),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   );

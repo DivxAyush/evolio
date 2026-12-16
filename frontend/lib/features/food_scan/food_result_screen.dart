@@ -8,7 +8,6 @@ import '../../core/theme/evolio_colors.dart';
 import '../../core/validators/form_validators.dart';
 import '../../shared/models/food_analysis_model.dart';
 import '../../shared/models/task_model.dart';
-import '../../shared/providers/core_providers.dart';
 import '../../shared/providers/food_scan_provider.dart';
 import '../../shared/providers/nutrition_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
@@ -51,17 +50,6 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
     setState(() => _loggingToNutrition = true);
 
     try {
-      String? uploadedMediaId;
-      if (scanState.capturedFile != null) {
-        final uploadRes = await ref.read(dioClientProvider).uploadImage(
-          '/media/upload',
-          file: scanState.capturedFile!,
-          fields: {'purpose': 'FOOD_SCAN'},
-        );
-        final mediaJson = uploadRes['media'] as Map<String, dynamic>;
-        uploadedMediaId = mediaJson['id'] as String?;
-      }
-
       final notes = result.foodItems
           .map((i) =>
               '${i.quantity == i.quantity.roundToDouble() ? i.quantity.toInt() : i.quantity} ${i.unit} ${i.name}')
@@ -74,7 +62,6 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
             carbsGrams: result.totals.carbsGrams,
             fatGrams: result.totals.fatGrams,
             notes: notes,
-            mediaId: uploadedMediaId,
             source: 'AI_GROQ',
           );
 
@@ -112,7 +99,6 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
         .join(', ');
 
     final prefill = TaskFormPrefill(
-      localImageFile: scanState.capturedFile,
       name: result.mealName,
       tag: 'AI Scanned',
       description: summaryDesc,

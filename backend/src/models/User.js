@@ -93,6 +93,18 @@ const userSchema = new mongoose.Schema(
       enum: ['GAIN', 'LOSS', 'MAINTAIN', null],
       default: null,
     },
+    customCalorieTarget: {
+      type: Number,
+      min: 800,
+      max: 10000,
+      default: null,
+    },
+    customProteinTarget: {
+      type: Number,
+      min: 20,
+      max: 500,
+      default: null,
+    },
     lastMissedAlertReadDate: {
       type: String,
       default: null,

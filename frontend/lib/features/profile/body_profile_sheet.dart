@@ -29,8 +29,11 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
   late final TextEditingController _heightCtrl;
   late final TextEditingController _weightCtrl;
   late final TextEditingController _ageCtrl;
+  late final TextEditingController _caloriesCtrl;
+  late final TextEditingController _proteinCtrl;
   String _goal = 'GAIN';
   String? _gender;
+  bool _customTargetsEdited = false;
   bool _saving = false;
   String? _error;
 
@@ -53,6 +56,20 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
     );
     _goal = user?.fitnessGoal ?? 'GAIN';
     _gender = user?.gender;
+    _customTargetsEdited = user?.nutritionTargets.isCustomTargets ?? false;
+    final initialTargets = user?.nutritionTargets;
+    final auto = _computeAutoTargets();
+    _caloriesCtrl = TextEditingController(
+      text: _customTargetsEdited
+          ? initialTargets!.targetCalories.toString()
+          : (auto?.calories ?? initialTargets?.targetCalories ?? '').toString(),
+    );
+    _proteinCtrl = TextEditingController(
+      text: _customTargetsEdited
+          ? initialTargets!.targetProteinGrams.toString()
+          : (auto?.protein ?? initialTargets?.targetProteinGrams ?? '')
+              .toString(),
+    );
   }
 
   @override
@@ -60,10 +77,12 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
     _heightCtrl.dispose();
     _weightCtrl.dispose();
     _ageCtrl.dispose();
+    _caloriesCtrl.dispose();
+    _proteinCtrl.dispose();
     super.dispose();
   }
 
-  ({int calories, int protein})? _previewTargets() {
+  ({int calories, int protein})? _computeAutoTargets() {
     final h = double.tryParse(_heightCtrl.text.trim());
     final w = double.tryParse(_weightCtrl.text.trim());
     if (h == null || w == null || h < 80 || w < 25) return null;
@@ -86,6 +105,26 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
     );
   }
 
+  void _syncAutoControllersIfUnlocked() {
+    if (_customTargetsEdited) return;
+    final auto = _computeAutoTargets();
+    if (auto != null) {
+      _caloriesCtrl.text = auto.calories.toString();
+      _proteinCtrl.text = auto.protein.toString();
+    }
+  }
+
+  void _resetToAuto() {
+    setState(() {
+      _customTargetsEdited = false;
+      final auto = _computeAutoTargets();
+      if (auto != null) {
+        _caloriesCtrl.text = auto.calories.toString();
+        _proteinCtrl.text = auto.protein.toString();
+      }
+    });
+  }
+
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
@@ -100,6 +139,16 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
       final w = double.parse(_weightCtrl.text.trim());
       final ageText = _ageCtrl.text.trim();
       final age = ageText.isNotEmpty ? int.tryParse(ageText) : null;
+      final auto = _computeAutoTargets();
+      final enteredCal = int.tryParse(_caloriesCtrl.text.trim());
+      final enteredPro = int.tryParse(_proteinCtrl.text.trim());
+
+      final bool isCustom = _customTargetsEdited &&
+          enteredCal != null &&
+          enteredPro != null &&
+          (auto == null ||
+              enteredCal != auto.calories ||
+              enteredPro != auto.protein);
 
       await ref.read(authProvider.notifier).updateProfile(
             heightCm: h,
@@ -107,10 +156,15 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
             age: age,
             gender: _gender,
             fitnessGoal: _goal,
+            customCalorieTarget: isCustom ? enteredCal : null,
+            customProteinTarget: isCustom ? enteredPro : null,
+            clearCustomTargets: !isCustom,
           );
-      ref.invalidate(nutritionTodayProvider);
-      ref.invalidate(nutritionCalendarProvider);
-      ref.invalidate(todayTasksProvider);
+      await Future.wait([
+        ref.read(nutritionTodayProvider.notifier).silentRefresh(),
+        ref.read(nutritionCalendarProvider.notifier).silentRefresh(),
+        ref.read(todayTasksProvider.notifier).silentRefresh(),
+      ]);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on AppException catch (e) {
@@ -125,12 +179,12 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    final preview = _previewTargets();
+    final auto = _computeAutoTargets();
 
     return AppBottomSheet(
       title: 'Body & Fitness Goal',
       stickyFooter: PrimaryButton(
-        label: 'Save & Calculate Targets',
+        label: 'Save Targets',
         isLoading: _saving,
         onPressed: _save,
       ),
@@ -153,7 +207,7 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
                     hintText: '175',
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(_syncAutoControllersIfUnlocked),
                     validator: (v) {
                       final n = double.tryParse((v ?? '').trim());
                       if (n == null || n < 80 || n > 260) {
@@ -172,7 +226,7 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
                     hintText: '70',
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(_syncAutoControllersIfUnlocked),
                     validator: (v) {
                       final n = double.tryParse((v ?? '').trim());
                       if (n == null || n < 25 || n > 350) {
@@ -198,21 +252,30 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
                   label: 'Weight Gain',
                   icon: LucideIcons.trendingUp,
                   selected: _goal == 'GAIN',
-                  onTap: () => setState(() => _goal = 'GAIN'),
+                  onTap: () => setState(() {
+                    _goal = 'GAIN';
+                    _syncAutoControllersIfUnlocked();
+                  }),
                 ),
                 const SizedBox(width: 8),
                 _GoalOptionChip(
                   label: 'Weight Loss',
                   icon: LucideIcons.trendingDown,
                   selected: _goal == 'LOSS',
-                  onTap: () => setState(() => _goal = 'LOSS'),
+                  onTap: () => setState(() {
+                    _goal = 'LOSS';
+                    _syncAutoControllersIfUnlocked();
+                  }),
                 ),
                 const SizedBox(width: 8),
                 _GoalOptionChip(
                   label: 'Maintain',
                   icon: LucideIcons.minus,
                   selected: _goal == 'MAINTAIN',
-                  onTap: () => setState(() => _goal = 'MAINTAIN'),
+                  onTap: () => setState(() {
+                    _goal = 'MAINTAIN';
+                    _syncAutoControllersIfUnlocked();
+                  }),
                 ),
               ],
             ),
@@ -225,7 +288,7 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
                     controller: _ageCtrl,
                     hintText: '25',
                     keyboardType: TextInputType.number,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(_syncAutoControllersIfUnlocked),
                     validator: (v) {
                       final t = (v ?? '').trim();
                       if (t.isEmpty) return null;
@@ -259,58 +322,82 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
                           DropdownMenuItem(
                               value: 'OTHER', child: Text('Other')),
                         ],
-                        onChanged: (v) => setState(() => _gender = v),
+                        onChanged: (v) => setState(() {
+                          _gender = v;
+                          _syncAutoControllersIfUnlocked();
+                        }),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-            if (preview != null) ...[
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.progressCard,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'ESTIMATED DAILY TARGET',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: EvolioColors.offWhite
-                                      .withValues(alpha: 0.65),
-                                  letterSpacing: 0.6,
-                                ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${preview.calories} kcal · ${preview.protein}g protein',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(
-                                  color: colors.accent,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                        ],
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Daily Targets (Editable)',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colors.secondaryText,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ),
-                    Icon(LucideIcons.flame, color: colors.accent, size: 22),
-                  ],
                 ),
-              ),
-            ],
+                if (_customTargetsEdited && auto != null)
+                  GestureDetector(
+                    onTap: _resetToAuto,
+                    child: Text(
+                      'Reset to auto (${auto.calories} kcal)',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: colors.isDark
+                                ? colors.accent
+                                : colors.primaryText,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: AppTextField(
+                    label: 'Calories (kcal)',
+                    controller: _caloriesCtrl,
+                    hintText: '${auto?.calories ?? 2200}',
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) =>
+                        setState(() => _customTargetsEdited = true),
+                    validator: (v) {
+                      final n = int.tryParse((v ?? '').trim());
+                      if (n == null || n < 800 || n > 10000) {
+                        return '800–10000 kcal';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: AppTextField(
+                    label: 'Protein (g)',
+                    controller: _proteinCtrl,
+                    hintText: '${auto?.protein ?? 120}',
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) =>
+                        setState(() => _customTargetsEdited = true),
+                    validator: (v) {
+                      final n = int.tryParse((v ?? '').trim());
+                      if (n == null || n < 20 || n > 500) {
+                        return '20–500 g';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

@@ -216,15 +216,31 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             right: opt.$1 == 'MAINTAIN' ? 0 : 8,
                           ),
                           child: ChoiceChip(
+                            showCheckmark: false,
+                            backgroundColor: colors.surface,
+                            selectedColor: colors.accent,
+                            side: BorderSide(
+                              color: _fitnessGoal == opt.$1
+                                  ? colors.accent
+                                  : colors.border,
+                            ),
                             label: Center(
                               child: Text(
                                 opt.$2,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: _fitnessGoal == opt.$1
+                                          ? colors.accentText
+                                          : colors.primaryText,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                               ),
                             ),
                             selected: _fitnessGoal == opt.$1,
-                            selectedColor: colors.accent,
                             onSelected: (_) =>
                                 setState(() => _fitnessGoal = opt.$1),
                           ),

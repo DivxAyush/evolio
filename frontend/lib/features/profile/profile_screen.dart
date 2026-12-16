@@ -89,6 +89,12 @@ class ProfileScreen extends ConsumerWidget {
                   AppAvatar(
                     contentPath: user?.profileMediaContentPath,
                     size: 76,
+                    onTap: () => AppAvatar.showPreviewDialog(
+                      context,
+                      contentPath: user?.profileMediaContentPath,
+                      userName: user?.fullName,
+                      subtitle: user?.email,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -130,6 +136,69 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 24),
+
+            // Minimal Evolio Pro Card
+            GestureDetector(
+              onTap: () => context.push('/premium'),
+              child: Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: colors.progressCard,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: colors.accent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        LucideIcons.crown,
+                        size: 20,
+                        color: colors.accentText,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Evolio Pro · ₹30/month',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  color: EvolioColors.offWhite,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          Text(
+                            'AI Food Scan & Stridio Running',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                  color: EvolioColors.offWhite
+                                      .withValues(alpha: 0.72),
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      LucideIcons.chevronRight,
+                      size: 18,
+                      color: colors.accent,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
 
             // Body & Nutrition Targets Card
             _SectionLabel('Body & Goal'),

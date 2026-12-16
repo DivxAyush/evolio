@@ -11,6 +11,7 @@ import mediaRoutes from './media.routes.js';
 import notificationRoutes from './notification.routes.js';
 import nutritionRoutes from './nutrition.routes.js';
 import planRoutes from './plan.routes.js';
+import runRoutes from './run.routes.js';
 import taskRoutes from './task.routes.js';
 import userRoutes from './user.routes.js';
 
@@ -41,5 +42,6 @@ router.use('/food', foodRoutes);
 router.use('/media', mediaRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/nutrition', nutritionRoutes);
+router.use('/runs', runRoutes);
 
 export default router;

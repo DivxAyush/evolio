@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,16 +8,21 @@ import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../core/utils/date_utils.dart';
 import '../../shared/models/daily_model.dart';
+import '../../shared/models/run_model.dart';
 import '../../shared/models/task_model.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/core_providers.dart';
 import '../../shared/providers/daily_provider.dart';
+import '../../shared/providers/nutrition_provider.dart';
+import '../../shared/providers/plans_provider.dart';
+import '../../shared/providers/run_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/progress_indicators.dart';
 import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/state_widgets.dart';
+import '../../shared/widgets/stridio_map.dart';
 import '../../shared/widgets/task_card.dart';
 import '../profile/body_profile_sheet.dart';
 import '../tasks/task_form_sheet.dart';
@@ -40,8 +46,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _ensureNotificationPermission());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ensureNotificationPermission();
+      ref.read(allTasksProvider);
+      ref.read(nutritionTodayProvider);
+      ref.read(nutritionCalendarProvider);
+      ref.read(runSummaryProvider);
+      ref.read(runCalendarProvider);
+      ref.read(activeRunProvider);
+      unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
+    });
   }
 
   Future<void> _ensureNotificationPermission() async {
@@ -177,6 +191,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final colors = context.evolioColors;
     final user = ref.watch(userProvider);
     final dailyAsync = ref.watch(todayTasksProvider);
+    final activeRun = ref.watch(activeRunProvider);
+    final localRunSummary = ref.watch(runSummaryProvider).valueOrNull;
     final greeting = EvolioDateUtils.greetingForHour(DateTime.now().hour);
 
     return Scaffold(
@@ -198,6 +214,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         AppAvatar(
                           contentPath: user?.profileMediaContentPath,
                           size: 40,
+                          onTap: () => AppAvatar.showPreviewDialog(
+                            context,
+                            contentPath: user?.profileMediaContentPath,
+                            userName: user?.fullName,
+                            subtitle: user?.email,
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -217,6 +239,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ],
                           ),
                         ),
+                        AppIconButton(
+                          icon: LucideIcons.footprints,
+                          semanticLabel: 'Stridio running mode',
+                          backgroundColor: activeRun.isActive
+                              ? colors.accent
+                              : null,
+                          iconColor: activeRun.isActive
+                              ? colors.accentText
+                              : null,
+                          onPressed: () => context.push('/run'),
+                        ),
+                        const SizedBox(width: 8),
                         AppIconButton(
                           icon: LucideIcons.trophy,
                           semanticLabel: 'Consistency calendar',
@@ -247,6 +281,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                     // 3. Body Content (Async)
                     dailyAsync.when(
+                      skipLoadingOnReload: true,
+                      skipLoadingOnRefresh: true,
                       loading: () => const LoadingSkeleton(itemCount: 4),
                       error: (err, _) => ErrorState(
                         message: err is AppException
@@ -471,6 +507,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ),
                               const SizedBox(height: 18),
                             ],
+
+                            // 4b. Stridio Running Summary Card (Shown ONLY when active or recorded run data exists)
+                            Builder(
+                              builder: (context) {
+                                final effectiveSummary =
+                                    (localRunSummary?.hasData ?? false)
+                                        ? localRunSummary!
+                                        : view.runSummary;
+                                if (!activeRun.isActive &&
+                                    !effectiveSummary.hasData) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Column(
+                                  children: [
+                                    _DashboardStridioCard(
+                                      activeRun: activeRun,
+                                      summary: effectiveSummary,
+                                      onOpenRun: () => context.push('/run'),
+                                      onOpenCalendar: () =>
+                                          context.push('/run/calendar'),
+                                    ),
+                                    const SizedBox(height: 18),
+                                  ],
+                                );
+                              },
+                            ),
 
                             // 5. Daily Tasks Header + Add Task
                             Row(
@@ -862,6 +924,202 @@ class _TaskCategoryGroup extends StatelessWidget {
             },
           ),
         const SizedBox(height: 6),
+      ],
+    );
+  }
+}
+
+class _DashboardStridioCard extends StatelessWidget {
+  const _DashboardStridioCard({
+    required this.activeRun,
+    required this.summary,
+    required this.onOpenRun,
+    required this.onOpenCalendar,
+  });
+
+  final ActiveRunSnapshot activeRun;
+  final RunSummaryModel summary;
+  final VoidCallback onOpenRun;
+  final VoidCallback onOpenCalendar;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final isLive = activeRun.isActive;
+    final latest = summary.latestRun;
+
+    return GestureDetector(
+      onTap: isLive ? onOpenRun : onOpenCalendar,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isLive ? colors.accent : colors.border,
+            width: isLive ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LucideIcons.footprints,
+                        size: 12,
+                        color:
+                            colors.isDark ? colors.accent : colors.primaryText,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isLive ? 'STRIDIO · LIVE RUN' : 'STRIDIO · RUNNING',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: colors.isDark
+                                  ? colors.accent
+                                  : colors.primaryText,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                GestureDetector(
+                  onTap: onOpenRun,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.accent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      isLive ? 'Open' : 'Start Run',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: colors.accentText,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (isLive) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _MiniRunStat(
+                    value:
+                        '${StridioFormat.distanceKm(activeRun.distanceMeters)} km',
+                    label: 'Distance',
+                  ),
+                  _MiniRunStat(
+                    value: StridioFormat.duration(activeRun.durationSeconds),
+                    label: 'Time',
+                  ),
+                  _MiniRunStat(
+                    value:
+                        '${StridioFormat.pace(activeRun.currentPaceSecondsPerKm > 0 ? activeRun.currentPaceSecondsPerKm : activeRun.avgPaceSecondsPerKm)} /km',
+                    label: 'Pace',
+                  ),
+                ],
+              ),
+              if (activeRun.routePoints.length >= 2) ...[
+                const SizedBox(height: 12),
+                StridioRouteMap(
+                  points: activeRun.routePoints,
+                  height: 112,
+                  borderRadius: 14,
+                  interactive: false,
+                  followLatest: true,
+                ),
+              ],
+            ] else ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _MiniRunStat(
+                    value:
+                        '${StridioFormat.distanceKm(summary.todayDistanceMeters > 0 ? summary.todayDistanceMeters : (latest?.distanceMeters ?? 0))} km',
+                    label: summary.todayDistanceMeters > 0
+                        ? 'Today'
+                        : (latest?.title ?? 'Latest Run'),
+                  ),
+                  _MiniRunStat(
+                    value:
+                        '${StridioFormat.distanceKm(summary.monthDistanceMeters)} km',
+                    label: 'This Month (${summary.monthRunsCount})',
+                  ),
+                  if (latest != null)
+                    _MiniRunStat(
+                      value:
+                          '${StridioFormat.pace(latest.avgPaceSecondsPerKm)} /km',
+                      label: 'Avg Pace',
+                    ),
+                ],
+              ),
+              if (latest != null && latest.routePoints.length >= 2) ...[
+                const SizedBox(height: 12),
+                StridioRouteMap(
+                  points: latest.routePoints,
+                  height: 108,
+                  borderRadius: 14,
+                  interactive: false,
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniRunStat extends StatelessWidget {
+  const _MiniRunStat({
+    required this.value,
+    required this.label,
+  });
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colors.secondaryText,
+              ),
+        ),
       ],
     );
   }

@@ -1,0 +1,398 @@
+class RunPoint {
+  const RunPoint({
+    required this.lat,
+    required this.lng,
+    required this.ts,
+    this.speed = 0,
+  });
+
+  final double lat;
+  final double lng;
+  final int ts;
+  final double speed;
+
+  Map<String, dynamic> toJson() => {
+        'lat': lat,
+        'lng': lng,
+        'ts': ts,
+        'speed': speed,
+      };
+
+  factory RunPoint.fromJson(Map<String, dynamic> json) {
+    return RunPoint(
+      lat: (json['lat'] as num).toDouble(),
+      lng: (json['lng'] as num).toDouble(),
+      ts: (json['ts'] as num).toInt(),
+      speed: (json['speed'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
+class RunSplit {
+  const RunSplit({
+    required this.km,
+    required this.durationSeconds,
+    required this.paceSecondsPerKm,
+  });
+
+  final int km;
+  final int durationSeconds;
+  final int paceSecondsPerKm;
+
+  Map<String, dynamic> toJson() => {
+        'km': km,
+        'durationSeconds': durationSeconds,
+        'paceSecondsPerKm': paceSecondsPerKm,
+      };
+
+  factory RunSplit.fromJson(Map<String, dynamic> json) {
+    return RunSplit(
+      km: (json['km'] as num).toInt(),
+      durationSeconds: (json['durationSeconds'] as num).toInt(),
+      paceSecondsPerKm: (json['paceSecondsPerKm'] as num).toInt(),
+    );
+  }
+}
+
+class RunModel {
+  const RunModel({
+    required this.id,
+    required this.clientRunId,
+    required this.title,
+    required this.localDate,
+    required this.startedAt,
+    required this.endedAt,
+    required this.durationSeconds,
+    required this.movingSeconds,
+    required this.distanceMeters,
+    required this.avgPaceSecondsPerKm,
+    required this.bestPaceSecondsPerKm,
+    required this.caloriesBurned,
+    this.ignoredVehicleSeconds = 0,
+    this.splits = const [],
+    this.routePoints = const [],
+    this.isPendingSync = false,
+  });
+
+  final String id;
+  final String clientRunId;
+  final String title;
+  final String localDate;
+  final DateTime startedAt;
+  final DateTime endedAt;
+  final int durationSeconds;
+  final int movingSeconds;
+  final int distanceMeters;
+  final int avgPaceSecondsPerKm;
+  final int bestPaceSecondsPerKm;
+  final int caloriesBurned;
+  final int ignoredVehicleSeconds;
+  final List<RunSplit> splits;
+  final List<RunPoint> routePoints;
+  final bool isPendingSync;
+
+  double get distanceKm => distanceMeters / 1000.0;
+
+  Map<String, dynamic> toApiPayload() => {
+        'clientRunId': clientRunId,
+        'title': title,
+        'localDate': localDate,
+        'startedAt': startedAt.toUtc().toIso8601String(),
+        'endedAt': endedAt.toUtc().toIso8601String(),
+        'durationSeconds': durationSeconds < 1 ? 1 : durationSeconds,
+        'movingSeconds': movingSeconds < 1 ? 1 : movingSeconds,
+        'distanceMeters': distanceMeters < 10 ? 10 : distanceMeters,
+        'avgPaceSecondsPerKm': avgPaceSecondsPerKm,
+        'bestPaceSecondsPerKm': bestPaceSecondsPerKm,
+        'caloriesBurned': caloriesBurned,
+        'ignoredVehicleSeconds': ignoredVehicleSeconds,
+        'splits': splits.map((s) => s.toJson()).toList(),
+        'routePoints': routePoints.map((p) => p.toJson()).toList(),
+      };
+
+  Map<String, dynamic> toCacheJson() => {
+        'id': id,
+        ...toApiPayload(),
+        'isPendingSync': isPendingSync,
+      };
+
+  factory RunModel.fromJson(Map<String, dynamic> json) {
+    final splitsRaw = (json['splits'] as List?) ?? [];
+    final ptsRaw = (json['routePoints'] as List?) ?? [];
+    return RunModel(
+      id: (json['id'] as String?) ?? (json['clientRunId'] as String?) ?? '',
+      clientRunId: (json['clientRunId'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Run',
+      localDate: (json['localDate'] as String?) ?? '',
+      startedAt: DateTime.tryParse((json['startedAt'] as String?) ?? '') ??
+          DateTime.now(),
+      endedAt: DateTime.tryParse((json['endedAt'] as String?) ?? '') ??
+          DateTime.now(),
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
+      movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      avgPaceSecondsPerKm: (json['avgPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+      bestPaceSecondsPerKm:
+          (json['bestPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      ignoredVehicleSeconds:
+          (json['ignoredVehicleSeconds'] as num?)?.toInt() ?? 0,
+      splits: splitsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(RunSplit.fromJson)
+          .toList(),
+      routePoints: ptsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(RunPoint.fromJson)
+          .toList(),
+      isPendingSync: (json['isPendingSync'] as bool?) ?? false,
+    );
+  }
+}
+
+class RunSummaryModel {
+  const RunSummaryModel({
+    this.hasData = false,
+    this.todayDistanceMeters = 0,
+    this.todayMovingSeconds = 0,
+    this.todayRunsCount = 0,
+    this.monthDistanceMeters = 0,
+    this.monthMovingSeconds = 0,
+    this.monthRunsCount = 0,
+    this.latestRun,
+  });
+
+  final bool hasData;
+  final int todayDistanceMeters;
+  final int todayMovingSeconds;
+  final int todayRunsCount;
+  final int monthDistanceMeters;
+  final int monthMovingSeconds;
+  final int monthRunsCount;
+  final RunModel? latestRun;
+
+  static const empty = RunSummaryModel();
+
+  factory RunSummaryModel.fromJson(Map<String, dynamic> json) {
+    final latestRaw = json['latestRun'];
+    return RunSummaryModel(
+      hasData: (json['hasData'] as bool?) ?? false,
+      todayDistanceMeters: (json['todayDistanceMeters'] as num?)?.toInt() ?? 0,
+      todayMovingSeconds: (json['todayMovingSeconds'] as num?)?.toInt() ?? 0,
+      todayRunsCount: (json['todayRunsCount'] as num?)?.toInt() ?? 0,
+      monthDistanceMeters: (json['monthDistanceMeters'] as num?)?.toInt() ?? 0,
+      monthMovingSeconds: (json['monthMovingSeconds'] as num?)?.toInt() ?? 0,
+      monthRunsCount: (json['monthRunsCount'] as num?)?.toInt() ?? 0,
+      latestRun: latestRaw is Map<String, dynamic>
+          ? RunModel.fromJson(latestRaw)
+          : null,
+    );
+  }
+}
+
+class RunCalendarDay {
+  const RunCalendarDay({
+    required this.localDate,
+    required this.isToday,
+    required this.isFuture,
+    required this.hasRun,
+    required this.runsCount,
+    required this.distanceMeters,
+    required this.movingSeconds,
+    required this.caloriesBurned,
+    required this.avgPaceSecondsPerKm,
+  });
+
+  final String localDate;
+  final bool isToday;
+  final bool isFuture;
+  final bool hasRun;
+  final int runsCount;
+  final int distanceMeters;
+  final int movingSeconds;
+  final int caloriesBurned;
+  final int avgPaceSecondsPerKm;
+
+  factory RunCalendarDay.fromJson(Map<String, dynamic> json) {
+    return RunCalendarDay(
+      localDate: (json['localDate'] as String?) ?? '',
+      isToday: (json['isToday'] as bool?) ?? false,
+      isFuture: (json['isFuture'] as bool?) ?? false,
+      hasRun: (json['hasRun'] as bool?) ?? false,
+      runsCount: (json['runsCount'] as num?)?.toInt() ?? 0,
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      avgPaceSecondsPerKm:
+          (json['avgPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class RunCalendarMonthTotals {
+  const RunCalendarMonthTotals({
+    this.runsCount = 0,
+    this.distanceMeters = 0,
+    this.movingSeconds = 0,
+    this.caloriesBurned = 0,
+    this.avgPaceSecondsPerKm = 0,
+  });
+
+  final int runsCount;
+  final int distanceMeters;
+  final int movingSeconds;
+  final int caloriesBurned;
+  final int avgPaceSecondsPerKm;
+
+  factory RunCalendarMonthTotals.fromJson(Map<String, dynamic> json) {
+    return RunCalendarMonthTotals(
+      runsCount: (json['runsCount'] as num?)?.toInt() ?? 0,
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      avgPaceSecondsPerKm:
+          (json['avgPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class RunCalendarModel {
+  const RunCalendarModel({
+    required this.year,
+    required this.month,
+    required this.todayLocalDate,
+    required this.monthTotals,
+    required this.days,
+  });
+
+  final int year;
+  final int month;
+  final String todayLocalDate;
+  final RunCalendarMonthTotals monthTotals;
+  final List<RunCalendarDay> days;
+
+  factory RunCalendarModel.fromJson(Map<String, dynamic> json) {
+    final totalsRaw = json['monthTotals'];
+    final daysRaw = (json['days'] as List?) ?? [];
+    return RunCalendarModel(
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      month: (json['month'] as num?)?.toInt() ?? DateTime.now().month,
+      todayLocalDate: (json['todayLocalDate'] as String?) ?? '',
+      monthTotals: totalsRaw is Map<String, dynamic>
+          ? RunCalendarMonthTotals.fromJson(totalsRaw)
+          : const RunCalendarMonthTotals(),
+      days: daysRaw
+          .whereType<Map<String, dynamic>>()
+          .map(RunCalendarDay.fromJson)
+          .toList(),
+    );
+  }
+}
+
+enum StridioRunStatus { idle, running, paused }
+
+class ActiveRunSnapshot {
+  const ActiveRunSnapshot({
+    this.status = StridioRunStatus.idle,
+    this.clientRunId = '',
+    this.startedAtMs = 0,
+    this.durationSeconds = 0,
+    this.movingSeconds = 0,
+    this.distanceMeters = 0,
+    this.avgPaceSecondsPerKm = 0,
+    this.bestPaceSecondsPerKm = 0,
+    this.currentPaceSecondsPerKm = 0,
+    this.caloriesBurned = 0,
+    this.ignoredVehicleSeconds = 0,
+    this.vehicleDetected = false,
+    this.gpsLocked = false,
+    this.gpsAccuracy = 999,
+    this.splits = const [],
+    this.routePoints = const [],
+  });
+
+  final StridioRunStatus status;
+  final String clientRunId;
+  final int startedAtMs;
+  final int durationSeconds;
+  final int movingSeconds;
+  final int distanceMeters;
+  final int avgPaceSecondsPerKm;
+  final int bestPaceSecondsPerKm;
+  final int currentPaceSecondsPerKm;
+  final int caloriesBurned;
+  final int ignoredVehicleSeconds;
+  final bool vehicleDetected;
+  final bool gpsLocked;
+  final double gpsAccuracy;
+  final List<RunSplit> splits;
+  final List<RunPoint> routePoints;
+
+  bool get isActive =>
+      status == StridioRunStatus.running || status == StridioRunStatus.paused;
+
+  double get distanceKm => distanceMeters / 1000.0;
+
+  factory ActiveRunSnapshot.fromJson(Map<String, dynamic> json) {
+    final st = switch (json['status'] as String?) {
+      'running' => StridioRunStatus.running,
+      'paused' => StridioRunStatus.paused,
+      _ => StridioRunStatus.idle,
+    };
+    final splitsRaw = (json['splits'] as List?) ?? [];
+    final ptsRaw = (json['routePoints'] as List?) ?? [];
+    return ActiveRunSnapshot(
+      status: st,
+      clientRunId: (json['clientRunId'] as String?) ?? '',
+      startedAtMs: (json['startedAtMs'] as num?)?.toInt() ?? 0,
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
+      movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      avgPaceSecondsPerKm: (json['avgPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+      bestPaceSecondsPerKm:
+          (json['bestPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+      currentPaceSecondsPerKm:
+          (json['currentPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      ignoredVehicleSeconds:
+          (json['ignoredVehicleSeconds'] as num?)?.toInt() ?? 0,
+      vehicleDetected: (json['vehicleDetected'] as bool?) ?? false,
+      gpsLocked: (json['gpsLocked'] as bool?) ?? false,
+      gpsAccuracy: (json['gpsAccuracy'] as num?)?.toDouble() ?? 999,
+      splits: splitsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(RunSplit.fromJson)
+          .toList(),
+      routePoints: ptsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(RunPoint.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class StridioFormat {
+  StridioFormat._();
+
+  static String distanceKm(int meters) {
+    return (meters / 1000.0).toStringAsFixed(2);
+  }
+
+  static String duration(int totalSeconds) {
+    if (totalSeconds <= 0) return '00:00';
+    final hrs = totalSeconds ~/ 3600;
+    final mins = (totalSeconds % 3600) ~/ 60;
+    final secs = totalSeconds % 60;
+    if (hrs > 0) {
+      return '$hrs:${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+    }
+    return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+
+  static String pace(int secondsPerKm) {
+    if (secondsPerKm <= 0) return '--:--';
+    final mins = secondsPerKm ~/ 60;
+    final secs = secondsPerKm % 60;
+    return '$mins:${secs.toString().padLeft(2, '0')}';
+  }
+}

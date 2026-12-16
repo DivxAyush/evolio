@@ -1,3 +1,4 @@
+import 'run_model.dart';
 import 'task_model.dart';
 
 class WeeklyStripDay {
@@ -311,6 +312,7 @@ class DailyViewModel {
     this.plan,
     this.missedAlerts = MissedAlertsSummary.empty,
     this.nutritionSummary = QuickNutritionSummary.empty,
+    this.runSummary = RunSummaryModel.empty,
     this.isStaleCache = false,
   });
 
@@ -323,6 +325,7 @@ class DailyViewModel {
   final List<DailyTaskItem> tasks;
   final MissedAlertsSummary missedAlerts;
   final QuickNutritionSummary nutritionSummary;
+  final RunSummaryModel runSummary;
   final bool isStaleCache;
 
   DailyViewModel copyWith({
@@ -330,6 +333,7 @@ class DailyViewModel {
     List<DailyTaskItem>? tasks,
     MissedAlertsSummary? missedAlerts,
     QuickNutritionSummary? nutritionSummary,
+    RunSummaryModel? runSummary,
     bool? isStaleCache,
   }) {
     return DailyViewModel(
@@ -342,6 +346,7 @@ class DailyViewModel {
       tasks: tasks ?? this.tasks,
       missedAlerts: missedAlerts ?? this.missedAlerts,
       nutritionSummary: nutritionSummary ?? this.nutritionSummary,
+      runSummary: runSummary ?? this.runSummary,
       isStaleCache: isStaleCache ?? this.isStaleCache,
     );
   }
@@ -357,6 +362,7 @@ class DailyViewModel {
     final progRaw = json['progress'];
     final missedRaw = json['missedAlerts'];
     final nutritionRaw = json['nutritionSummary'];
+    final runRaw = json['runSummary'];
 
     return DailyViewModel(
       plan: planRaw is Map<String, dynamic>
@@ -385,6 +391,9 @@ class DailyViewModel {
       nutritionSummary: nutritionRaw is Map<String, dynamic>
           ? QuickNutritionSummary.fromJson(nutritionRaw)
           : QuickNutritionSummary.empty,
+      runSummary: runRaw is Map<String, dynamic>
+          ? RunSummaryModel.fromJson(runRaw)
+          : RunSummaryModel.empty,
       isStaleCache: isStaleCache,
     );
   }

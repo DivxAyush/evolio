@@ -22,6 +22,8 @@ export const updateProfileSchema = z
     age: z.coerce.number().int().min(12, 'Age must be at least 12.').max(110, 'Age must be at most 110.').nullable().optional(),
     gender: z.enum(['MALE', 'FEMALE', 'OTHER']).nullable().optional(),
     fitnessGoal: z.enum(['GAIN', 'LOSS', 'MAINTAIN']).nullable().optional(),
+    customCalorieTarget: z.coerce.number().int().min(800, 'Calories target must be 800–10000.').max(10000, 'Calories target must be 800–10000.').nullable().optional(),
+    customProteinTarget: z.coerce.number().int().min(20, 'Protein target must be 20–500g.').max(500, 'Protein target must be 20–500g.').nullable().optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_exception.dart';
@@ -26,19 +27,33 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     }
 
     final prefs = ref.read(localPreferencesServiceProvider);
+    if (auth.user != null) {
+      final cached = prefs.getCachedDailySnapshot(auth.user!.id);
+      if (cached != null) {
+        final cachedView = DailyViewModel.fromJson(cached);
+        unawaited(_reconcileLocalReminders(cachedView));
+        unawaited(silentRefresh());
+        return cachedView;
+      }
+    }
 
+    return _fetchAndPersist(auth.user?.id);
+  }
+
+  Future<DailyViewModel> _fetchAndPersist(String? userId) async {
+    final prefs = ref.read(localPreferencesServiceProvider);
     try {
       final data = await ref.read(dioClientProvider).get('/daily/today');
-      if (auth.user != null) {
-        await prefs.cacheDailySnapshot(auth.user!.id, data);
+      if (userId != null) {
+        await prefs.cacheDailySnapshot(userId, data);
       }
       final view = DailyViewModel.fromJson(data);
       await _reconcileLocalReminders(view);
       return view;
     } catch (e) {
       if ((e is NetworkOfflineException || e is TimeoutAppException) &&
-          auth.user != null) {
-        final cached = prefs.getCachedDailySnapshot(auth.user!.id);
+          userId != null) {
+        final cached = prefs.getCachedDailySnapshot(userId);
         if (cached != null) {
           final cachedView = DailyViewModel.fromJson(cached, isStaleCache: true);
           await _reconcileLocalReminders(cachedView);
@@ -49,9 +64,31 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     }
   }
 
+  Future<void> silentRefresh() async {
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) return;
+    try {
+      final fresh = await _fetchAndPersist(auth.user?.id);
+      state = AsyncValue.data(fresh);
+    } catch (_) {}
+  }
+
   Future<void> refresh() async {
-    ref.invalidateSelf();
-    await future;
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) return;
+    if (!state.hasValue) {
+      ref.invalidateSelf();
+      await future;
+      return;
+    }
+    try {
+      final fresh = await _fetchAndPersist(auth.user?.id);
+      state = AsyncValue.data(fresh);
+    } catch (e, st) {
+      if (!state.hasValue) {
+        state = AsyncValue.error(e, st);
+      }
+    }
   }
 
   Future<void> markMissedAlertsRead() async {
@@ -195,8 +232,8 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         remainingTaskNames: remainingNames,
       );
 
-      ref.invalidate(nutritionTodayProvider);
-      ref.invalidate(nutritionCalendarProvider);
+      unawaited(ref.read(nutritionTodayProvider.notifier).silentRefresh());
+      unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
     } catch (e) {
       state = AsyncValue.data(previousState);
       rethrow;

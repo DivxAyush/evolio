@@ -41,10 +41,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: colors.accent,
-          onRefresh: () async {
-            ref.invalidate(allTasksProvider);
-            await ref.read(allTasksProvider.future);
-          },
+          onRefresh: () => ref.read(allTasksProvider.notifier).refresh(),
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -108,6 +105,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                     ),
                     const SizedBox(height: 16),
                     tasksAsync.when(
+                      skipLoadingOnReload: true,
+                      skipLoadingOnRefresh: true,
                       loading: () => const LoadingSkeleton(itemCount: 4),
                       error: (err, _) => ErrorState(
                         message: err is AppException

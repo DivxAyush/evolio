@@ -206,6 +206,9 @@ class AuthNotifier extends Notifier<AuthState> {
     int? age,
     String? gender,
     String? fitnessGoal,
+    int? customCalorieTarget,
+    int? customProteinTarget,
+    bool clearCustomTargets = false,
   }) async {
     final body = <String, dynamic>{};
     if (fullName != null) body['fullName'] = fullName.trim();
@@ -215,6 +218,17 @@ class AuthNotifier extends Notifier<AuthState> {
     if (age != null) body['age'] = age;
     if (gender != null) body['gender'] = gender;
     if (fitnessGoal != null) body['fitnessGoal'] = fitnessGoal;
+    if (clearCustomTargets) {
+      body['customCalorieTarget'] = null;
+      body['customProteinTarget'] = null;
+    } else {
+      if (customCalorieTarget != null) {
+        body['customCalorieTarget'] = customCalorieTarget;
+      }
+      if (customProteinTarget != null) {
+        body['customProteinTarget'] = customProteinTarget;
+      }
+    }
     if (clearProfileMedia) {
       body['profileMediaId'] = null;
     } else if (profileMediaId != null) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/achievement_model.dart';
 import 'auth_provider.dart';
@@ -58,15 +59,32 @@ final calendarProvider = FutureProvider<AchievementCalendarModel>((ref) async {
     );
   }
 
-  final data = await ref.read(dioClientProvider).get(
-    '/achievements/calendar',
-    queryParameters: {
-      'year': monthDt.year,
-      'month': monthDt.month,
-      if (planId != null) 'planId': planId,
-    },
-  );
-  return AchievementCalendarModel.fromJson(data);
+  final userId = auth.user?.id;
+  final cacheKey = 'ach_cal_${monthDt.year}_${monthDt.month}_${planId ?? 'default'}';
+  final prefs = ref.read(localPreferencesServiceProvider);
+  final cached = userId != null ? prefs.getCachedScopedJson(userId, cacheKey) : null;
+
+  Future<AchievementCalendarModel> fetchRemote() async {
+    final data = await ref.read(dioClientProvider).get(
+      '/achievements/calendar',
+      queryParameters: {
+        'year': monthDt.year,
+        'month': monthDt.month,
+        if (planId != null) 'planId': planId,
+      },
+    );
+    if (userId != null) {
+      await prefs.cacheScopedJson(userId, cacheKey, data);
+    }
+    return AchievementCalendarModel.fromJson(data);
+  }
+
+  if (cached != null) {
+    unawaited(fetchRemote().then((_) => null).catchError((_) => null));
+    return AchievementCalendarModel.fromJson(cached);
+  }
+
+  return fetchRemote();
 });
 
 final achievementSuccessRateProvider = Provider<int>((ref) {

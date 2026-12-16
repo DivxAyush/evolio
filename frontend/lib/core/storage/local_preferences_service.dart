@@ -64,10 +64,51 @@ class LocalPreferencesService {
     }
   }
 
+  Future<void> cacheScopedJson(
+    String userId,
+    String name,
+    Map<String, dynamic> json,
+  ) async {
+    await _prefs.setString('evolio_cache_${userId}_$name', jsonEncode(json));
+  }
+
+  Map<String, dynamic>? getCachedScopedJson(String userId, String name) {
+    final raw = _prefs.getString('evolio_cache_${userId}_$name');
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> cacheScopedList(
+    String userId,
+    String name,
+    List<dynamic> list,
+  ) async {
+    await _prefs.setString('evolio_cache_${userId}_$name', jsonEncode(list));
+  }
+
+  List<dynamic>? getCachedScopedList(String userId, String name) {
+    final raw = _prefs.getString('evolio_cache_${userId}_$name');
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw) as List<dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> clearUserScopedData(String? userId) async {
     await _prefs.remove(_selectedPlanIdKey);
     if (userId != null) {
       await _prefs.remove('$_cachedDailyPrefix$userId');
+      final prefix = 'evolio_cache_${userId}_';
+      final keys = _prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
+      for (final k in keys) {
+        await _prefs.remove(k);
+      }
     }
   }
 }

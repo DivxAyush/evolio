@@ -10,8 +10,11 @@ import '../features/food_scan/food_scan_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/nutrition/nutrition_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
+import '../features/premium/membership_screen.dart';
 import '../features/profile/notification_settings_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/run/stridio_calendar_screen.dart';
+import '../features/run/stridio_screen.dart';
 import '../features/splash/splash_screen.dart';
 import '../features/tasks/task_details_screen.dart';
 import '../features/tasks/tasks_screen.dart';
@@ -136,6 +139,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/profile/notifications',
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const NotificationSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/run',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const StridioScreen(),
+      ),
+      GoRoute(
+        path: '/run/calendar',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const StridioCalendarScreen(),
+      ),
+      GoRoute(
+        path: '/premium',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const MembershipScreen(),
       ),
     ],
   );

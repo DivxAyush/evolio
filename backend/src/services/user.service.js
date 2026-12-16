@@ -2,6 +2,7 @@ import argon2 from 'argon2';
 import { Achievement } from '../models/Achievement.js';
 import { DailyTask } from '../models/DailyTask.js';
 import { FoodLog } from '../models/FoodLog.js';
+import { Run } from '../models/Run.js';
 import { Task } from '../models/Task.js';
 import { TaskVersion } from '../models/TaskVersion.js';
 import { planRepository } from '../repositories/plan.repository.js';
@@ -19,7 +20,18 @@ export const userService = {
 
   async updateProfile(
     userId,
-    { fullName, timezone, profileMediaId, heightCm, weightKg, age, gender, fitnessGoal }
+    {
+      fullName,
+      timezone,
+      profileMediaId,
+      heightCm,
+      weightKg,
+      age,
+      gender,
+      fitnessGoal,
+      customCalorieTarget,
+      customProteinTarget,
+    }
   ) {
     const existing = await userRepository.findById(userId);
     if (!existing) throw new NotFoundError('User not found.');
@@ -32,6 +44,12 @@ export const userService = {
     if (age !== undefined) update.age = age;
     if (gender !== undefined) update.gender = gender;
     if (fitnessGoal !== undefined) update.fitnessGoal = fitnessGoal;
+    if (customCalorieTarget !== undefined) {
+      update.customCalorieTarget = customCalorieTarget;
+    }
+    if (customProteinTarget !== undefined) {
+      update.customProteinTarget = customProteinTarget;
+    }
 
     let previousMediaId = null;
     if (profileMediaId !== undefined) {
@@ -110,6 +128,7 @@ export const userService = {
       Achievement.deleteMany({ userId }),
       DailyTask.deleteMany({ userId }),
       FoodLog.deleteMany({ userId }),
+      Run.deleteMany({ userId }),
       TaskVersion.deleteMany({ userId }),
       Task.deleteMany({ userId }),
       planRepository.deleteAllForUser(userId),

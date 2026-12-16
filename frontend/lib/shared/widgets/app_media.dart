@@ -89,38 +89,136 @@ class AppAvatar extends StatelessWidget {
     super.key,
     this.contentPath,
     this.size = 40,
+    this.onTap,
   });
 
   final String? contentPath;
   final double size;
+  final VoidCallback? onTap;
+
+  static void showPreviewDialog(
+    BuildContext context, {
+    String? contentPath,
+    String? userName,
+    String? subtitle,
+  }) {
+    final colors = context.evolioColors;
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.84),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (userName != null && userName.isNotEmpty)
+                              ? userName
+                              : 'Profile Photo',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(ctx).textTheme.titleMedium,
+                        ),
+                        if (subtitle != null && subtitle.isNotEmpty)
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    icon: Icon(LucideIcons.x, color: colors.primaryText, size: 20),
+                    tooltip: 'Close',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              ClipOval(
+                child: SizedBox(
+                  width: 240,
+                  height: 240,
+                  child: (contentPath == null || contentPath.isEmpty)
+                      ? Container(
+                          color: colors.progressCard,
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            LucideIcons.userRound,
+                            size: 92,
+                            color: EvolioColors.offWhite,
+                          ),
+                        )
+                      : InteractiveViewer(
+                          minScale: 1,
+                          maxScale: 3.5,
+                          child: ProtectedMediaImage(
+                            contentPath: contentPath,
+                            fallbackIcon: LucideIcons.userRound,
+                            width: 240,
+                            height: 240,
+                            borderRadius: 120,
+                            iconSize: 92,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    if (contentPath == null || contentPath!.isEmpty) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: colors.progressCard,
-          shape: BoxShape.circle,
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          LucideIcons.userRound,
-          size: size * 0.48,
-          color: EvolioColors.offWhite,
-        ),
-      );
-    }
+    final Widget avatar = (contentPath == null || contentPath!.isEmpty)
+        ? Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: colors.progressCard,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              LucideIcons.userRound,
+              size: size * 0.48,
+              color: EvolioColors.offWhite,
+            ),
+          )
+        : ProtectedMediaImage(
+            contentPath: contentPath,
+            fallbackIcon: LucideIcons.userRound,
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            iconSize: size * 0.48,
+          );
 
-    return ProtectedMediaImage(
-      contentPath: contentPath,
-      fallbackIcon: LucideIcons.userRound,
-      width: size,
-      height: size,
-      borderRadius: size / 2,
-      iconSize: size * 0.48,
+    if (onTap == null) return avatar;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: avatar,
     );
   }
 }

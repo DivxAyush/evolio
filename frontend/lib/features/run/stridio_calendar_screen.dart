@@ -1,0 +1,503 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../core/theme/evolio_colors.dart';
+import '../../core/utils/date_utils.dart';
+import '../../shared/models/run_model.dart';
+import '../../shared/providers/run_provider.dart';
+import '../../shared/widgets/app_bottom_sheet.dart';
+import '../../shared/widgets/app_buttons.dart';
+import '../../shared/widgets/app_header.dart';
+import '../../shared/widgets/state_widgets.dart';
+import '../../shared/widgets/stridio_map.dart';
+
+class StridioCalendarScreen extends ConsumerWidget {
+  const StridioCalendarScreen({super.key});
+
+  void _shiftMonth(WidgetRef ref, DateTime current, int delta) {
+    ref.read(runCalendarMonthProvider.notifier).state =
+        DateTime(current.year, current.month + delta, 1);
+  }
+
+  void _openDayRuns(BuildContext context, RunCalendarDay day) {
+    AppBottomSheet.show(
+      context: context,
+      builder: (_) => _RunDayDetailsSheet(date: day.localDate),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.evolioColors;
+    final calAsync = ref.watch(runCalendarProvider);
+    final selectedMonth = ref.watch(runCalendarMonthProvider);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            AppHeader(
+              title: 'Stridio Calendar',
+              onBack: () => context.pop(),
+              trailing: AppIconButton(
+                icon: LucideIcons.play,
+                semanticLabel: 'Start run',
+                backgroundColor: colors.accent,
+                iconColor: colors.accentText,
+                size: 38,
+                iconSize: 18,
+                onPressed: () => context.push('/run'),
+              ),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                color: colors.accent,
+                onRefresh: () =>
+                    ref.read(runCalendarProvider.notifier).refresh(),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 40),
+                  children: [
+                    calAsync.when(
+                      skipLoadingOnReload: true,
+                      skipLoadingOnRefresh: true,
+                      loading: () => const LoadingSkeleton(itemCount: 3),
+                      error: (_, __) => ErrorState(
+                        message: 'Could not load running calendar.',
+                        onRetry: () =>
+                            ref.read(runCalendarProvider.notifier).refresh(),
+                      ),
+                      data: (cal) {
+                        final totals = cal.monthTotals;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Month Summary Card
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(18),
+                              decoration: BoxDecoration(
+                                color: colors.progressCard,
+                                borderRadius: BorderRadius.circular(22),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    EvolioDateUtils.formatMonthYear(
+                                            cal.year, cal.month)
+                                        .toUpperCase(),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: EvolioColors.offWhite
+                                              .withValues(alpha: 0.65),
+                                          letterSpacing: 0.8,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.baseline,
+                                    textBaseline: TextBaseline.alphabetic,
+                                    children: [
+                                      Text(
+                                        StridioFormat.distanceKm(
+                                            totals.distanceMeters),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .displaySmall
+                                            ?.copyWith(
+                                              color: colors.accent,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'km this month',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              color: EvolioColors.offWhite,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _CalStat(
+                                          label: 'Runs',
+                                          value: '${totals.runsCount}',
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _CalStat(
+                                          label: 'Moving',
+                                          value: StridioFormat.duration(
+                                            totals.movingSeconds,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _CalStat(
+                                          label: 'Avg Pace',
+                                          value:
+                                              '${StridioFormat.pace(totals.avgPaceSecondsPerKm)} /km',
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _CalStat(
+                                          label: 'Calories',
+                                          value: '${totals.caloriesBurned}',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+
+                            // Calendar Grid
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: colors.surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: colors.border),
+                              ),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      IconButton(
+                                        onPressed: () => _shiftMonth(
+                                            ref, selectedMonth, -1),
+                                        icon: const Icon(
+                                            LucideIcons.chevronLeft,
+                                            size: 18),
+                                      ),
+                                      Expanded(
+                                        child: Center(
+                                          child: Text(
+                                            EvolioDateUtils.formatMonthYear(
+                                              cal.year,
+                                              cal.month,
+                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed: () =>
+                                            _shiftMonth(ref, selectedMonth, 1),
+                                        icon: const Icon(
+                                            LucideIcons.chevronRight,
+                                            size: 18),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+                                        .map(
+                                          (w) => Expanded(
+                                            child: Center(
+                                              child: Text(
+                                                w,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: colors.mutedText,
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _MonthDaysGrid(
+                                    calendar: cal,
+                                    onTapDay: (day) =>
+                                        _openDayRuns(context, day),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MonthDaysGrid extends StatelessWidget {
+  const _MonthDaysGrid({
+    required this.calendar,
+    required this.onTapDay,
+  });
+
+  final RunCalendarModel calendar;
+  final ValueChanged<RunCalendarDay> onTapDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final firstDay = DateTime(calendar.year, calendar.month, 1);
+    final leadingBlanks = firstDay.weekday - 1;
+    final totalCells = leadingBlanks + calendar.days.length;
+    final rowCount = (totalCells / 7).ceil();
+
+    return Column(
+      children: List.generate(rowCount, (row) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: List.generate(7, (col) {
+              final idx = row * 7 + col - leadingBlanks;
+              if (idx < 0 || idx >= calendar.days.length) {
+                return const Expanded(child: SizedBox(height: 44));
+              }
+              final day = calendar.days[idx];
+              final dayNum = idx + 1;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: day.hasRun ? () => onTapDay(day) : null,
+                  child: Container(
+                    height: 44,
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(
+                      color: day.hasRun
+                          ? colors.accent
+                          : day.isToday
+                              ? colors.elevatedSurface
+                              : Colors.transparent,
+                      borderRadius: BorderRadius.circular(11),
+                      border: day.isToday && !day.hasRun
+                          ? Border.all(
+                              color: colors.isDark
+                                  ? colors.accent
+                                  : colors.primaryText,
+                            )
+                          : null,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          '$dayNum',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: day.hasRun
+                                        ? colors.accentText
+                                        : day.isFuture
+                                            ? colors.mutedText
+                                            : colors.primaryText,
+                                  ),
+                        ),
+                        if (day.hasRun)
+                          Text(
+                            '${(day.distanceMeters / 1000.0).toStringAsFixed(1)}k',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: colors.accentText,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+class _CalStat extends StatelessWidget {
+  const _CalStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: EvolioColors.offWhite,
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: EvolioColors.offWhite.withValues(alpha: 0.6),
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RunDayDetailsSheet extends ConsumerWidget {
+  const _RunDayDetailsSheet({required this.date});
+
+  final String date;
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    RunModel run,
+  ) async {
+    await AppBottomSheet.show(
+      context: context,
+      builder: (ctx) => ConfirmationSheet(
+        title: 'Delete run?',
+        message: 'Remove "${run.title}" from your running history?',
+        confirmLabel: 'Delete Run',
+        onConfirm: () async {
+          await ref.read(runRepositoryProvider).deleteRun(run);
+          if (ctx.mounted) Navigator.of(ctx).pop();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.evolioColors;
+    final runsAsync = ref.watch(runDayRunsProvider(date));
+
+    return AppBottomSheet(
+      title: EvolioDateUtils.formatShortDate(date),
+      maxHeightFactor: 0.84,
+      child: runsAsync.when(
+        skipLoadingOnReload: true,
+        skipLoadingOnRefresh: true,
+        loading: () => const LoadingSkeleton(itemCount: 2),
+        error: (_, __) => ErrorState(
+          message: 'Could not load run details.',
+          onRetry: () => ref.invalidate(runDayRunsProvider(date)),
+        ),
+        data: (runs) {
+          if (runs.isEmpty) {
+            return const EmptyState(
+              icon: LucideIcons.footprints,
+              title: 'No runs on this date',
+              description: 'Start a Stridio run to see routes and stats here.',
+            );
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: runs.map((run) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: colors.elevatedSurface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                run.title,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Text(
+                                '${StridioFormat.distanceKm(run.distanceMeters)} km · ${StridioFormat.duration(run.movingSeconds)} · ${StridioFormat.pace(run.avgPaceSecondsPerKm)} /km',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.secondaryText),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => _confirmDelete(context, ref, run),
+                          icon: Icon(
+                            LucideIcons.trash2,
+                            size: 18,
+                            color: colors.failure,
+                          ),
+                          tooltip: 'Delete run',
+                        ),
+                      ],
+                    ),
+                    if (run.routePoints.length >= 2) ...[
+                      const SizedBox(height: 10),
+                      StridioRouteMap(
+                        points: run.routePoints,
+                        height: 170,
+                        borderRadius: 14,
+                        interactive: true,
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Best pace: ${StridioFormat.pace(run.bestPaceSecondsPerKm)} /km',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                        Text(
+                          '${run.caloriesBurned} kcal burned',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ],
+                    ),
+                    if (run.isPendingSync) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Saved offline — waiting to sync',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: colors.accent,
+                            ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }).toList(),
+          );
+        },
+      ),
+    );
+  }
+}
