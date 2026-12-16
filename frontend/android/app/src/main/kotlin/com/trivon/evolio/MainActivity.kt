@@ -109,7 +109,7 @@ class MainActivity : FlutterActivity() {
                         result.success(snapshot)
                     }
                     "discardRun" -> {
-                        val intent = Intent(this, RunTrackingService.class.java).apply {
+                        val intent = Intent(this, RunTrackingService::class.java).apply {
                             action = RunTrackingService.ACTION_DISCARD
                         }
                         startService(intent)
