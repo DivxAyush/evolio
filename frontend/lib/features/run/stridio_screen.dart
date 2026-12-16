@@ -10,7 +10,9 @@ import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/smart_athletics_logo.dart';
 import '../../shared/widgets/stridio_map.dart';
+import 'run_share_card_screen.dart';
 
 class StridioScreen extends ConsumerStatefulWidget {
   const StridioScreen({super.key});
@@ -76,6 +78,10 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
         return;
       }
 
+      if (!perm.batteryIgnored) {
+        await native.requestIgnoreBatteryOptimization();
+      }
+
       final pos = await native.getLastKnownPosition();
       if (mounted && pos != null) {
         setState(() => _initialCenter = LatLng(pos.lat, pos.lng));
@@ -92,7 +98,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
     final shouldSave = await AppBottomSheet.show<bool>(
       context: context,
       builder: (ctx) => AppBottomSheet(
-        title: 'Finish Stridio Run',
+        title: 'Finish Run',
         maxHeightFactor: 0.56,
         stickyFooter: Row(
           children: [
@@ -123,7 +129,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
             Text(
               snap.distanceMeters < 15
                   ? 'Distance is very short (<15m). Only runs >= 15m are saved to history.'
-                  : 'Saves locally offline and syncs to your Stridio calendar automatically.',
+                  : 'Saves locally offline and syncs to your Smart Athletics calendar.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 14),
@@ -155,21 +161,112 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
               content: Text('Run too short to save (<15m distance).')),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              saved.isPendingSync
-                  ? 'Run saved offline (${StridioFormat.distanceKm(saved.distanceMeters)} km) — will sync when online.'
-                  : 'Saved ${StridioFormat.distanceKm(saved.distanceMeters)} km run!',
-            ),
-          ),
-        );
-        context.pushReplacement('/run/calendar');
+        await _showRunCompletedSheet(saved);
       }
     } finally {
       titleController.dispose();
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _showRunCompletedSheet(RunModel run) async {
+    final colors = context.evolioColors;
+    await AppBottomSheet.show<void>(
+      context: context,
+      builder: (ctx) => AppBottomSheet(
+        title: 'Run Locked In',
+        maxHeightFactor: 0.68,
+        stickyFooter: Row(
+          children: [
+            Expanded(
+              child: SecondaryButton(
+                label: 'Calendar',
+                icon: LucideIcons.calendarDays,
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  context.pushReplacement('/run/calendar');
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: PrimaryButton(
+                label: 'Took Your Result',
+                icon: LucideIcons.camera,
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  RunShareHelper.pickPhotoAndOpen(context, run);
+                },
+              ),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const SmartAthleticsLogo(
+                  size: 20,
+                  color: EvolioColors.limeGreen,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${run.title} · ${StridioFormat.distanceKm(run.distanceMeters)} km',
+                    style: Theme.of(ctx).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Pace ${StridioFormat.pace(run.avgPaceSecondsPerKm)} /km · Moving ${StridioFormat.duration(run.movingSeconds)} · ${run.caloriesBurned} kcal',
+              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                    color: colors.secondaryText,
+                  ),
+            ),
+            if (run.routePoints.length >= 2) ...[
+              const SizedBox(height: 12),
+              StridioRouteMap(
+                points: run.routePoints,
+                height: 160,
+                borderRadius: 16,
+                interactive: false,
+              ),
+            ],
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colors.accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: colors.accent.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    LucideIcons.sparkles,
+                    size: 16,
+                    color: colors.isDark ? colors.accent : colors.primaryText,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Tap "Took Your Result" to snap or pick a photo and print your stats & route right on it for WA Status or Insta Story.',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _discardRun() async {
@@ -203,11 +300,16 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
         child: Column(
           children: [
             AppHeader(
-              title: 'STRIDIO',
+              title: 'Smart Athletics',
               onBack: () => context.pop(),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const SmartAthleticsLogo(
+                    size: 20,
+                    color: EvolioColors.limeGreen,
+                  ),
+                  const SizedBox(width: 8),
                   _StatusBadge(
                     isActive: isActive,
                     isPaused: isPaused,
@@ -359,7 +461,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                     const SizedBox(height: 8),
                     Center(
                       child: Text(
-                        'Works offline & when closed · Running-only GPS speed filter active',
+                        'Works offline & when closed · Accelerometer + Running-only GPS filter active',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
                               color: colors.secondaryText,

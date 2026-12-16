@@ -5,6 +5,7 @@ import '../../core/theme/evolio_colors.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
+import '../../shared/widgets/smart_athletics_logo.dart';
 
 class MembershipScreen extends StatelessWidget {
   const MembershipScreen({super.key});
@@ -40,7 +41,7 @@ class MembershipScreen extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Early access preview is active. Online ₹30/mo checkout will be connected shortly — AI Food Scan and Stridio Running are currently unlocked.',
+                      'Early access preview is active. Online ₹30/mo checkout will be connected shortly — AI Food Scan and Smart Athletics are currently unlocked.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
@@ -132,7 +133,7 @@ class MembershipScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Unlock AI nutrition scanning and Stridio GPS running.',
+                          'Unlock AI nutrition scanning and Smart Athletics GPS running.',
                           style: Theme.of(context)
                               .textTheme
                               .bodyMedium
@@ -160,10 +161,13 @@ class MembershipScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   _ProFeatureTile(
-                    icon: LucideIcons.footprints,
-                    title: 'Stridio Running',
+                    customIcon: const SmartAthleticsLogo(
+                      size: 22,
+                      color: EvolioColors.limeGreen,
+                    ),
+                    title: 'Smart Athletics',
                     subtitle:
-                        'Dark route map tracking, running-only GPS speed filter, offline & background recording, and monthly run calendar.',
+                        'Dark route map tracking, running-only speed guard, offline & background recording, photo result stamps, and monthly calendar.',
                   ),
                   const SizedBox(height: 24),
 
@@ -193,12 +197,14 @@ class MembershipScreen extends StatelessWidget {
 
 class _ProFeatureTile extends StatelessWidget {
   const _ProFeatureTile({
-    required this.icon,
+    this.icon,
+    this.customIcon,
     required this.title,
     required this.subtitle,
   });
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? customIcon;
   final String title;
   final String subtitle;
 
@@ -222,11 +228,13 @@ class _ProFeatureTile extends StatelessWidget {
               color: colors.accent.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              icon,
-              size: 20,
-              color: colors.isDark ? colors.accent : colors.primaryText,
-            ),
+            alignment: Alignment.center,
+            child: customIcon ??
+                Icon(
+                  icon,
+                  size: 20,
+                  color: colors.isDark ? colors.accent : colors.primaryText,
+                ),
           ),
           const SizedBox(width: 12),
           Expanded(

@@ -9,8 +9,10 @@ import '../../shared/providers/run_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
+import '../../shared/widgets/smart_athletics_logo.dart';
 import '../../shared/widgets/state_widgets.dart';
 import '../../shared/widgets/stridio_map.dart';
+import 'run_share_card_screen.dart';
 
 class StridioCalendarScreen extends ConsumerWidget {
   const StridioCalendarScreen({super.key});
@@ -38,16 +40,26 @@ class StridioCalendarScreen extends ConsumerWidget {
         child: Column(
           children: [
             AppHeader(
-              title: 'Stridio Calendar',
+              title: 'Smart Athletics',
               onBack: () => context.pop(),
-              trailing: AppIconButton(
-                icon: LucideIcons.play,
-                semanticLabel: 'Start run',
-                backgroundColor: colors.accent,
-                iconColor: colors.accentText,
-                size: 38,
-                iconSize: 18,
-                onPressed: () => context.push('/run'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SmartAthleticsLogo(
+                    size: 20,
+                    color: EvolioColors.limeGreen,
+                  ),
+                  const SizedBox(width: 10),
+                  AppIconButton(
+                    icon: LucideIcons.play,
+                    semanticLabel: 'Start run',
+                    backgroundColor: colors.accent,
+                    iconColor: colors.accentText,
+                    size: 38,
+                    iconSize: 18,
+                    onPressed: () => context.push('/run'),
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -410,7 +422,8 @@ class _RunDayDetailsSheet extends ConsumerWidget {
             return const EmptyState(
               icon: LucideIcons.footprints,
               title: 'No runs on this date',
-              description: 'Start a Stridio run to see routes and stats here.',
+              description:
+                  'Start a Smart Athletics run to see routes and stats here.',
             );
           }
 
@@ -481,6 +494,16 @@ class _RunDayDetailsSheet extends ConsumerWidget {
                           style: Theme.of(context).textTheme.labelSmall,
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 10),
+                    PrimaryButton(
+                      label: 'Took Your Result · Photo Flex',
+                      icon: LucideIcons.camera,
+                      height: 44,
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        RunShareHelper.pickPhotoAndOpen(context, run);
+                      },
                     ),
                     if (run.isPendingSync) ...[
                       const SizedBox(height: 6),

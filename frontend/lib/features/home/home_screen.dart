@@ -21,6 +21,7 @@ import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/progress_indicators.dart';
 import '../../shared/widgets/selectors.dart';
+import '../../shared/widgets/smart_athletics_logo.dart';
 import '../../shared/widgets/state_widgets.dart';
 import '../../shared/widgets/stridio_map.dart';
 import '../../shared/widgets/task_card.dart';
@@ -239,16 +240,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ],
                           ),
                         ),
-                        AppIconButton(
-                          icon: LucideIcons.footprints,
-                          semanticLabel: 'Stridio running mode',
-                          backgroundColor: activeRun.isActive
-                              ? colors.accent
-                              : null,
-                          iconColor: activeRun.isActive
-                              ? colors.accentText
-                              : null,
-                          onPressed: () => context.push('/run'),
+                        Tooltip(
+                          message: 'Smart Athletics',
+                          child: InkWell(
+                            onTap: () => context.push('/run'),
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: activeRun.isActive
+                                    ? colors.accent
+                                    : colors.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: activeRun.isActive
+                                      ? colors.accent
+                                      : colors.border,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: SmartAthleticsLogo(
+                                size: 22,
+                                color: activeRun.isActive
+                                    ? colors.accentText
+                                    : EvolioColors.limeGreen,
+                              ),
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         AppIconButton(
@@ -978,15 +997,17 @@ class _DashboardStridioCard extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        LucideIcons.footprints,
-                        size: 12,
-                        color:
-                            colors.isDark ? colors.accent : colors.primaryText,
+                      SmartAthleticsLogo(
+                        size: 14,
+                        color: colors.isDark
+                            ? EvolioColors.limeGreen
+                            : colors.primaryText,
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 5),
                       Text(
-                        isLive ? 'STRIDIO · LIVE RUN' : 'STRIDIO · RUNNING',
+                        isLive
+                            ? 'SMART ATHLETICS · LIVE'
+                            : 'SMART ATHLETICS',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
                               color: colors.isDark
                                   ? colors.accent

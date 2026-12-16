@@ -1,7 +1,9 @@
 package com.trivon.evolio
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -10,13 +12,19 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.os.PowerManager
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
 
@@ -45,18 +53,22 @@ class MainActivity : FlutterActivity() {
                         } else {
                             true
                         }
-                        val gpsOn = isGpsEnabled()
                         result.success(
                             mapOf(
                                 "foregroundGranted" to (fine || coarse),
                                 "fineGranted" to fine,
                                 "backgroundGranted" to bg,
-                                "gpsEnabled" to gpsOn
+                                "gpsEnabled" to isGpsEnabled(),
+                                "batteryIgnored" to isBatteryOptimizationIgnored()
                             )
                         )
                     }
                     "requestLocationPermissions" -> {
                         requestForegroundThenBackground(result)
+                    }
+                    "requestIgnoreBatteryOptimization" -> {
+                        requestBatteryExemption()
+                        result.success(true)
                     }
                     "openLocationSettings" -> {
                         startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
@@ -118,6 +130,27 @@ class MainActivity : FlutterActivity() {
                     "getActiveRunSnapshot" -> {
                         result.success(RunTrackingService.readStoredSnapshotJson(this))
                     }
+                    "saveImageToGallery" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val fileName = call.argument<String>("fileName") ?: "smart_athletics_${System.currentTimeMillis()}.png"
+                        if (bytes == null) {
+                            result.error("INVALID_ARGS", "Missing image bytes", null)
+                        } else {
+                            val ok = savePngToGallery(bytes, fileName)
+                            result.success(ok)
+                        }
+                    }
+                    "shareRunCard" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val target = call.argument<String>("target") ?: "system"
+                        val fileName = call.argument<String>("fileName") ?: "smart_athletics_flex.png"
+                        if (bytes == null) {
+                            result.error("INVALID_ARGS", "Missing image bytes", null)
+                        } else {
+                            val status = sharePngCard(bytes, fileName, target)
+                            result.success(status)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -127,6 +160,10 @@ class MainActivity : FlutterActivity() {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
                     eventSink = events
                     registerReceiverIfNeeded()
+                    val snap = RunTrackingService.readStoredSnapshotJson(this@MainActivity)
+                    if (!snap.isNullOrEmpty()) {
+                        events?.success(snap)
+                    }
                 }
 
                 override fun onCancel(arguments: Any?) {
@@ -136,6 +173,14 @@ class MainActivity : FlutterActivity() {
             })
     }
 
+    override fun onResume() {
+        super.onResume()
+        val snap = RunTrackingService.readStoredSnapshotJson(this)
+        if (!snap.isNullOrEmpty()) {
+            eventSink?.success(snap)
+        }
+    }
+
     private fun hasPermission(perm: String): Boolean {
         return ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
     }
@@ -143,11 +188,27 @@ class MainActivity : FlutterActivity() {
     private fun isGpsEnabled(): Boolean {
         val mgr = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         return try {
-            mgr.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
-                mgr.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            mgr.isProviderEnabled(LocationManager.GPS_PROVIDER)
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun isBatteryOptimizationIgnored(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun requestBatteryExemption() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || isBatteryOptimizationIgnored()) return
+        try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        } catch (_: Exception) {}
     }
 
     private fun getBestLastKnownPosition(): Map<String, Double>? {
@@ -203,7 +264,8 @@ class MainActivity : FlutterActivity() {
                 "foregroundGranted" to true,
                 "fineGranted" to true,
                 "backgroundGranted" to true,
-                "gpsEnabled" to isGpsEnabled()
+                "gpsEnabled" to isGpsEnabled(),
+                "batteryIgnored" to isBatteryOptimizationIgnored()
             )
         )
     }
@@ -236,7 +298,8 @@ class MainActivity : FlutterActivity() {
                     "foregroundGranted" to (fine || coarse),
                     "fineGranted" to fine,
                     "backgroundGranted" to (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q),
-                    "gpsEnabled" to isGpsEnabled()
+                    "gpsEnabled" to isGpsEnabled(),
+                    "batteryIgnored" to isBatteryOptimizationIgnored()
                 )
             )
         } else if (requestCode == REQ_BG_LOCATION_PERM) {
@@ -253,10 +316,83 @@ class MainActivity : FlutterActivity() {
                     "foregroundGranted" to (fine || coarse),
                     "fineGranted" to fine,
                     "backgroundGranted" to bg,
-                    "gpsEnabled" to isGpsEnabled()
+                    "gpsEnabled" to isGpsEnabled(),
+                    "batteryIgnored" to isBatteryOptimizationIgnored()
                 )
             )
         }
+    }
+
+    private fun savePngToGallery(bytes: ByteArray, fileName: String): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Smart Athletics")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: return false
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(bytes)
+                }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                true
+            } else {
+                val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+                val folder = File(pictures, "Smart Athletics").apply { mkdirs() }
+                val file = File(folder, fileName)
+                FileOutputStream(file).use { it.write(bytes) }
+                MediaStore.Images.Media.insertImage(contentResolver, file.absolutePath, fileName, null)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun sharePngCard(bytes: ByteArray, fileName: String, target: String): String {
+        val cacheFile = File(cacheDir, fileName)
+        FileOutputStream(cacheFile).use { it.write(bytes) }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", cacheFile)
+
+        if (target == "instagram_story") {
+            val storyIntent = Intent("com.instagram.share.ADD_TO_STORY").apply {
+                setDataAndType(uri, "image/png")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra("top_background_color", "#0A0A0A")
+                putExtra("bottom_background_color", "#0A0A0A")
+            }
+            if (storyIntent.resolveActivity(packageManager) != null) {
+                grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(storyIntent)
+                return "instagram_story"
+            }
+        }
+
+        if (target == "whatsapp") {
+            val waIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                setPackage("com.whatsapp")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (waIntent.resolveActivity(packageManager) != null) {
+                startActivity(waIntent)
+                return "whatsapp"
+            }
+        }
+
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(shareIntent, "Share Smart Athletics Result"))
+        return "chooser"
     }
 
     private fun registerReceiverIfNeeded() {

@@ -11,12 +11,14 @@ class StridioPermissionStatus {
     required this.fineGranted,
     required this.backgroundGranted,
     required this.gpsEnabled,
+    this.batteryIgnored = true,
   });
 
   final bool foregroundGranted;
   final bool fineGranted;
   final bool backgroundGranted;
   final bool gpsEnabled;
+  final bool batteryIgnored;
 
   bool get canTrack => foregroundGranted && gpsEnabled;
 
@@ -27,6 +29,7 @@ class StridioPermissionStatus {
         fineGranted: false,
         backgroundGranted: false,
         gpsEnabled: false,
+        batteryIgnored: true,
       );
     }
     return StridioPermissionStatus(
@@ -34,6 +37,7 @@ class StridioPermissionStatus {
       fineGranted: (raw['fineGranted'] as bool?) ?? false,
       backgroundGranted: (raw['backgroundGranted'] as bool?) ?? false,
       gpsEnabled: (raw['gpsEnabled'] as bool?) ?? false,
+      batteryIgnored: (raw['batteryIgnored'] as bool?) ?? true,
     );
   }
 }
@@ -91,6 +95,37 @@ class StridioNativeService {
   Future<void> openAppSettings() async {
     if (!_isAndroid) return;
     await _methodChannel.invokeMethod('openAppSettings');
+  }
+
+  Future<void> requestIgnoreBatteryOptimization() async {
+    if (!_isAndroid) return;
+    await _methodChannel.invokeMethod('requestIgnoreBatteryOptimization');
+  }
+
+  Future<bool> saveImageToGallery(
+    Uint8List bytes, {
+    String? fileName,
+  }) async {
+    if (!_isAndroid) return false;
+    final ok = await _methodChannel.invokeMethod<bool>('saveImageToGallery', {
+      'bytes': bytes,
+      if (fileName != null) 'fileName': fileName,
+    });
+    return ok ?? false;
+  }
+
+  Future<String> shareRunCard(
+    Uint8List bytes, {
+    required String target, // 'whatsapp', 'instagram_story', 'system'
+    String? fileName,
+  }) async {
+    if (!_isAndroid) return 'unsupported';
+    final res = await _methodChannel.invokeMethod<String>('shareRunCard', {
+      'bytes': bytes,
+      'target': target,
+      if (fileName != null) 'fileName': fileName,
+    });
+    return res ?? 'chooser';
   }
 
   Future<({double lat, double lng})?> getLastKnownPosition() async {

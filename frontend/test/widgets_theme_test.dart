@@ -84,7 +84,7 @@ void main() {
     );
     expect(find.text('₹30'), findsOneWidget);
     expect(find.text('AI Food Scan'), findsOneWidget);
-    expect(find.text('Stridio Running'), findsOneWidget);
+    expect(find.text('Smart Athletics'), findsOneWidget);
   });
 
   test('StridioFormat & RunSummaryModel parse and format metrics accurately', () {

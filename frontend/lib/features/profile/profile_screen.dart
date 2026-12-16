@@ -177,7 +177,7 @@ class ProfileScreen extends ConsumerWidget {
                                 ),
                           ),
                           Text(
-                            'AI Food Scan & Stridio Running',
+                            'AI Food Scan & Smart Athletics',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodySmall
