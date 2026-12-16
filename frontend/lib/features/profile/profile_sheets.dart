@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
@@ -12,9 +13,9 @@ import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/core_providers.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
+import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/app_text_fields.dart';
 import '../../shared/widgets/evolio_logo.dart';
-import '../../shared/widgets/image_upload.dart';
 
 class EditProfileSheet extends ConsumerStatefulWidget {
   const EditProfileSheet({super.key});

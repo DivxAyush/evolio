@@ -91,6 +91,7 @@ class SecondaryButton extends StatelessWidget {
     this.icon,
     this.destructive = false,
     this.height = 50,
+    this.padding,
   });
 
   final String label;
@@ -99,6 +100,7 @@ class SecondaryButton extends StatelessWidget {
   final IconData? icon;
   final bool destructive;
   final double height;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +114,7 @@ class SecondaryButton extends StatelessWidget {
         onPressed: (onPressed != null && !isLoading) ? onPressed : null,
         style: OutlinedButton.styleFrom(
           foregroundColor: fg,
+          padding: padding,
           side: BorderSide(
             color: destructive ? colors.failure : colors.border,
             width: 1.2,
