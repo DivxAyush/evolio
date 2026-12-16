@@ -106,10 +106,20 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
               children: [
                 TileLayer(
                   urlTemplate:
-                      'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-                  subdomains: const ['a', 'b', 'c', 'd'],
+                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.trivon.evolio',
                   maxZoom: 19,
+                  tileBuilder: (context, tileWidget, tile) {
+                    return ColorFiltered(
+                      colorFilter: const ColorFilter.matrix([
+                        -0.166, -0.558, -0.056, 0, 210,
+                        -0.166, -0.558, -0.056, 0, 214,
+                        -0.166, -0.558, -0.056, 0, 220,
+                        0,      0,      0,      1, 0,
+                      ]),
+                      child: tileWidget,
+                    );
+                  },
                   errorTileCallback: (tile, error, stackTrace) {},
                 ),
                 if (pts.length >= 2)
