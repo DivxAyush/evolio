@@ -11,6 +11,7 @@ class LocalPreferencesService {
   static const _onboardingKey = 'evolio_onboarding_completed';
   static const _selectedPlanIdKey = 'evolio_selected_plan_id';
   static const _cachedDailyPrefix = 'evolio_cached_daily_';
+  static const _appTourPrefix = 'evolio_app_tour_seen_';
 
   ThemeMode getThemeMode() {
     final value = _prefs.getString(_themeKey);
@@ -38,6 +39,13 @@ class LocalPreferencesService {
 
   Future<void> setOnboardingCompleted(bool completed) async {
     await _prefs.setBool(_onboardingKey, completed);
+  }
+
+  bool isAppTourCompleted(String userId) =>
+      _prefs.getBool('$_appTourPrefix$userId') ?? false;
+
+  Future<void> setAppTourCompleted(String userId, bool completed) async {
+    await _prefs.setBool('$_appTourPrefix$userId', completed);
   }
 
   String? getSelectedPlanId() => _prefs.getString(_selectedPlanIdKey);

@@ -213,4 +213,90 @@ describe('Groq Food Analysis Validation & Quotas', () => {
     assert.equal(totals.fatGrams, 11.7);
     assert.equal(totals.weightGrams, 160);
   });
+
+  it('releases both USER and GLOBAL quota counters when Groq API throws', async () => {
+    const jpeg = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 220, g: 220, b: 220 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const userId = new mongoose.Types.ObjectId().toString();
+
+    mock.method(AiUsage, 'findOneAndUpdate', () => ({
+      exec: async () => ({ requestCount: 1 }),
+    }));
+    const releasedScopes = [];
+    mock.method(AiUsage, 'updateOne', (filter) => ({
+      exec: async () => {
+        releasedScopes.push(filter.scope);
+        return { modifiedCount: 1 };
+      },
+    }));
+
+    const failingGroq = {
+      chat: {
+        completions: {
+          create: async () => {
+            const err = new Error('upstream timeout');
+            err.code = 'ETIMEDOUT';
+            throw err;
+          },
+        },
+      },
+    };
+
+    await assert.rejects(
+      () =>
+        foodAnalysisService.analyzeFoodImage(
+          { userId, userTimezone: 'Asia/Kolkata', buffer: jpeg },
+          { isGroqConfigured: () => true, getGroqClient: () => failingGroq }
+        ),
+      ServiceUnavailableError
+    );
+
+    assert.deepEqual(releasedScopes.sort(), ['GLOBAL', 'USER']);
+  });
+
+  it('releases quota when Groq returns invalid JSON payload', async () => {
+    const jpeg = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 220, g: 220, b: 220 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const userId = new mongoose.Types.ObjectId().toString();
+
+    mock.method(AiUsage, 'findOneAndUpdate', () => ({
+      exec: async () => ({ requestCount: 1 }),
+    }));
+    const releasedScopes = [];
+    mock.method(AiUsage, 'updateOne', (filter) => ({
+      exec: async () => {
+        releasedScopes.push(filter.scope);
+        return { modifiedCount: 1 };
+      },
+    }));
+
+    const invalidJsonGroq = {
+      chat: {
+        completions: {
+          create: async () => ({
+            choices: [{ message: { content: 'not valid json' } }],
+          }),
+        },
+      },
+    };
+
+    await assert.rejects(
+      () =>
+        foodAnalysisService.analyzeFoodImage(
+          { userId, userTimezone: 'Asia/Kolkata', buffer: jpeg },
+          { isGroqConfigured: () => true, getGroqClient: () => invalidJsonGroq }
+        ),
+      ServiceUnavailableError
+    );
+
+    assert.deepEqual(releasedScopes.sort(), ['GLOBAL', 'USER']);
+  });
 });

@@ -39,6 +39,14 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   bool? _completedOverride;
   bool _toggling = false;
 
+  @override
+  void didUpdateWidget(covariant TaskDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.taskId != widget.taskId) {
+      _completedOverride = null;
+    }
+  }
+
   Future<void> _toggleCompletion(TaskModel task, bool currentCompleted) async {
     if (_toggling) return;
     setState(() => _toggling = true);
@@ -103,7 +111,13 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           children: [
             AppHeader(
               title: 'Task Details',
-              onBack: () => context.pop(),
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/home');
+                }
+              },
             ),
             Expanded(
               child: taskAsync.when(
@@ -124,8 +138,8 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   final matchingDaily = dailyView?.tasks
                       .where((t) => t.taskId == task.id)
                       .firstOrNull;
-                  final isCompleted = _completedOverride ??
-                      matchingDaily?.isCompleted ??
+                  final isCompleted = matchingDaily?.isCompleted ??
+                      _completedOverride ??
                       widget.initialCompleted ??
                       false;
                   final canToggleToday = matchingDaily != null;

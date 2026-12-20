@@ -6,7 +6,7 @@ import '../../core/config/app_config.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../providers/core_providers.dart';
 
-class ProtectedMediaImage extends ConsumerWidget {
+class ProtectedMediaImage extends ConsumerStatefulWidget {
   const ProtectedMediaImage({
     super.key,
     required this.contentPath,
@@ -27,52 +27,83 @@ class ProtectedMediaImage extends ConsumerWidget {
   final double iconSize;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProtectedMediaImage> createState() =>
+      _ProtectedMediaImageState();
+}
+
+class _ProtectedMediaImageState extends ConsumerState<ProtectedMediaImage> {
+  Future<String?>? _tokenFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _initTokenFuture();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProtectedMediaImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.contentPath != widget.contentPath || _tokenFuture == null) {
+      _initTokenFuture();
+    }
+  }
+
+  void _initTokenFuture() {
+    if (widget.contentPath != null && widget.contentPath!.isNotEmpty) {
+      _tokenFuture = ref.read(secureStorageServiceProvider).getAccessToken();
+    } else {
+      _tokenFuture = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.evolioColors;
 
     Widget buildFallback() {
       return Container(
-        width: width,
-        height: height,
+        width: widget.width,
+        height: widget.height,
         decoration: BoxDecoration(
           color: colors.neutralCalendar,
-          borderRadius: BorderRadius.circular(borderRadius),
+          borderRadius: BorderRadius.circular(widget.borderRadius),
         ),
         alignment: Alignment.center,
         child: Icon(
-          fallbackIcon,
-          size: iconSize,
+          widget.fallbackIcon,
+          size: widget.iconSize,
           color: colors.secondaryText,
         ),
       );
     }
 
-    if (contentPath == null || contentPath!.isEmpty) {
+    final path = widget.contentPath;
+    if (path == null || path.isEmpty || _tokenFuture == null) {
       return buildFallback();
     }
 
-    final cleanPath = contentPath!.startsWith('/api/v1')
-        ? contentPath!.substring('/api/v1'.length)
-        : contentPath!;
+    final cleanPath = path.startsWith('/api/v1')
+        ? path.substring('/api/v1'.length)
+        : path;
     final url = '${AppConfig.apiBaseUrl}$cleanPath';
 
     return FutureBuilder<String?>(
-      future: ref.read(secureStorageServiceProvider).getAccessToken(),
+      future: _tokenFuture,
       builder: (context, snapshot) {
         final token = snapshot.data;
         if (token == null || token.isEmpty) {
           return buildFallback();
         }
         return ClipRRect(
-          borderRadius: BorderRadius.circular(borderRadius),
+          borderRadius: BorderRadius.circular(widget.borderRadius),
           child: CachedNetworkImage(
             imageUrl: url,
             httpHeaders: {'Authorization': 'Bearer $token'},
-            width: width,
-            height: height,
-            fit: fit,
-            memCacheWidth: width != null && width!.isFinite
-                ? (width! * 2.5).round()
+            width: widget.width,
+            height: widget.height,
+            fit: widget.fit,
+            memCacheWidth: widget.width != null && widget.width!.isFinite
+                ? (widget.width! * 2.5).round()
                 : 720,
             maxWidthDiskCache: 900,
             placeholder: (_, __) => buildFallback(),

@@ -220,7 +220,14 @@ export const foodAnalysisService = {
       );
     }
 
-    // 3. Call Groq Vision API
+    // 3. Call Groq Vision API & release reserved quota if AI provider fails
+    const releaseBothQuotas = async () => {
+      await Promise.all([
+        releaseQuotaCounter({ scope: 'USER', userId, quotaDate }).catch(() => {}),
+        releaseQuotaCounter({ scope: 'GLOBAL', quotaDate }).catch(() => {}),
+      ]);
+    };
+
     const groq = getClient();
     let completion;
     try {
@@ -252,6 +259,7 @@ export const foodAnalysisService = {
         ],
       });
     } catch (err) {
+      await releaseBothQuotas();
       logger.error('Groq API request failed', {
         status: err?.status,
         code: err?.code,
@@ -279,6 +287,7 @@ export const foodAnalysisService = {
 
     const rawContent = completion?.choices?.[0]?.message?.content;
     if (!rawContent) {
+      await releaseBothQuotas();
       throw new ServiceUnavailableError(
         'AI food analysis returned an empty response.',
         'INVALID_AI_RESPONSE'
@@ -286,7 +295,15 @@ export const foodAnalysisService = {
     }
 
     // 4. Validate response with Zod & compute backend totals
-    const result = validateAndComputeGroqFoodResult(rawContent);
+    let result;
+    try {
+      result = validateAndComputeGroqFoodResult(rawContent);
+    } catch (err) {
+      if (err instanceof ServiceUnavailableError) {
+        await releaseBothQuotas();
+      }
+      throw err;
+    }
 
     return {
       ...result,

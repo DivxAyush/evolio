@@ -95,6 +95,15 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     }
   }
 
+  /// Re-schedules device notifications and syncs the home widget directly from
+  /// the in-memory daily snapshot without triggering a redundant HTTP fetch.
+  Future<void> resyncRemindersAndWidget() async {
+    final current = state.valueOrNull;
+    if (current == null || current.localDate.isEmpty) return;
+    await _reconcileLocalReminders(current);
+    await HomeWidgetService.syncDailyTasks(current);
+  }
+
   Future<void> markMissedAlertsRead() async {
     final current = state.valueOrNull;
     if (current == null || !current.missedAlerts.hasUnread) return;

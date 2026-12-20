@@ -18,6 +18,7 @@ class LocalNotificationService {
 
   bool _initialized = false;
   NotificationTapCallback? _onTap;
+  Map<String, dynamic>? _pendingColdStartPayload;
   Future<void> _reconcileChain = Future.value();
 
   static const String _taskChannelId = 'evolio_task_reminders_v2';
@@ -36,6 +37,11 @@ class LocalNotificationService {
   Future<void> initialize({NotificationTapCallback? onTap}) async {
     if (onTap != null) {
       _onTap = onTap;
+      if (_pendingColdStartPayload != null) {
+        final pending = _pendingColdStartPayload!;
+        _pendingColdStartPayload = null;
+        _onTap?.call(pending);
+      }
     }
     if (_initialized) return;
 
@@ -63,10 +69,30 @@ class LocalNotificationService {
         if (response.payload == null || response.payload!.isEmpty) return;
         try {
           final parsed = jsonDecode(response.payload!) as Map<String, dynamic>;
-          _onTap?.call(parsed);
+          if (_onTap != null) {
+            _onTap!.call(parsed);
+          } else {
+            _pendingColdStartPayload = parsed;
+          }
         } catch (_) {}
       },
     );
+
+    // Capture notification tap that cold-launched the terminated app.
+    try {
+      final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+      final payload = launchDetails?.notificationResponse?.payload;
+      if ((launchDetails?.didNotificationLaunchApp ?? false) &&
+          payload != null &&
+          payload.isNotEmpty) {
+        final parsed = jsonDecode(payload) as Map<String, dynamic>;
+        if (_onTap != null) {
+          _onTap!.call(parsed);
+        } else {
+          _pendingColdStartPayload = parsed;
+        }
+      }
+    } catch (_) {}
 
     if (!kIsWeb && Platform.isAndroid) {
       final androidImpl = _plugin.resolvePlatformSpecificImplementation<
@@ -98,6 +124,39 @@ class LocalNotificationService {
     }
 
     _initialized = true;
+  }
+
+  Map<String, dynamic>? consumeInitialTapPayload() {
+    final p = _pendingColdStartPayload;
+    _pendingColdStartPayload = null;
+    return p;
+  }
+
+  Future<void> showInstantTestNotification({
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+  }) async {
+    await initialize();
+    await _plugin.show(
+      999001,
+      privateMode ? 'Evolio Reminder' : 'Evolio notifications active',
+      privateMode
+          ? 'Tap to open your daily checklist.'
+          : 'Reminders are working. Tap to view today\'s tasks.',
+      NotificationDetails(
+        android: _buildDailyDetails(
+          privateMode: privateMode,
+          playSound: playSound,
+          enableVibration: enableVibration,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: playSound,
+        ),
+      ),
+      payload: jsonEncode({'type': 'DAILY_SUMMARY', 'isTest': true}),
+    );
   }
 
   Future<bool> requestPermissions() async {
@@ -406,7 +465,7 @@ class LocalNotificationService {
         ),
       ),
       mode: mode,
-      payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
+      payload: jsonEncode({'type': 'DAILY_SUMMARY', 'localDate': dateStr}),
     );
   }
 
@@ -545,7 +604,7 @@ class LocalNotificationService {
               ),
             ),
             mode: mode,
-            payload: jsonEncode({'type': 'DAILY_SUMMARY'}),
+            payload: jsonEncode({'type': 'DAILY_SUMMARY', 'localDate': dateStr}),
           );
           scheduledCount++;
         }

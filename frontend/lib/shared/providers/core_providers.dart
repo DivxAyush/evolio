@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/notifications/local_notification_service.dart';
+import '../../core/services/launch_navigation_service.dart';
 import '../../core/storage/local_preferences_service.dart';
 import '../../core/storage/secure_storage_service.dart';
 
@@ -22,7 +23,13 @@ final localNotificationServiceProvider = Provider<LocalNotificationService>((ref
   return LocalNotificationService();
 });
 
+final launchNavigationServiceProvider = Provider<LaunchNavigationService>((ref) {
+  return LaunchNavigationService();
+});
+
 final sessionInvalidatedSignalProvider = StateProvider<int>((ref) => 0);
+
+final appTourTriggerProvider = StateProvider<int>((ref) => 0);
 
 final dioClientProvider = Provider<DioClient>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);

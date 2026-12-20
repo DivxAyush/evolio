@@ -8,10 +8,12 @@ class FloatingTabBar extends StatelessWidget {
     super.key,
     required this.currentIndex,
     required this.onSelect,
+    this.tabKeys,
   });
 
   final int currentIndex;
   final ValueChanged<int> onSelect;
+  final List<GlobalKey>? tabKeys;
 
   static const _items = [
     (icon: LucideIcons.house, label: 'Home'),
@@ -57,6 +59,9 @@ class FloatingTabBar extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onSelect(index),
                   child: SizedBox(
+                    key: (tabKeys != null && index < tabKeys!.length)
+                        ? tabKeys![index]
+                        : null,
                     width: 52,
                     height: 52,
                     child: Center(

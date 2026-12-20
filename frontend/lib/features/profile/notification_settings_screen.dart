@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +12,7 @@ import '../../shared/providers/daily_provider.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/reminder_widgets.dart';
+import '../../shared/widgets/settings_widgets.dart';
 
 class NotificationSettingsScreen extends ConsumerStatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -63,7 +66,7 @@ class _NotificationSettingsScreenState
         await _requestPermission();
       }
       await ref.read(authProvider.notifier).updatePreferences(patch);
-      ref.invalidate(todayTasksProvider);
+      unawaited(ref.read(todayTasksProvider.notifier).resyncRemindersAndWidget());
     } on AppException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -72,6 +75,34 @@ class _NotificationSettingsScreenState
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _sendTestNotification() async {
+    final svc = ref.read(localNotificationServiceProvider);
+    if (!_osPermissionGranted) {
+      await _requestPermission();
+      if (!_osPermissionGranted) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Allow notification permission first to test delivery.'),
+          ),
+        );
+        return;
+      }
+    }
+    final prefs = ref.read(preferencesProvider);
+    await svc.showInstantTestNotification(
+      privateMode: prefs.notificationPrivacy,
+      playSound: prefs.soundEnabled,
+      enableVibration: prefs.vibrationEnabled,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Test notification sent — tap it to verify deep-linking.'),
+      ),
+    );
   }
 
   @override
@@ -85,7 +116,13 @@ class _NotificationSettingsScreenState
           children: [
             AppHeader(
               title: 'Notification Settings',
-              onBack: () => context.pop(),
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/profile');
+                }
+              },
             ),
             Expanded(
               child: ListView(
@@ -97,7 +134,7 @@ class _NotificationSettingsScreenState
                       margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
                         color: colors.failure.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: colors.failure.withValues(alpha: 0.4),
                         ),
@@ -145,69 +182,110 @@ class _NotificationSettingsScreenState
                       ),
                     ),
                   ],
-                  _PrefSwitchTile(
-                    title: 'All notifications',
-                    subtitle: 'Master control for local reminders on this device.',
-                    value: prefs.notificationsEnabled,
-                    onChanged: (v) => _updatePref({'notificationsEnabled': v}),
+
+                  // Master Toggle
+                  SettingsGroupCard(
+                    children: [
+                      _PrefSwitchTile(
+                        icon: LucideIcons.bell,
+                        title: 'All notifications',
+                        subtitle:
+                            'Master control for local reminders on this device.',
+                        value: prefs.notificationsEnabled,
+                        onChanged: (v) =>
+                            _updatePref({'notificationsEnabled': v}),
+                      ),
+                    ],
                   ),
-                  const Divider(),
-                  _PrefSwitchTile(
-                    title: 'Task reminders',
-                    subtitle:
-                        'Remind me at each task’s scheduled time during active plan dates.',
-                    value: prefs.taskRemindersEnabled,
-                    enabled: prefs.notificationsEnabled,
-                    onChanged: (v) => _updatePref({'taskRemindersEnabled': v}),
+                  const SizedBox(height: 18),
+
+                  _NotifSectionHeader('SCHEDULES'),
+                  SettingsGroupCard(
+                    children: [
+                      _PrefSwitchTile(
+                        icon: LucideIcons.clock,
+                        title: 'Task reminders',
+                        subtitle:
+                            'Remind me at each task\'s scheduled time.',
+                        value: prefs.taskRemindersEnabled,
+                        enabled: prefs.notificationsEnabled,
+                        onChanged: (v) =>
+                            _updatePref({'taskRemindersEnabled': v}),
+                      ),
+                      _PrefSwitchTile(
+                        icon: LucideIcons.circleCheck,
+                        title: 'Daily completion check-in',
+                        subtitle:
+                            'Alerts you at this time if today has remaining tasks.',
+                        value: prefs.dailyReminderEnabled,
+                        enabled: prefs.notificationsEnabled,
+                        onChanged: (v) =>
+                            _updatePref({'dailyReminderEnabled': v}),
+                      ),
+                      if (prefs.dailyReminderEnabled &&
+                          prefs.notificationsEnabled)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                          child: ReminderTimePicker(
+                            hhmm: prefs.dailyReminderTime,
+                            onSelected: (time) =>
+                                _updatePref({'dailyReminderTime': time}),
+                          ),
+                        ),
+                    ],
                   ),
-                  const Divider(),
-                  _PrefSwitchTile(
-                    title: 'Daily completion reminder',
-                    subtitle:
-                        'Alerts you at this time if today still has incomplete tasks.',
-                    value: prefs.dailyReminderEnabled,
-                    enabled: prefs.notificationsEnabled,
-                    onChanged: (v) => _updatePref({'dailyReminderEnabled': v}),
+                  const SizedBox(height: 18),
+
+                  _NotifSectionHeader('DELIVERY & PRIVACY'),
+                  SettingsGroupCard(
+                    children: [
+                      _PrefSwitchTile(
+                        icon: LucideIcons.eyeOff,
+                        title: 'Private lock-screen content',
+                        subtitle: 'Hide specific task names on the lock screen.',
+                        value: prefs.notificationPrivacy,
+                        enabled: prefs.notificationsEnabled,
+                        onChanged: (v) =>
+                            _updatePref({'notificationPrivacy': v}),
+                      ),
+                      _PrefSwitchTile(
+                        icon: LucideIcons.sparkles,
+                        title: 'Sound',
+                        subtitle: 'Play notification sound for reminders.',
+                        value: prefs.soundEnabled,
+                        enabled: prefs.notificationsEnabled,
+                        onChanged: (v) => _updatePref({'soundEnabled': v}),
+                      ),
+                      _PrefSwitchTile(
+                        icon: LucideIcons.zap,
+                        title: 'Vibration',
+                        subtitle: 'Vibrate on reminder delivery.',
+                        value: prefs.vibrationEnabled,
+                        enabled: prefs.notificationsEnabled,
+                        onChanged: (v) => _updatePref({'vibrationEnabled': v}),
+                      ),
+                    ],
                   ),
-                  if (prefs.dailyReminderEnabled &&
-                      prefs.notificationsEnabled) ...[
-                    const SizedBox(height: 8),
-                    ReminderTimePicker(
-                      hhmm: prefs.dailyReminderTime,
-                      onSelected: (time) =>
-                          _updatePref({'dailyReminderTime': time}),
+                  const SizedBox(height: 18),
+
+                  SettingsGroupCard(
+                    children: [
+                      SettingsRow(
+                        icon: LucideIcons.bell,
+                        title: 'Send Test Notification',
+                        subtitle:
+                            'Verify sound, lock-screen style & tap routing',
+                        onTap: _sendTestNotification,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      'Reminders are scheduled locally on your device. If a reminder does not fire on time, allow Alarms & Reminders and disable battery restriction for Evolio.',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    const SizedBox(height: 12),
-                  ],
-                  const Divider(),
-                  _PrefSwitchTile(
-                    title: 'Private lock-screen content',
-                    subtitle:
-                        'Hide specific task names on the lock screen.',
-                    value: prefs.notificationPrivacy,
-                    enabled: prefs.notificationsEnabled,
-                    onChanged: (v) => _updatePref({'notificationPrivacy': v}),
-                  ),
-                  const Divider(),
-                  _PrefSwitchTile(
-                    title: 'Sound',
-                    subtitle: 'Play notification sound for reminders.',
-                    value: prefs.soundEnabled,
-                    enabled: prefs.notificationsEnabled,
-                    onChanged: (v) => _updatePref({'soundEnabled': v}),
-                  ),
-                  const Divider(),
-                  _PrefSwitchTile(
-                    title: 'Vibration',
-                    subtitle: 'Vibrate on reminder delivery.',
-                    value: prefs.vibrationEnabled,
-                    enabled: prefs.notificationsEnabled,
-                    onChanged: (v) => _updatePref({'vibrationEnabled': v}),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Reminders are scheduled locally on your device. If a task reminder does not fire on time, allow Alarms & Reminders and disable battery restriction for Evolio.',
-                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
               ),
@@ -219,8 +297,31 @@ class _NotificationSettingsScreenState
   }
 }
 
+class _NotifSectionHeader extends StatelessWidget {
+  const _NotifSectionHeader(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: colors.secondaryText,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
+      ),
+    );
+  }
+}
+
 class _PrefSwitchTile extends StatelessWidget {
   const _PrefSwitchTile({
+    required this.icon,
     required this.title,
     required this.subtitle,
     required this.value,
@@ -228,6 +329,7 @@ class _PrefSwitchTile extends StatelessWidget {
     this.enabled = true,
   });
 
+  final IconData icon;
   final String title;
   final String subtitle;
   final bool value;
@@ -238,9 +340,26 @@ class _PrefSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: colors.isDark
+                  ? colors.elevatedSurface
+                  : colors.neutralCalendar,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              icon,
+              size: 17,
+              color: enabled ? colors.primaryText : colors.mutedText,
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,7 +367,8 @@ class _PrefSwitchTile extends StatelessWidget {
                 Text(
                   title,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14.5,
                         color: enabled ? colors.primaryText : colors.mutedText,
                       ),
                 ),
@@ -260,7 +380,7 @@ class _PrefSwitchTile extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Switch.adaptive(
             value: value,
             onChanged: enabled ? onChanged : null,

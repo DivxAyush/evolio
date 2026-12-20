@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../core/utils/date_utils.dart';
+import '../../shared/models/user_model.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/core_providers.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
@@ -76,261 +77,317 @@ class ProfileScreen extends ConsumerWidget {
     final prefs = ref.watch(preferencesProvider);
     final themeMode = ref.watch(themeProvider);
 
+    final notificationSummary = !prefs.notificationsEnabled
+        ? 'Paused'
+        : prefs.dailyReminderEnabled
+            ? 'Daily ${EvolioDateUtils.formatDisplayTime(prefs.dailyReminderTime)}'
+            : 'Enabled';
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 110),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 114),
           children: [
-            // Centered Profile Header
-            Center(
-              child: Column(
+            // Page Heading
+            Text(
+              'Settings',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 14),
+
+            // Profile Identity Card
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.border),
+              ),
+              child: Row(
                 children: [
-                  AppAvatar(
-                    contentPath: user?.profileMediaContentPath,
-                    size: 76,
-                    onTap: () => AppAvatar.showPreviewDialog(
-                      context,
+                  Container(
+                    padding: const EdgeInsets.all(2.5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: colors.accent.withValues(alpha: 0.7),
+                        width: 1.8,
+                      ),
+                    ),
+                    child: AppAvatar(
                       contentPath: user?.profileMediaContentPath,
-                      userName: user?.fullName,
-                      subtitle: user?.email,
+                      size: 62,
+                      onTap: () => AppAvatar.showPreviewDialog(
+                        context,
+                        contentPath: user?.profileMediaContentPath,
+                        userName: user?.fullName,
+                        subtitle: user?.email,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    user?.fullName ?? 'Evolio User',
-                    style: Theme.of(context).textTheme.titleLarge,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user?.fullName ?? 'Evolio User',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          user?.email ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        if (user?.timezone != null &&
+                            user!.timezone.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.isDark
+                                  ? colors.elevatedSurface
+                                  : colors.neutralCalendar,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              user.timezone,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    user?.email ?? '',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
+                  const SizedBox(width: 8),
+                  IconButton(
                     onPressed: () => EditProfileSheet.show(context),
+                    tooltip: 'Edit profile',
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.isDark
+                          ? colors.elevatedSurface
+                          : colors.neutralCalendar,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
                     icon: Icon(
                       LucideIcons.pencil,
-                      size: 14,
+                      size: 17,
                       color: colors.primaryText,
-                    ),
-                    label: Text(
-                      'Edit Profile',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.primaryText,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: colors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
 
-            // Minimal Evolio Pro Card
-            GestureDetector(
-              onTap: () => context.push('/premium'),
-              child: Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: colors.progressCard,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: colors.accent,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        LucideIcons.crown,
-                        size: 20,
-                        color: colors.accentText,
-                      ),
+            // Evolio Pro Card
+            Material(
+              color: colors.progressCard,
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                onTap: () => context.push('/premium'),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.all(15),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: colors.accent.withValues(alpha: 0.30),
+                      width: 1,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Evolio Pro · ₹30/month',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(
-                                  color: EvolioColors.offWhite,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          Text(
-                            'AI Food Scan & Smart Athletics',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(
-                                  color: EvolioColors.offWhite
-                                      .withValues(alpha: 0.72),
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      LucideIcons.chevronRight,
-                      size: 18,
-                      color: colors.accent,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            // Body & Nutrition Targets Card
-            _SectionLabel('Body & Goal'),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                  ),
+                  child: Row(
                     children: [
-                      Expanded(
-                        child: Text(
-                          user?.hasBodyProfile == true
-                              ? '${user!.heightCm!.round()} cm · ${user.weightKg!.toStringAsFixed(user.weightKg! == user.weightKg!.roundToDouble() ? 0 : 1)} kg · ${user.nutritionTargets.goalLabel}'
-                              : 'Set height, weight & goal',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: colors.accent,
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(
+                          LucideIcons.crown,
+                          size: 20,
+                          color: colors.accentText,
                         ),
                       ),
-                      TextButton(
-                        onPressed: () => BodyProfileSheet.show(context),
-                        child: Text(
-                          user?.hasBodyProfile == true ? 'Edit' : 'Set up',
-                          style: TextStyle(
-                            color: colors.isDark
-                                ? colors.accent
-                                : colors.primaryText,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  'Evolio Pro',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(
+                                        color: EvolioColors.offWhite,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.accent.withValues(alpha: 0.20),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '₹30/mo',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: colors.accent,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 10.5,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'AI Food Scan & Smart Athletics',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: EvolioColors.offWhite
+                                        .withValues(alpha: 0.72),
+                                  ),
+                            ),
+                          ],
                         ),
+                      ),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 18,
+                        color: colors.accent,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    user?.hasBodyProfile == true
-                        ? 'Daily Target: ${user!.nutritionTargets.targetCalories} kcal · ${user.nutritionTargets.targetProteinGrams}g protein'
-                        : 'Used to calculate your personalized daily calorie and protein targets.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 20),
 
-            _SectionLabel('Appearance'),
-            SettingsRow(
-              icon: switch (themeMode) {
-                ThemeMode.light => LucideIcons.sun,
-                ThemeMode.dark => LucideIcons.moon,
-                ThemeMode.system => LucideIcons.monitor,
-              },
-              title: 'Theme',
-              trailingText: _themeLabel(themeMode),
-              onTap: () => _openThemeSheet(context, ref, themeMode),
-            ),
-            const Divider(),
-            const SizedBox(height: 18),
+            // Body & Nutrition Card
+            const _SectionLabel('BODY & NUTRITION'),
+            _BodyProfileCard(user: user),
+            const SizedBox(height: 20),
 
-            _SectionLabel('Notifications'),
-            SettingsRow(
-              icon: LucideIcons.bell,
-              title: 'Notification preferences',
-              subtitle: prefs.notificationsEnabled ? 'Enabled' : 'Paused',
-              onTap: () => context.push('/profile/notifications'),
+            // Preferences Card
+            const _SectionLabel('PREFERENCES'),
+            SettingsGroupCard(
+              children: [
+                SettingsRow(
+                  icon: switch (themeMode) {
+                    ThemeMode.light => LucideIcons.sun,
+                    ThemeMode.dark => LucideIcons.moon,
+                    ThemeMode.system => LucideIcons.monitor,
+                  },
+                  title: 'Theme',
+                  trailingText: _themeLabel(themeMode),
+                  onTap: () => _openThemeSheet(context, ref, themeMode),
+                ),
+                SettingsRow(
+                  icon: LucideIcons.bell,
+                  title: 'Notifications',
+                  subtitle: 'Reminders, sound & lock-screen privacy',
+                  trailingText: notificationSummary,
+                  onTap: () => context.push('/profile/notifications'),
+                ),
+                SettingsRow(
+                  icon: LucideIcons.footprints,
+                  title: 'Smart Athletics',
+                  subtitle: 'Monthly running calendar & route history',
+                  onTap: () => context.push('/run/calendar'),
+                ),
+              ],
             ),
-            const Divider(),
-            SettingsRow(
-              icon: LucideIcons.clock,
-              title: 'Daily reminder',
-              trailingText: prefs.dailyReminderEnabled
-                  ? EvolioDateUtils.formatDisplayTime(prefs.dailyReminderTime)
-                  : 'Off',
-              onTap: () => context.push('/profile/notifications'),
-            ),
-            const Divider(),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
 
-            _SectionLabel('Account'),
-            SettingsRow(
-              icon: LucideIcons.userRound,
-              title: 'Edit Profile',
-              onTap: () => EditProfileSheet.show(context),
+            // Account & Security Card
+            const _SectionLabel('ACCOUNT & SECURITY'),
+            SettingsGroupCard(
+              children: [
+                SettingsRow(
+                  icon: LucideIcons.settings,
+                  title: 'Change Password',
+                  onTap: () => ChangePasswordSheet.show(context),
+                ),
+                SettingsRow(
+                  icon: LucideIcons.shieldCheck,
+                  title: 'Privacy Policy',
+                  onTap: () => PrivacyPolicySheet.show(context),
+                ),
+                SettingsRow(
+                  icon: LucideIcons.trash2,
+                  title: 'Delete Account',
+                  destructive: true,
+                  onTap: () => DeleteAccountSheet.show(context),
+                ),
+              ],
             ),
-            const Divider(),
-            SettingsRow(
-              icon: LucideIcons.settings,
-              title: 'Change Password',
-              onTap: () => ChangePasswordSheet.show(context),
-            ),
-            const Divider(),
-            SettingsRow(
-              icon: LucideIcons.shieldCheck,
-              title: 'Privacy Policy',
-              onTap: () => PrivacyPolicySheet.show(context),
-            ),
-            const Divider(),
-            SettingsRow(
-              icon: LucideIcons.trash2,
-              title: 'Delete Account',
-              destructive: true,
-              onTap: () => DeleteAccountSheet.show(context),
-            ),
-            const Divider(),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
 
-            _SectionLabel('Application'),
-            SettingsRow(
-              icon: LucideIcons.info,
-              title: 'About Evolio',
-              onTap: () => AboutEvolioSheet.show(context),
+            // Application Card
+            const _SectionLabel('APPLICATION'),
+            SettingsGroupCard(
+              children: [
+                SettingsRow(
+                  icon: LucideIcons.sparkles,
+                  title: 'Replay App Tour',
+                  subtitle: '5-step interactive guide',
+                  onTap: () {
+                    ref.read(appTourTriggerProvider.notifier).state++;
+                    context.go('/home');
+                  },
+                ),
+                SettingsRow(
+                  icon: LucideIcons.info,
+                  title: 'About Evolio',
+                  onTap: () => AboutEvolioSheet.show(context),
+                ),
+                const SettingsRow(
+                  icon: LucideIcons.layers,
+                  title: 'App Version',
+                  trailingText: AppConstants.appVersion,
+                ),
+              ],
             ),
-            const Divider(),
-            const SettingsRow(
-              icon: LucideIcons.layers,
-              title: 'Application version',
-              trailingText: AppConstants.appVersion,
-            ),
-            const Divider(),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
 
-            SettingsRow(
-              icon: LucideIcons.logOut,
-              title: 'Logout',
-              destructive: true,
-              onTap: () => _confirmLogout(context, ref),
+            // Standalone Logout Card
+            SettingsGroupCard(
+              children: [
+                SettingsRow(
+                  icon: LucideIcons.logOut,
+                  title: 'Log out',
+                  destructive: true,
+                  onTap: () => _confirmLogout(context, ref),
+                ),
+              ],
             ),
             const SizedBox(height: 22),
             Center(
@@ -346,6 +403,162 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
+class _BodyProfileCard extends StatelessWidget {
+  const _BodyProfileCard({required this.user});
+
+  final UserModel? user;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final hasBody = user?.hasBodyProfile == true;
+    final targets = user?.nutritionTargets;
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  LucideIcons.scale,
+                  size: 17,
+                  color: colors.isDark ? colors.accent : colors.primaryText,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hasBody ? targets!.goalLabel : 'Set height, weight & goal',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      hasBody
+                          ? 'Personalized calorie & macro targets'
+                          : 'Unlock tailored daily nutrition goals',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => BodyProfileSheet.show(context),
+                style: TextButton.styleFrom(
+                  backgroundColor: colors.isDark
+                      ? colors.elevatedSurface
+                      : colors.neutralCalendar,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                child: Text(
+                  hasBody ? 'Edit' : 'Set up',
+                  style: TextStyle(
+                    color: colors.isDark ? colors.accent : colors.primaryText,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (hasBody && targets != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _BodyMetricPill(
+                    label: 'Height',
+                    value: '${user!.heightCm!.round()} cm',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _BodyMetricPill(
+                    label: 'Weight',
+                    value:
+                        '${user!.weightKg!.toStringAsFixed(user!.weightKg! == user!.weightKg!.roundToDouble() ? 0 : 1)} kg',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _BodyMetricPill(
+                    label: 'Daily Goal',
+                    value: '${targets.targetCalories} kcal',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BodyMetricPill extends StatelessWidget {
+  const _BodyMetricPill({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.isDark ? colors.elevatedSurface : colors.neutralCalendar,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.secondaryText,
+                  fontSize: 10.5,
+                ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
 
@@ -355,12 +568,13 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
       child: Text(
         text,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: colors.secondaryText,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
             ),
       ),
     );

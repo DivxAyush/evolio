@@ -19,6 +19,8 @@ import '../features/splash/splash_screen.dart';
 import '../features/tasks/task_details_screen.dart';
 import '../features/tasks/tasks_screen.dart';
 import '../shared/providers/auth_provider.dart';
+import '../shared/providers/core_providers.dart';
+import '../shared/widgets/app_tour_overlay.dart';
 import '../shared/widgets/floating_tab_bar.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -159,18 +161,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class _SwipeableMainShell extends StatefulWidget {
+class _SwipeableMainShell extends ConsumerStatefulWidget {
   const _SwipeableMainShell({required this.location});
 
   final String location;
 
   @override
-  State<_SwipeableMainShell> createState() => _SwipeableMainShellState();
+  ConsumerState<_SwipeableMainShell> createState() =>
+      _SwipeableMainShellState();
 }
 
-class _SwipeableMainShellState extends State<_SwipeableMainShell> {
+class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
   late final PageController _pageController;
+  final List<GlobalKey> _tabKeys = List.generate(5, (_) => GlobalKey());
   int _pageIndex = 0;
+  bool _showTour = false;
+  int _tourStep = 0;
+  String? _tourCheckedUserId;
+  bool _isAnimatingPage = false;
 
   static const _routes = ['/home', '/tasks', '/nutrition', '/profile'];
 
@@ -184,19 +192,87 @@ class _SwipeableMainShellState extends State<_SwipeableMainShell> {
     super.initState();
     _pageIndex = _routeToPageIndex(widget.location);
     _pageController = PageController(initialPage: _pageIndex);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeStartTour());
+  }
+
+  Future<void> _animateToPage(int targetPage, {bool syncRoute = true}) async {
+    if (!mounted) return;
+    setState(() => _pageIndex = targetPage);
+    if (syncRoute) {
+      context.go(_routes[targetPage]);
+    }
+    if (_pageController.hasClients) {
+      _isAnimatingPage = true;
+      try {
+        await _pageController.animateToPage(
+          targetPage,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+        );
+      } finally {
+        _isAnimatingPage = false;
+      }
+    }
+  }
+
+  void _maybeStartTour() {
+    if (!mounted || _showTour) return;
+    final user = ref.read(userProvider);
+    if (user == null || _tourCheckedUserId == user.id) return;
+    _tourCheckedUserId = user.id;
+    final seen =
+        ref.read(localPreferencesServiceProvider).isAppTourCompleted(user.id);
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    if (!seen && widget.location == '/home' && isCurrent) {
+      _goToTourStep(0);
+    }
+  }
+
+  void _goToTourStep(int stepIndex) {
+    if (!mounted) return;
+    final clamped = stepIndex.clamp(0, AppTourOverlay.steps.length - 1).toInt();
+    final targetVisualTab = AppTourOverlay.steps[clamped].tabIndex;
+    final targetPage = switch (targetVisualTab) {
+      0 => 0,
+      1 => 1,
+      2 => 0,
+      3 => 2,
+      4 => 3,
+      _ => 0,
+    };
+    setState(() {
+      _tourStep = clamped;
+      _showTour = true;
+    });
+    if (_pageIndex != targetPage) {
+      _animateToPage(targetPage);
+    }
+  }
+
+  Future<void> _dismissTour() async {
+    final user = ref.read(userProvider);
+    if (mounted) {
+      setState(() {
+        _showTour = false;
+        _tourStep = 0;
+      });
+    }
+    if (user != null) {
+      await ref
+          .read(localPreferencesServiceProvider)
+          .setAppTourCompleted(user.id, true);
+    }
+    if (mounted && _pageIndex != 0) {
+      _animateToPage(0);
+    }
   }
 
   @override
   void didUpdateWidget(covariant _SwipeableMainShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     final target = _routeToPageIndex(widget.location);
-    if (target != _pageIndex && _pageController.hasClients) {
-      _pageIndex = target;
-      _pageController.animateToPage(
-        target,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-      );
+    if (target != _pageIndex) {
+      _animateToPage(target, syncRoute: false);
     }
   }
 
@@ -217,7 +293,7 @@ class _SwipeableMainShellState extends State<_SwipeableMainShell> {
   }
 
   void _onPageChanged(int idx) {
-    if (_pageIndex == idx) return;
+    if (_isAnimatingPage || _pageIndex == idx) return;
     setState(() => _pageIndex = idx);
     context.go(_routes[idx]);
   }
@@ -235,34 +311,55 @@ class _SwipeableMainShellState extends State<_SwipeableMainShell> {
       _ => 0,
     };
     if (targetPage != _pageIndex) {
-      setState(() => _pageIndex = targetPage);
-      _pageController.animateToPage(
-        targetPage,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-      );
-      context.go(_routes[targetPage]);
+      _animateToPage(targetPage);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBody: true,
-      body: PageView(
-        controller: _pageController,
-        onPageChanged: _onPageChanged,
-        children: const [
-          _KeepAlivePage(child: HomeScreen()),
-          _KeepAlivePage(child: TasksScreen()),
-          _KeepAlivePage(child: NutritionScreen()),
-          _KeepAlivePage(child: ProfileScreen()),
-        ],
-      ),
-      bottomNavigationBar: FloatingTabBar(
-        currentIndex: _visualTabIndex,
-        onSelect: _onSelectTab,
-      ),
+    ref.listen(userProvider, (_, next) {
+      if (next != null && _tourCheckedUserId != next.id) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _maybeStartTour());
+      }
+    });
+    ref.listen<int>(appTourTriggerProvider, (_, __) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _goToTourStep(0);
+      });
+    });
+
+    return Stack(
+      children: [
+        Scaffold(
+          extendBody: true,
+          body: PageView(
+            controller: _pageController,
+            physics: _showTour ? const NeverScrollableScrollPhysics() : null,
+            onPageChanged: _onPageChanged,
+            children: const [
+              _KeepAlivePage(child: HomeScreen()),
+              _KeepAlivePage(child: TasksScreen()),
+              _KeepAlivePage(child: NutritionScreen()),
+              _KeepAlivePage(child: ProfileScreen()),
+            ],
+          ),
+          bottomNavigationBar: FloatingTabBar(
+            currentIndex: _showTour
+                ? AppTourOverlay.steps[_tourStep].tabIndex
+                : _visualTabIndex,
+            tabKeys: _tabKeys,
+            onSelect: _onSelectTab,
+          ),
+        ),
+        if (_showTour)
+          AppTourOverlay(
+            stepIndex: _tourStep,
+            tabKeys: _tabKeys,
+            onStepSelected: _goToTourStep,
+            onSkip: _dismissTour,
+            onFinish: _dismissTour,
+          ),
+      ],
     );
   }
 }

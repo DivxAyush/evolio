@@ -367,8 +367,9 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
                   if (widget.prefill == null && !_isEditing)
                     TextButton.icon(
                       onPressed: () {
+                        final router = GoRouter.of(context);
                         Navigator.of(context).pop();
-                        context.go('/scan');
+                        router.push('/scan');
                       },
                       icon: Icon(
                         LucideIcons.scanLine,

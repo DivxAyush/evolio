@@ -2,6 +2,52 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/evolio_colors.dart';
 
+class SettingsGroupCard extends StatelessWidget {
+  const SettingsGroupCard({
+    super.key,
+    required this.children,
+    this.dividerIndent = 60,
+  });
+
+  final List<Widget> children;
+  final double dividerIndent;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    if (children.isEmpty) return const SizedBox.shrink();
+
+    final spaced = <Widget>[];
+    for (int i = 0; i < children.length; i++) {
+      spaced.add(children[i]);
+      if (i < children.length - 1) {
+        spaced.add(
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: dividerIndent,
+            endIndent: 14,
+            color: colors.border.withValues(alpha: 0.7),
+          ),
+        );
+      }
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: spaced,
+      ),
+    );
+  }
+}
+
 class SettingsRow extends StatelessWidget {
   const SettingsRow({
     super.key,
@@ -12,6 +58,7 @@ class SettingsRow extends StatelessWidget {
     this.trailingWidget,
     this.onTap,
     this.destructive = false,
+    this.iconColor,
   });
 
   final IconData icon;
@@ -21,63 +68,94 @@ class SettingsRow extends StatelessWidget {
   final Widget? trailingWidget;
   final VoidCallback? onTap;
   final bool destructive;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    final color = destructive ? colors.failure : colors.primaryText;
+    final titleColor = destructive ? colors.failure : colors.primaryText;
+    final badgeBg = destructive
+        ? colors.failure.withValues(alpha: 0.12)
+        : (colors.isDark ? colors.elevatedSurface : colors.neutralCalendar);
+    final resolvedIconColor =
+        iconColor ?? (destructive ? colors.failure : colors.primaryText);
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: 19,
-              color: destructive ? colors.failure : colors.secondaryText,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w500,
-                        ),
-                  ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (trailingWidget != null)
-              trailingWidget!
-            else ...[
-              if (trailingText != null) ...[
-                Text(
-                  trailingText!,
-                  style: Theme.of(context).textTheme.bodySmall,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                const SizedBox(width: 6),
-              ],
-              if (onTap != null)
-                Icon(
-                  LucideIcons.chevronRight,
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
                   size: 17,
-                  color: colors.mutedText,
+                  color: resolvedIconColor,
                 ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: titleColor,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14.5,
+                          ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailingWidget != null)
+                trailingWidget!
+              else ...[
+                if (trailingText != null && trailingText!.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: Text(
+                      trailingText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.secondaryText,
+                            fontWeight: FontWeight.w500,
+                          ),
+                    ),
+                  ),
+                ],
+                if (onTap != null) ...[
+                  const SizedBox(width: 6),
+                  Icon(
+                    LucideIcons.chevronRight,
+                    size: 16,
+                    color: colors.mutedText,
+                  ),
+                ],
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -99,7 +177,11 @@ class ThemeSelector extends StatelessWidget {
     final options = [
       (mode: ThemeMode.light, label: 'Light', icon: LucideIcons.sun),
       (mode: ThemeMode.dark, label: 'Dark', icon: LucideIcons.moon),
-      (mode: ThemeMode.system, label: 'System Default', icon: LucideIcons.monitor),
+      (
+        mode: ThemeMode.system,
+        label: 'System Default',
+        icon: LucideIcons.monitor,
+      ),
     ];
 
     return Column(

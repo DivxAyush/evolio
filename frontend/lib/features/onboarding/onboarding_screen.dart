@@ -16,7 +16,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  final PageController _controller = PageController();
+  final PageController _controller = PageController(viewportFraction: 0.90);
   int _pageIndex = 0;
 
   @override
@@ -69,11 +69,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            children: [
-              Row(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const EvolioLogo(size: 36),
@@ -89,62 +89,104 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   ),
                 ],
               ),
-              Expanded(
-                child: PageView.builder(
-                  controller: _controller,
-                  itemCount: pages.length,
-                  onPageChanged: (index) => setState(() => _pageIndex = index),
-                  itemBuilder: (context, index) {
-                    final page = pages[index];
-                    return Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Center(child: page.visual),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          page.title,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          page.description,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: colors.secondaryText,
-                              ),
-                        ),
-                        const SizedBox(height: 24),
-                      ],
-                    );
-                  },
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(3, (index) {
-                  final active = index == _pageIndex;
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    width: active ? 24 : 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: active ? colors.accent : colors.border,
-                      borderRadius: BorderRadius.circular(999),
+            ),
+            Expanded(
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: pages.length,
+                onPageChanged: (index) => setState(() => _pageIndex = index),
+                itemBuilder: (context, index) {
+                  final page = pages[index];
+                  return AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, child) {
+                      double scale = 1.0;
+                      double opacity = 1.0;
+                      if (_controller.hasClients &&
+                          _controller.position.haveDimensions) {
+                        final currentPage =
+                            _controller.page ?? _pageIndex.toDouble();
+                        final delta = (currentPage - index).abs().clamp(0.0, 1.0);
+                        scale = 1.0 - (delta * 0.05);
+                        opacity = 1.0 - (delta * 0.32);
+                      } else if (index != _pageIndex) {
+                        scale = 0.95;
+                        opacity = 0.68;
+                      }
+                      return Transform.scale(
+                        scale: scale,
+                        child: Opacity(opacity: opacity, child: child),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Center(child: page.visual),
+                          ),
+                          const SizedBox(height: 28),
+                          Text(
+                            page.title,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: 12),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Text(
+                              page.description,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: colors.secondaryText,
+                                    height: 1.45,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
                     ),
                   );
-                }),
+                },
               ),
-              const SizedBox(height: 20),
-              PrimaryButton(
-                label: _pageIndex == 2 ? 'Get Started' : 'Continue',
-                onPressed: _next,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(3, (index) {
+                      final active = index == _pageIndex;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        margin: const EdgeInsets.symmetric(horizontal: 5),
+                        width: active ? 26 : 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: active ? colors.accent : colors.border,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 22),
+                  PrimaryButton(
+                    label: _pageIndex == 2 ? 'Get Started' : 'Continue',
+                    onPressed: _next,
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -197,12 +239,12 @@ class _OnboardingPlanVisual extends StatelessWidget {
                 ),
           ),
           const SizedBox(height: 20),
-          Row(
-            children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: const [
               _MiniTag(icon: LucideIcons.utensils, label: 'Food'),
-              const SizedBox(width: 8),
               _MiniTag(icon: LucideIcons.target, label: 'Daily Habit'),
-              const SizedBox(width: 8),
               _MiniTag(icon: LucideIcons.bell, label: 'Reminders'),
             ],
           ),
@@ -261,7 +303,7 @@ class _OnboardingTasksVisual extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: sample.map((item) {
         return Container(
-          margin: const EdgeInsets.only(bottom: 10),
+          margin: const EdgeInsets.only(bottom: 14),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: colors.surface,

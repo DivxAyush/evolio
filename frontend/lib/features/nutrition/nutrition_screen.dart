@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../core/utils/date_utils.dart';
 import '../../shared/models/nutrition_model.dart';
+import '../../shared/models/user_model.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/nutrition_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
@@ -57,74 +59,15 @@ class NutritionScreen extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Nutrition',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style:
-                                    Theme.of(context).textTheme.headlineMedium,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Daily calories & protein vs your goal.',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        GestureDetector(
-                          onTap: () => BodyProfileSheet.show(context),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.surface,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: colors.border),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  LucideIcons.slidersHorizontal,
-                                  size: 13,
-                                  color: colors.primaryText,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  user?.hasBodyProfile == true
-                                      ? user!.nutritionTargets.goalLabel
-                                      : 'Set Goal',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
-                                        color: colors.primaryText,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                    _DashboardTopBar(
+                      hasProfile: user?.hasBodyProfile == true,
+                      goalLabel: user?.nutritionTargets.goalLabel ?? 'Set Goal',
+                      onOpenGoalSheet: () => BodyProfileSheet.show(context),
                     ),
                     const SizedBox(height: 16),
-
                     nutritionAsync.when(
                       skipLoadingOnReload: true,
                       skipLoadingOnRefresh: true,
@@ -135,414 +78,999 @@ class NutritionScreen extends ConsumerWidget {
                             : 'Could not load nutrition data.',
                         onRetry: () => ref.invalidate(nutritionTodayProvider),
                       ),
-                      data: (view) {
-                        final targets = view.targets;
-                        final totals = view.totals;
-                        final calRatio = targets.targetCalories > 0
-                            ? (totals.calories / targets.targetCalories)
-                                .clamp(0.0, 1.0)
-                            : 0.0;
-                        final proRatio = targets.targetProteinGrams > 0
-                            ? (totals.proteinGrams /
-                                    targets.targetProteinGrams)
-                                .clamp(0.0, 1.0)
-                            : 0.0;
-                        final calRemaining =
-                            (targets.targetCalories - totals.calories)
-                                .clamp(0, 99999);
-                        final proRemaining =
-                            (targets.targetProteinGrams - totals.proteinGrams)
-                                .clamp(0.0, 9999.0);
-
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (!targets.configured) ...[
-                              GestureDetector(
-                                onTap: () => BodyProfileSheet.show(context),
-                                child: Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(14),
-                                  margin: const EdgeInsets.only(bottom: 14),
-                                  decoration: BoxDecoration(
-                                    color: colors.accent.withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color:
-                                          colors.accent.withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        LucideIcons.scale,
-                                        size: 20,
-                                        color: colors.primaryText,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Set height, weight & goal',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleMedium
-                                                  ?.copyWith(fontSize: 14.5),
-                                            ),
-                                            Text(
-                                              'Tap to calculate your personalized calorie & protein targets.',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Icon(
-                                        LucideIcons.chevronRight,
-                                        size: 18,
-                                        color: colors.primaryText,
-                                      ),
-                                    ],
-                                  ),
+                      data: (view) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _CalorieDashboardCard(
+                            view: view,
+                            onConfigureGoal: () =>
+                                BodyProfileSheet.show(context),
+                          ),
+                          const SizedBox(height: 12),
+                          _MacroBentoRow(
+                            totals: view.totals,
+                            targets: view.targets,
+                          ),
+                          const SizedBox(height: 12),
+                          _QuickLogGrid(
+                            onScanMeal: () => context.push('/scan'),
+                            onManualLog: () => _openManualLogSheet(context),
+                          ),
+                          const SizedBox(height: 18),
+                          _TodayMealsPanel(
+                            view: view,
+                            onDeleteExtraLog: (log) {
+                              AppBottomSheet.show(
+                                context: context,
+                                builder: (cCtx) => ConfirmationSheet(
+                                  title: 'Remove food log?',
+                                  message:
+                                      'Remove "${log.name}" from today\'s intake?',
+                                  confirmLabel: 'Remove',
+                                  onConfirm: () async {
+                                    await ref
+                                        .read(nutritionControllerProvider)
+                                        .deleteFoodLog(
+                                          log.id,
+                                          localDate: log.localDate,
+                                        );
+                                    if (cCtx.mounted) {
+                                      Navigator.of(cCtx).pop();
+                                    }
+                                  },
                                 ),
-                              ),
-                            ],
-
-                            // Daily Target & Intake Hero Card
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(18),
-                              decoration: BoxDecoration(
-                                color: colors.progressCard,
-                                borderRadius: BorderRadius.circular(22),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        "TODAY'S INTAKE",
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: EvolioColors.offWhite
-                                                  .withValues(alpha: 0.68),
-                                              letterSpacing: 0.7,
-                                            ),
-                                      ),
-                                      if (targets.configured)
-                                        Text(
-                                          targets.goalLabel,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: colors.accent,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 14),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        'Calories',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.copyWith(
-                                              color: EvolioColors.offWhite,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                      Text(
-                                        '${totals.calories} / ${targets.targetCalories} kcal',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              color: colors.accent,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ProgressBar(
-                                    progress: calRatio,
-                                    height: 7,
-                                    trackColor: Colors.white
-                                        .withValues(alpha: 0.14),
-                                    activeColor: colors.accent,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    calRemaining > 0
-                                        ? '$calRemaining kcal remaining today'
-                                        : 'Daily calorie target reached',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: EvolioColors.offWhite
-                                              .withValues(alpha: 0.7),
-                                        ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        'Protein',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.copyWith(
-                                              color: EvolioColors.offWhite,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                      Text(
-                                        '${totals.proteinGrams.toStringAsFixed(1)} / ${targets.targetProteinGrams}g',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              color: EvolioColors.offWhite,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ProgressBar(
-                                    progress: proRatio,
-                                    height: 7,
-                                    trackColor: Colors.white
-                                        .withValues(alpha: 0.14),
-                                    activeColor: const Color(0xFF4ADE80),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    proRemaining > 0
-                                        ? '${proRemaining.toStringAsFixed(0)}g protein remaining · Carbs ${totals.carbsGrams.toStringAsFixed(0)}g · Fat ${totals.fatGrams.toStringAsFixed(0)}g'
-                                        : 'Protein target reached · Carbs ${totals.carbsGrams.toStringAsFixed(0)}g · Fat ${totals.fatGrams.toStringAsFixed(0)}g',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: EvolioColors.offWhite
-                                              .withValues(alpha: 0.7),
-                                        ),
-                                  ),
-                                ],
-                              ),
+                              );
+                            },
+                            onQuickAdd: () => _openManualLogSheet(context),
+                          ),
+                          const SizedBox(height: 18),
+                          calendarAsync.when(
+                            skipLoadingOnReload: true,
+                            skipLoadingOnRefresh: true,
+                            loading: () => const LoadingSkeleton(itemCount: 2),
+                            error: (_, __) => ErrorState(
+                              message: 'Could not load nutrition calendar.',
+                              onRetry: () =>
+                                  ref.invalidate(nutritionCalendarProvider),
                             ),
-                            const SizedBox(height: 16),
-
-                            // Extra / Outside Meal Add-On Section
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: colors.surface,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadii.card),
-                                border: Border.all(color: colors.border),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Log extra food intake',
-                                    style:
-                                        Theme.of(context).textTheme.titleMedium,
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'Ate outside your daily food tasks? Scan with AI or add manually for today.',
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: PrimaryButton(
-                                          label: 'AI Scan Meal',
-                                          icon: LucideIcons.sparkles,
-                                          height: 44,
-                                          onPressed: () =>
-                                              context.push('/scan'),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: SecondaryButton(
-                                          label: 'Add Manually',
-                                          icon: LucideIcons.plus,
-                                          height: 44,
-                                          onPressed: () =>
-                                              _openManualLogSheet(context),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                            data: (cal) => _NutritionCalendarGrid(
+                              calendar: cal,
+                              onPreviousMonth: () {
+                                ref
+                                    .read(
+                                        nutritionCalendarMonthProvider.notifier)
+                                    .state = DateTime(
+                                  selectedMonth.year,
+                                  selectedMonth.month - 1,
+                                  1,
+                                );
+                              },
+                              onNextMonth: () {
+                                ref
+                                    .read(
+                                        nutritionCalendarMonthProvider.notifier)
+                                    .state = DateTime(
+                                  selectedMonth.year,
+                                  selectedMonth.month + 1,
+                                  1,
+                                );
+                              },
+                              onTapDay: (day) => _openDayDetails(context, day),
                             ),
-                            const SizedBox(height: 18),
-
-                            // Completed Food Tasks Today
-                            Text(
-                              'Completed food tasks (${view.taskItems.length})',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            if (view.taskItems.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Text(
-                                  'Mark Food tasks complete on Home to auto-add their calories and protein here.',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              )
-                            else
-                              ListView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: view.taskItems.length,
-                                itemBuilder: (ctx, i) {
-                                  final item = view.taskItems[i];
-                                  return _IntakeRowTile(
-                                    title: item.name,
-                                    subtitle:
-                                        '${item.calories} kcal · ${item.proteinGrams.toStringAsFixed(1)}g protein',
-                                    badge: 'Task',
-                                    mediaPath: item.mediaContentPath,
-                                  );
-                                },
-                              ),
-                            const SizedBox(height: 14),
-
-                            // Extra Logged Meals Today
-                            Text(
-                              'Extra meals logged (${view.extraItems.length})',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            if (view.extraItems.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Text(
-                                  'No extra meals logged today yet.',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              )
-                            else
-                              ListView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: view.extraItems.length,
-                                itemBuilder: (ctx, i) {
-                                  final log = view.extraItems[i];
-                                  return _IntakeRowTile(
-                                    title: log.name,
-                                    subtitle:
-                                        '${log.calories} kcal · ${log.proteinGrams.toStringAsFixed(1)}g protein',
-                                    badge: log.source == 'AI_GROQ'
-                                        ? 'AI Scan'
-                                        : 'Manual',
-                                    mediaPath: log.mediaContentPath,
-                                    onDelete: () {
-                                      AppBottomSheet.show(
-                                        context: context,
-                                        builder: (cCtx) => ConfirmationSheet(
-                                          title: 'Remove food log?',
-                                          message:
-                                              'Remove "${log.name}" from today\'s nutrition intake?',
-                                          confirmLabel: 'Remove',
-                                          onConfirm: () async {
-                                            await ref
-                                                .read(
-                                                    nutritionControllerProvider)
-                                                .deleteFoodLog(log.id,
-                                                    localDate: log.localDate);
-                                            if (cCtx.mounted) {
-                                              Navigator.of(cCtx).pop();
-                                            }
-                                          },
-                                        ),
-                                      );
-                                    },
-                                  );
-                                },
-                              ),
-                            const SizedBox(height: 18),
-
-                            // Nutrition History Calendar
-                            Text(
-                              'Intake history calendar',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            calendarAsync.when(
-                              skipLoadingOnReload: true,
-                              skipLoadingOnRefresh: true,
-                              loading: () => const LoadingSkeleton(itemCount: 2),
-                              error: (_, __) => ErrorState(
-                                message: 'Could not load nutrition calendar.',
-                                onRetry: () =>
-                                    ref.invalidate(nutritionCalendarProvider),
-                              ),
-                              data: (cal) => _NutritionCalendarGrid(
-                                calendar: cal,
-                                onPreviousMonth: () {
-                                  ref
-                                      .read(nutritionCalendarMonthProvider
-                                          .notifier)
-                                      .state = DateTime(
-                                    selectedMonth.year,
-                                    selectedMonth.month - 1,
-                                    1,
-                                  );
-                                },
-                                onNextMonth: () {
-                                  ref
-                                      .read(nutritionCalendarMonthProvider
-                                          .notifier)
-                                      .state = DateTime(
-                                    selectedMonth.year,
-                                    selectedMonth.month + 1,
-                                    1,
-                                  );
-                                },
-                                onTapDay: (day) =>
-                                    _openDayDetails(context, day),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
+                          ),
+                        ],
+                      ),
                     ),
                   ]),
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashboardTopBar extends StatelessWidget {
+  const _DashboardTopBar({
+    required this.hasProfile,
+    required this.goalLabel,
+    required this.onOpenGoalSheet,
+  });
+
+  final bool hasProfile;
+  final String goalLabel;
+  final VoidCallback onOpenGoalSheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Nutrition',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'MACRO & CALORIE DASHBOARD',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colors.secondaryText,
+                      letterSpacing: 1.0,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: onOpenGoalSheet,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: hasProfile
+                  ? colors.surface
+                  : colors.accent.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(AppRadii.capsule),
+              border: Border.all(
+                color: hasProfile
+                    ? colors.border
+                    : colors.accent.withValues(alpha: 0.7),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  hasProfile
+                      ? LucideIcons.slidersHorizontal
+                      : LucideIcons.target,
+                  size: 13,
+                  color: colors.primaryText,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  hasProfile ? goalLabel : 'Set Targets',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.primaryText,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CalorieDashboardCard extends StatelessWidget {
+  const _CalorieDashboardCard({
+    required this.view,
+    required this.onConfigureGoal,
+  });
+
+  final NutritionDailyView view;
+  final VoidCallback onConfigureGoal;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final targets = view.targets;
+    final totals = view.totals;
+    final calTarget = targets.targetCalories;
+    final calRatio = calTarget > 0
+        ? (totals.calories / calTarget).clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    final calPct = calTarget > 0
+        ? ((totals.calories / calTarget) * 100).round().clamp(0, 999)
+        : 0;
+    final calRemaining = (calTarget - totals.calories).clamp(0, 99999).toInt();
+    final isOver = totals.calories > calTarget && calTarget > 0;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: colors.progressCard,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(AppRadii.capsule),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.flame,
+                      size: 12,
+                      color: colors.accent,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      "TODAY'S ENERGY",
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: EvolioColors.offWhite.withValues(alpha: 0.8),
+                            fontSize: 10,
+                            letterSpacing: 0.8,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: onConfigureGoal,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: targets.configured
+                        ? colors.accent.withValues(alpha: 0.14)
+                        : Colors.white.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(AppRadii.capsule),
+                  ),
+                  child: Text(
+                    targets.configured
+                        ? targets.goalLabel
+                        : 'Configure Goal ›',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.accent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '${totals.calories}',
+                          style: Theme.of(context)
+                              .textTheme
+                              .displayLarge
+                              ?.copyWith(
+                                fontSize: 38,
+                                height: 1.0,
+                                color: EvolioColors.offWhite,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '/ $calTarget kcal',
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: EvolioColors.offWhite
+                                        .withValues(alpha: 0.62),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isOver
+                            ? const Color(0xFFFBBF24).withValues(alpha: 0.16)
+                            : colors.accent.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        isOver
+                            ? '+${totals.calories - calTarget} kcal over goal'
+                            : calRemaining > 0
+                                ? '$calRemaining kcal left today'
+                                : 'Calorie target reached',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: isOver
+                                  ? const Color(0xFFFBBF24)
+                                  : colors.accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              _CalorieArcGauge(
+                progress: calRatio,
+                percent: calPct,
+                accentColor: colors.accent,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                _HeroSplitStat(
+                  label: 'TASKS',
+                  value: '${view.taskTotals.calories} kcal',
+                  dotColor: const Color(0xFF4ADE80),
+                ),
+                Container(
+                  width: 1,
+                  height: 22,
+                  color: Colors.white.withValues(alpha: 0.1),
+                ),
+                _HeroSplitStat(
+                  label: 'LOGGED',
+                  value: '${view.extraTotals.calories} kcal',
+                  dotColor: colors.accent,
+                ),
+                Container(
+                  width: 1,
+                  height: 22,
+                  color: Colors.white.withValues(alpha: 0.1),
+                ),
+                _HeroSplitStat(
+                  label: 'MEALS',
+                  value: '${view.taskItems.length + view.extraItems.length}',
+                  dotColor: const Color(0xFF60A5FA),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroSplitStat extends StatelessWidget {
+  const _HeroSplitStat({
+    required this.label,
+    required this.value,
+    required this.dotColor,
+  });
+
+  final String label;
+  final String value;
+  final Color dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  letterSpacing: 0.6,
+                  fontWeight: FontWeight.w700,
+                  color: EvolioColors.offWhite.withValues(alpha: 0.56),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: EvolioColors.offWhite,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalorieArcGauge extends StatelessWidget {
+  const _CalorieArcGauge({
+    required this.progress,
+    required this.percent,
+    required this.accentColor,
+  });
+
+  final double progress;
+  final int percent;
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 90,
+      height: 90,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: progress),
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, _) {
+          return CustomPaint(
+            painter: _DashboardGaugePainter(
+              progress: value,
+              activeColor: accentColor,
+              trackColor: Colors.white.withValues(alpha: 0.12),
+            ),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$percent%',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: EvolioColors.offWhite,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  Text(
+                    'DAILY',
+                    style: TextStyle(
+                      fontSize: 9,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w700,
+                      color: EvolioColors.offWhite.withValues(alpha: 0.58),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DashboardGaugePainter extends CustomPainter {
+  const _DashboardGaugePainter({
+    required this.progress,
+    required this.activeColor,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color activeColor;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const strokeWidth = 8.5;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - strokeWidth) / 2;
+    const startAngle = -math.pi * 1.2;
+    const totalSweep = math.pi * 1.4;
+
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    final activePaint = Paint()
+      ..color = activeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawArc(rect, startAngle, totalSweep, false, trackPaint);
+
+    if (progress > 0) {
+      canvas.drawArc(
+        rect,
+        startAngle,
+        totalSweep * progress.clamp(0.0, 1.0),
+        false,
+        activePaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashboardGaugePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.trackColor != trackColor;
+}
+
+class _MacroBentoRow extends StatelessWidget {
+  const _MacroBentoRow({
+    required this.totals,
+    required this.targets,
+  });
+
+  final MacroTotals totals;
+  final NutritionTargets targets;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _MacroMetricTile(
+            label: 'Protein',
+            current: totals.proteinGrams,
+            target: targets.targetProteinGrams,
+            color: const Color(0xFF4ADE80),
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: _MacroMetricTile(
+            label: 'Carbs',
+            current: totals.carbsGrams,
+            target: targets.targetCarbsGrams,
+            color: const Color(0xFF38BDF8),
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: _MacroMetricTile(
+            label: 'Fat',
+            current: totals.fatGrams,
+            target: targets.targetFatGrams,
+            color: const Color(0xFFFBBF24),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MacroMetricTile extends StatelessWidget {
+  const _MacroMetricTile({
+    required this.label,
+    required this.current,
+    required this.target,
+    required this.color,
+  });
+
+  final String label;
+  final double current;
+  final int target;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final ratio =
+        target > 0 ? (current / target).clamp(0.0, 1.0).toDouble() : 0.0;
+    final pct = target > 0 ? ((current / target) * 100).round().clamp(0, 999) : 0;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.secondaryText,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${current.toStringAsFixed(0)}g',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            '/ ${target}g · $pct%',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.mutedText,
+                  fontSize: 10.5,
+                ),
+          ),
+          const SizedBox(height: 8),
+          ProgressBar(
+            progress: ratio,
+            height: 5,
+            activeColor: color,
+            trackColor: colors.neutralCalendar,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickLogGrid extends StatelessWidget {
+  const _QuickLogGrid({
+    required this.onScanMeal,
+    required this.onManualLog,
+  });
+
+  final VoidCallback onScanMeal;
+  final VoidCallback onManualLog;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Row(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            onTap: onScanMeal,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              decoration: BoxDecoration(
+                color: colors.accent,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: EvolioColors.matteBlack.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      LucideIcons.sparkles,
+                      size: 17,
+                      color: EvolioColors.matteBlack,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'AI Scan',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: EvolioColors.matteBlack,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        Text(
+                          'Snap food',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: EvolioColors.charcoal,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: GestureDetector(
+            onTap: onManualLog,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: colors.border),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: colors.neutralCalendar,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      LucideIcons.plus,
+                      size: 17,
+                      color: colors.primaryText,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Quick Log',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
+                        Text(
+                          'Manual entry',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: colors.secondaryText,
+                                    fontSize: 11,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+enum _MealFilter { all, tasks, logged }
+
+class _TodayMealsPanel extends StatefulWidget {
+  const _TodayMealsPanel({
+    required this.view,
+    required this.onDeleteExtraLog,
+    required this.onQuickAdd,
+  });
+
+  final NutritionDailyView view;
+  final ValueChanged<FoodLogEntry> onDeleteExtraLog;
+  final VoidCallback onQuickAdd;
+
+  @override
+  State<_TodayMealsPanel> createState() => _TodayMealsPanelState();
+}
+
+class _TodayMealsPanelState extends State<_TodayMealsPanel> {
+  _MealFilter _filter = _MealFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final tasks = widget.view.taskItems;
+    final extras = widget.view.extraItems;
+    final showTasks =
+        _filter == _MealFilter.all || _filter == _MealFilter.tasks;
+    final showExtras =
+        _filter == _MealFilter.all || _filter == _MealFilter.logged;
+
+    final hasVisibleItems =
+        (showTasks && tasks.isNotEmpty) || (showExtras && extras.isNotEmpty);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                "Today's Meals",
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+            _MealFilterChip(
+              label: 'All (${tasks.length + extras.length})',
+              selected: _filter == _MealFilter.all,
+              onTap: () => setState(() => _filter = _MealFilter.all),
+            ),
+            const SizedBox(width: 6),
+            _MealFilterChip(
+              label: 'Tasks (${tasks.length})',
+              selected: _filter == _MealFilter.tasks,
+              onTap: () => setState(() => _filter = _MealFilter.tasks),
+            ),
+            const SizedBox(width: 6),
+            _MealFilterChip(
+              label: 'Logs (${extras.length})',
+              selected: _filter == _MealFilter.logged,
+              onTap: () => setState(() => _filter = _MealFilter.logged),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (!hasVisibleItems)
+          GestureDetector(
+            onTap: widget.onQuickAdd,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colors.border),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: colors.neutralCalendar,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      LucideIcons.utensils,
+                      size: 17,
+                      color: colors.secondaryText,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _filter == _MealFilter.tasks
+                              ? 'No food tasks completed yet'
+                              : 'No meals logged yet',
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontSize: 14,
+                                  ),
+                        ),
+                        Text(
+                          _filter == _MealFilter.tasks
+                              ? 'Complete food tasks on Home to track automatically'
+                              : 'Tap to add a quick meal entry',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    LucideIcons.plus,
+                    size: 18,
+                    color: colors.secondaryText,
+                  ),
+                ],
+              ),
+            ),
+          )
+        else ...[
+          if (showTasks)
+            for (final item in tasks)
+              _IntakeRowTile(
+                title: item.name,
+                subtitle:
+                    '${item.calories} kcal · P ${item.proteinGrams.toStringAsFixed(0)}g · C ${item.carbsGrams.toStringAsFixed(0)}g · F ${item.fatGrams.toStringAsFixed(0)}g',
+                badge: 'Task',
+                mediaPath: item.mediaContentPath,
+              ),
+          if (showExtras)
+            for (final log in extras)
+              _IntakeRowTile(
+                title: log.name,
+                subtitle:
+                    '${log.calories} kcal · P ${log.proteinGrams.toStringAsFixed(0)}g · C ${log.carbsGrams.toStringAsFixed(0)}g · F ${log.fatGrams.toStringAsFixed(0)}g',
+                badge: log.source == 'AI_GROQ' ? 'AI Scan' : 'Manual',
+                mediaPath: log.mediaContentPath,
+                onDelete: () => widget.onDeleteExtraLog(log),
+              ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MealFilterChip extends StatelessWidget {
+  const _MealFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? colors.accent : colors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.capsule),
+          border: Border.all(
+            color: selected ? colors.accent : colors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: selected ? EvolioColors.matteBlack : colors.secondaryText,
           ),
         ),
       ),
@@ -573,7 +1101,7 @@ class _IntakeRowTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.border),
       ),
       child: Row(
@@ -583,7 +1111,7 @@ class _IntakeRowTile extends StatelessWidget {
             fallbackIcon: LucideIcons.utensils,
             width: 44,
             height: 44,
-            borderRadius: 10,
+            borderRadius: 11,
             iconSize: 18,
           ),
           const SizedBox(width: 12),
@@ -605,7 +1133,9 @@ class _IntakeRowTile extends StatelessWidget {
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                      ),
                 ),
               ],
             ),
@@ -614,12 +1144,19 @@ class _IntakeRowTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: colors.neutralCalendar,
+              color: badge == 'AI Scan'
+                  ? colors.accent.withValues(alpha: 0.18)
+                  : colors.neutralCalendar,
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
               badge,
-              style: Theme.of(context).textTheme.labelSmall,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: badge == 'AI Scan' && colors.isDark
+                        ? colors.accent
+                        : colors.primaryText,
+                    fontWeight: FontWeight.w600,
+                  ),
             ),
           ),
           if (onDelete != null)
@@ -654,6 +1191,15 @@ class _NutritionCalendarGrid extends StatelessWidget {
     final colors = context.evolioColors;
     final offset = DateTime(calendar.year, calendar.month, 1).weekday - 1;
     final rowCount = ((offset + calendar.days.length) / 7).ceil();
+    final activeDays = calendar.days.where((d) => d.hasIntake).toList();
+    final avgCalories = activeDays.isEmpty
+        ? 0
+        : (activeDays.fold<int>(0, (sum, d) => sum + d.calories) /
+                activeDays.length)
+            .round();
+    final peakCalories = activeDays.isEmpty
+        ? 0
+        : activeDays.fold<int>(0, (best, d) => math.max(best, d.calories));
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -665,25 +1211,66 @@ class _NutritionCalendarGrid extends StatelessWidget {
       child: Column(
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              Icon(
+                LucideIcons.calendarDays,
+                size: 16,
+                color: colors.secondaryText,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Monthly Insights',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
               IconButton(
                 onPressed: onPreviousMonth,
+                visualDensity: VisualDensity.compact,
                 icon: Icon(LucideIcons.chevronLeft,
-                    size: 20, color: colors.primaryText),
+                    size: 19, color: colors.primaryText),
               ),
               Text(
                 EvolioDateUtils.formatMonthYear(calendar.year, calendar.month),
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
               ),
               IconButton(
                 onPressed: onNextMonth,
+                visualDensity: VisualDensity.compact,
                 icon: Icon(LucideIcons.chevronRight,
-                    size: 20, color: colors.primaryText),
+                    size: 19, color: colors.primaryText),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.neutralCalendar,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                _MonthlyMiniStat(
+                  label: 'Logged Days',
+                  value: '${activeDays.length}',
+                ),
+                _MonthlyMiniStat(
+                  label: 'Avg Daily',
+                  value: '$avgCalories kcal',
+                ),
+                _MonthlyMiniStat(
+                  label: 'Peak Day',
+                  value: '$peakCalories kcal',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: _weekdays
                 .map(
@@ -770,6 +1357,45 @@ class _NutritionCalendarGrid extends StatelessWidget {
                 ),
               );
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonthlyMiniStat extends StatelessWidget {
+  const _MonthlyMiniStat({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.secondaryText,
+                  fontSize: 10,
+                ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
           ),
         ],
       ),

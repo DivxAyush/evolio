@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
+import '../core/services/launch_navigation_service.dart';
 import '../core/theme/app_theme.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
@@ -23,24 +24,36 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(localNotificationServiceProvider).initialize(
-        onTap: (payload) {
-          final auth = ref.read(authProvider);
-          if (auth.status != AuthStatus.authenticated) return;
-
-          final router = ref.read(appRouterProvider);
-          final type = payload['type'] as String?;
-          final taskId = payload['taskId'] as String?;
-          final planId = payload['planId'] as String?;
-
-          if (type == 'TASK' && taskId != null && taskId.isNotEmpty) {
-            router.push('/tasks/$taskId${planId != null ? '?planId=$planId' : ''}');
-          } else {
-            router.go('/home');
-          }
-        },
+      unawaited(
+        ref.read(launchNavigationServiceProvider).initializeNativeListener(
+              _handleLaunchTarget,
+            ),
+      );
+      unawaited(
+        ref.read(localNotificationServiceProvider).initialize(
+          onTap: (payload) {
+            _handleLaunchTarget(
+              LaunchTarget.fromNotificationPayload(payload),
+            );
+          },
+        ),
       );
     });
+  }
+
+  void _handleLaunchTarget(LaunchTarget? target) {
+    if (!mounted || target == null) return;
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) {
+      ref.read(launchNavigationServiceProvider).setPending(target);
+      return;
+    }
+
+    if (target.type == LaunchTargetType.dailySummary) {
+      unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
+    }
+    final router = ref.read(appRouterProvider);
+    navigateToLaunchTarget(router, target);
   }
 
   @override

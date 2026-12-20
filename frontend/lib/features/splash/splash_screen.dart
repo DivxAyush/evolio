@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/services/launch_navigation_service.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/core_providers.dart';
@@ -114,9 +115,23 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       await ref.read(authProvider.notifier).bootstrap();
 
       if (!mounted) return;
+      final notifLaunch =
+          ref.read(localNotificationServiceProvider).consumeInitialTapPayload();
+      if (notifLaunch != null) {
+        ref.read(launchNavigationServiceProvider).setPending(
+              LaunchTarget.fromNotificationPayload(notifLaunch),
+            );
+      }
+
+      final hasPendingDeepLink =
+          ref.read(launchNavigationServiceProvider).hasPending;
       setState(() {
         _runningBootstrap = false;
         _bootstrapDone = true;
+        if (hasPendingDeepLink) {
+          _storyController.value = 1.0;
+          _storyDone = true;
+        }
       });
       _maybeNavigate();
     } catch (_) {
@@ -155,8 +170,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (!mounted) return;
 
     final authState = ref.read(authProvider);
+    final pendingTarget =
+        ref.read(launchNavigationServiceProvider).consumePending();
     if (authState.status == AuthStatus.authenticated) {
-      context.go('/home');
+      if (pendingTarget != null) {
+        navigateToLaunchTarget(GoRouter.of(context), pendingTarget);
+      } else {
+        context.go('/home');
+      }
     } else if (!authState.onboardingCompleted) {
       context.go('/onboarding');
     } else {

@@ -32,6 +32,7 @@ class MainActivity : FlutterActivity() {
         private const val METHOD_CHANNEL = "com.trivon.evolio/stridio"
         private const val EVENT_CHANNEL = "com.trivon.evolio/stridio_events"
         private const val WIDGET_CHANNEL = "com.trivon.evolio/widget"
+        private const val NAV_CHANNEL = "com.trivon.evolio/navigation"
         private const val REQ_LOCATION_PERM = 9031
         private const val REQ_BG_LOCATION_PERM = 9032
     }
@@ -39,6 +40,7 @@ class MainActivity : FlutterActivity() {
     private var pendingPermResult: MethodChannel.Result? = null
     private var eventSink: EventChannel.EventSink? = null
     private var snapshotReceiver: BroadcastReceiver? = null
+    private var navChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -176,6 +178,17 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        navChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NAV_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialLaunchTarget" -> {
+                        result.success(extractLaunchTarget(intent))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -192,6 +205,30 @@ class MainActivity : FlutterActivity() {
                     unregisterReceiverIfNeeded()
                 }
             })
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val target = extractLaunchTarget(intent)
+        if (target != null) {
+            navChannel?.invokeMethod("onLaunchTarget", target)
+        }
+    }
+
+    private fun extractLaunchTarget(sourceIntent: Intent?): Map<String, String>? {
+        if (sourceIntent == null) return null
+        val openRoute = sourceIntent.getStringExtra("openRoute")
+        if (!openRoute.isNullOrBlank()) {
+            sourceIntent.removeExtra("openRoute")
+            return mapOf("openRoute" to openRoute)
+        }
+        val widgetTaskId = sourceIntent.getStringExtra("widget_task_id")
+        if (!widgetTaskId.isNullOrBlank()) {
+            sourceIntent.removeExtra("widget_task_id")
+            return mapOf("widgetTaskId" to widgetTaskId)
+        }
+        return null
     }
 
     override fun onResume() {

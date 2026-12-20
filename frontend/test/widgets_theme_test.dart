@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:evolio/core/services/launch_navigation_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
 import 'package:evolio/features/premium/membership_screen.dart';
@@ -93,5 +94,34 @@ void main() {
     expect(StridioFormat.pace(322), '5:22');
     final empty = RunSummaryModel.fromJson(const {'hasData': false});
     expect(empty.hasData, isFalse);
+  });
+
+  test('LaunchTarget builds exact routes for TASK, DAILY_SUMMARY, live run & widget taps',
+      () {
+    final taskNotif = LaunchTarget.fromNotificationPayload({
+      'type': 'TASK',
+      'taskId': 't123',
+      'planId': 'p456',
+      'localDate': '2026-12-20',
+    });
+    expect(taskNotif, isNotNull);
+    expect(
+      taskNotif!.buildRoutePath(),
+      '/tasks/t123?planId=p456&date=2026-12-20',
+    );
+
+    final dailyNotif = LaunchTarget.fromNotificationPayload({
+      'type': 'DAILY_SUMMARY',
+    });
+    expect(dailyNotif, isNotNull);
+    expect(dailyNotif!.buildRoutePath(), '/home');
+
+    final runNotif = LaunchTarget.fromNativeMap({'openRoute': '/run'});
+    expect(runNotif, isNotNull);
+    expect(runNotif!.buildRoutePath(), '/run');
+
+    final widgetRow = LaunchTarget.fromNativeMap({'widgetTaskId': 't789'});
+    expect(widgetRow, isNotNull);
+    expect(widgetRow!.buildRoutePath(), '/tasks/t789');
   });
 }
