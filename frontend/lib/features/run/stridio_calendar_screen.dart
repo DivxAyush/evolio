@@ -23,9 +23,22 @@ class StridioCalendarScreen extends ConsumerWidget {
   }
 
   void _openDayRuns(BuildContext context, RunCalendarDay day) {
+    final parentContext = context;
     AppBottomSheet.show(
-      context: context,
-      builder: (_) => _RunDayDetailsSheet(date: day.localDate),
+      context: parentContext,
+      builder: (_) => _RunDayDetailsSheet(
+        date: day.localDate,
+        onFlexRun: (run) {
+          if (!parentContext.mounted) return;
+          // Wait one frame after the day-details sheet pops so the picker sheet
+          // opens cleanly on the still-mounted StridioCalendarScreen context.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (parentContext.mounted) {
+              RunShareHelper.pickPhotoAndOpen(parentContext, run);
+            }
+          });
+        },
+      ),
     );
   }
 
@@ -378,9 +391,13 @@ class _CalStat extends StatelessWidget {
 }
 
 class _RunDayDetailsSheet extends ConsumerWidget {
-  const _RunDayDetailsSheet({required this.date});
+  const _RunDayDetailsSheet({
+    required this.date,
+    required this.onFlexRun,
+  });
 
   final String date;
+  final ValueChanged<RunModel> onFlexRun;
 
   Future<void> _confirmDelete(
     BuildContext context,
@@ -502,7 +519,7 @@ class _RunDayDetailsSheet extends ConsumerWidget {
                       height: 44,
                       onPressed: () {
                         Navigator.of(context).pop();
-                        RunShareHelper.pickPhotoAndOpen(context, run);
+                        onFlexRun(run);
                       },
                     ),
                     if (run.isPendingSync) ...[

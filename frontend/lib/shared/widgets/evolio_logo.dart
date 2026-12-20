@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/evolio_colors.dart';
 
 class EvolioLogo extends StatelessWidget {
   const EvolioLogo({
     super.key,
     this.size = 56,
     this.backgroundColor,
-    this.strokeColor = EvolioColors.limeGreen,
+    this.strokeColor = const Color(0xFFCDF953),
   });
 
   final double size;
@@ -15,7 +14,7 @@ class EvolioLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = backgroundColor ?? EvolioColors.charcoal;
+    final bg = backgroundColor ?? Colors.black;
     return Container(
       width: size,
       height: size,
@@ -24,63 +23,68 @@ class EvolioLogo extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.24),
       ),
       child: CustomPaint(
-        painter: _EvolioMarkPainter(strokeColor: strokeColor),
+        painter: _EvolioMarkPainter(color: strokeColor),
       ),
     );
   }
 }
 
 class _EvolioMarkPainter extends CustomPainter {
-  const _EvolioMarkPainter({required this.strokeColor});
+  const _EvolioMarkPainter({required this.color});
 
-  final Color strokeColor;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Draw the exact geometric lightning-runner "E" emblem centered with
+    // balanced optical padding inside the rounded square container.
+    final pad = size.width * 0.19;
+    final drawSize = size.width - pad * 2;
+    Offset pt(double nx, double ny) =>
+        Offset(pad + (nx / 100.0) * drawSize, pad + (ny / 100.0) * drawSize);
+
     final paint = Paint()
-      ..color = strokeColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.052
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
 
-    final cx = size.width / 2;
-    final left = size.width * 0.24;
-    final right = size.width * 0.76;
+    // Head circle
+    canvas.drawCircle(pt(40.8, 8.8), (8.8 / 100.0) * drawSize, paint);
 
-    // Top isometric diamond
-    final topY = size.height * 0.23;
-    final midTopY = size.height * 0.365;
-    final midBottomY = size.height * 0.50;
-
-    final diamond = Path()
-      ..moveTo(cx, topY)
-      ..lineTo(right, midTopY)
-      ..lineTo(cx, midBottomY)
-      ..lineTo(left, midTopY)
+    // Lightning-runner torso + top slanted E arm
+    final body = Path()
+      ..moveTo(pt(26.8, 23.5).dx, pt(26.8, 23.5).dy)
+      ..lineTo(pt(100.0, 23.5).dx, pt(100.0, 23.5).dy)
+      ..lineTo(pt(89.2, 37.2).dx, pt(89.2, 37.2).dy)
+      ..lineTo(pt(37.6, 37.2).dx, pt(37.6, 37.2).dy)
+      ..lineTo(pt(27.4, 51.3).dx, pt(27.4, 51.3).dy)
+      ..lineTo(pt(39.8, 51.3).dx, pt(39.8, 51.3).dy)
+      ..lineTo(pt(0.6, 100.0).dx, pt(0.6, 100.0).dy)
+      ..lineTo(pt(17.8, 60.0).dx, pt(17.8, 60.0).dy)
+      ..lineTo(pt(0.0, 60.0).dx, pt(0.0, 60.0).dy)
       ..close();
-    canvas.drawPath(diamond, paint);
+    canvas.drawPath(body, paint);
 
-    // Middle chevron layer
-    final layer2LeftY = size.height * 0.50;
-    final layer2TipY = size.height * 0.635;
-    final layer2 = Path()
-      ..moveTo(left, layer2LeftY)
-      ..lineTo(cx, layer2TipY)
-      ..lineTo(right, layer2LeftY);
-    canvas.drawPath(layer2, paint);
+    // Middle slanted bar of E
+    final midBar = Path()
+      ..moveTo(pt(59.2, 49.0).dx, pt(59.2, 49.0).dy)
+      ..lineTo(pt(79.6, 49.0).dx, pt(79.6, 49.0).dy)
+      ..lineTo(pt(66.9, 64.6).dx, pt(66.9, 64.6).dy)
+      ..lineTo(pt(46.5, 64.6).dx, pt(46.5, 64.6).dy)
+      ..close();
+    canvas.drawPath(midBar, paint);
 
-    // Bottom chevron layer
-    final layer3LeftY = size.height * 0.635;
-    final layer3TipY = size.height * 0.77;
-    final layer3 = Path()
-      ..moveTo(left, layer3LeftY)
-      ..lineTo(cx, layer3TipY)
-      ..lineTo(right, layer3LeftY);
-    canvas.drawPath(layer3, paint);
+    // Bottom slanted bar of E
+    final bottomBar = Path()
+      ..moveTo(pt(41.5, 70.5).dx, pt(41.5, 70.5).dy)
+      ..lineTo(pt(62.0, 70.5).dx, pt(62.0, 70.5).dy)
+      ..lineTo(pt(49.0, 86.4).dx, pt(49.0, 86.4).dy)
+      ..lineTo(pt(28.5, 86.4).dx, pt(28.5, 86.4).dy)
+      ..close();
+    canvas.drawPath(bottomBar, paint);
   }
 
   @override
   bool shouldRepaint(covariant _EvolioMarkPainter oldDelegate) =>
-      oldDelegate.strokeColor != strokeColor;
+      oldDelegate.color != color;
 }

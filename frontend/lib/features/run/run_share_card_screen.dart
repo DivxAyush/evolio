@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../shared/models/run_model.dart';
 import '../../shared/providers/run_provider.dart';
@@ -56,13 +57,24 @@ class RunShareHelper {
     );
     if (source == null || !context.mounted) return;
 
-    final picked = await _picker.pickImage(source: source, imageQuality: 95);
+    XFile? picked;
+    try {
+      picked = await _picker.pickImage(source: source, imageQuality: 95);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to open camera or gallery. Check permissions.'),
+        ),
+      );
+      return;
+    }
     if (picked == null || !context.mounted) return;
 
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RunShareCardScreen(
-          photoFile: File(picked.path),
+          photoFile: File(picked!.path),
           run: run,
         ),
       ),
@@ -88,16 +100,7 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
   final GlobalKey _boundaryKey = GlobalKey();
   late File _photoFile;
   bool _limeAccent = true;
-  int _sloganIdx = 0;
   bool _busy = false;
-
-  static const _slogans = [
-    'The art of showing up.',
-    'Took the result. Zero excuses.',
-    'Outran yesterday.',
-    'Main character miles.',
-    'Pace locked. Job done.',
-  ];
 
   @override
   void initState() {
@@ -120,8 +123,12 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
         as RenderRepaintBoundary?;
     if (boundary == null) return null;
     final image = await boundary.toImage(pixelRatio: 3.0);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData?.buffer.asUint8List();
+    try {
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      return byteData?.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
   }
 
   Future<void> _saveToGallery() async {
@@ -166,20 +173,28 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
   }
 
   Future<void> _changePhoto() async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 95,
-    );
-    if (picked != null && mounted) {
-      setState(() => _photoFile = File(picked.path));
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 95,
+      );
+      if (picked != null && mounted) {
+        setState(() => _photoFile = File(picked.path));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to pick image. Check gallery permissions.'),
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.evolioColors;
     final run = widget.run;
-    final accentColor = _limeAccent ? EvolioColors.limeGreen : Colors.white;
+    final accentColor = _limeAccent ? const Color(0xFFCCF954) : Colors.white;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -213,98 +228,142 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
             Expanded(
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                   child: AspectRatio(
                     aspectRatio: 9 / 16,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(22),
                       child: RepaintBoundary(
                         key: _boundaryKey,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Image.file(_photoFile, fit: BoxFit.cover),
-                            // Subtle dark vignette for legibility
-                            Container(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.black.withValues(alpha: 0.56),
-                                    Colors.black.withValues(alpha: 0.14),
-                                    Colors.black.withValues(alpha: 0.18),
-                                    Colors.black.withValues(alpha: 0.62),
-                                  ],
-                                  stops: const [0.0, 0.34, 0.66, 1.0],
-                                ),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                                vertical: 28,
-                              ),
-                              child: Column(
-                                children: [
-                                  _StatBlock(
-                                    label: 'Distance',
-                                    value:
-                                        '${StridioFormat.distanceKm(run.distanceMeters)} km',
-                                  ),
-                                  const SizedBox(height: 14),
-                                  _StatBlock(
-                                    label: 'Pace',
-                                    value:
-                                        '${StridioFormat.pace(run.avgPaceSecondsPerKm)} /km',
-                                  ),
-                                  const SizedBox(height: 14),
-                                  _StatBlock(
-                                    label: 'Time',
-                                    value: _formatVerboseTime(run.movingSeconds),
-                                  ),
-                                  const SizedBox(height: 18),
-                                  if (run.routePoints.length >= 2)
-                                    SizedBox(
-                                      width: 118,
-                                      height: 92,
-                                      child: CustomPaint(
-                                        painter: _PureRouteTracePainter(
-                                          points: run.routePoints,
-                                          color: accentColor,
-                                        ),
-                                      ),
+                        child: LayoutBuilder(
+                          builder: (context, box) {
+                            final h = box.maxHeight;
+                            final w = box.maxWidth;
+                            final distFont = (w * 0.135).clamp(30.0, 44.0).toDouble();
+                            final metricFont = (w * 0.082).clamp(20.0, 27.0).toDouble();
+                            final routeHeight = (h * 0.30).clamp(110.0, 190.0).toDouble();
+
+                            return Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Image.file(_photoFile, fit: BoxFit.cover),
+                                // Balanced top & bottom vignette for crisp legibility
+                                Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.black.withValues(alpha: 0.62),
+                                        Colors.black.withValues(alpha: 0.12),
+                                        Colors.black.withValues(alpha: 0.16),
+                                        Colors.black.withValues(alpha: 0.68),
+                                      ],
+                                      stops: const [0.0, 0.34, 0.66, 1.0],
                                     ),
-                                  const Spacer(),
-                                  SmartAthleticsLockup(
-                                    iconSize: 22,
-                                    fontSize: 17,
-                                    iconColor: accentColor,
-                                    textColor: Colors.white,
                                   ),
-                                  const SizedBox(height: 12),
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      _slogans[_sloganIdx],
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.2,
-                                        shadows: [
-                                          Shadow(
-                                            color: Colors.black54,
-                                            blurRadius: 8,
+                                ),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: w * 0.075,
+                                    vertical: h * 0.052,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      _HeroStatBlock(
+                                        label: 'DISTANCE',
+                                        value:
+                                            '${StridioFormat.distanceKm(run.distanceMeters)} km',
+                                        fontSize: distFont,
+                                      ),
+                                      SizedBox(height: h * 0.026),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: _HeroStatBlock(
+                                              label: 'PACE',
+                                              value:
+                                                  '${StridioFormat.pace(run.avgPaceSecondsPerKm)} /km',
+                                              fontSize: metricFont,
+                                            ),
+                                          ),
+                                          Container(
+                                            width: 1,
+                                            height: metricFont * 1.45,
+                                            color: Colors.white.withValues(alpha: 0.28),
+                                          ),
+                                          Expanded(
+                                            child: _HeroStatBlock(
+                                              label: 'TIME',
+                                              value:
+                                                  _formatVerboseTime(run.movingSeconds),
+                                              fontSize: metricFont,
+                                            ),
                                           ),
                                         ],
                                       ),
-                                    ),
+                                      if (run.caloriesBurned > 0) ...[
+                                        SizedBox(height: h * 0.016),
+                                        Text(
+                                          '${run.caloriesBurned} kcal',
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.88),
+                                            fontSize: (w * 0.044).clamp(13.0, 16.0).toDouble(),
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.4,
+                                            shadows: const [
+                                              Shadow(color: Colors.black54, blurRadius: 8),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                      const Spacer(),
+                                      if (run.routePoints.length >= 2)
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: routeHeight,
+                                          child: CustomPaint(
+                                            painter: _PureRouteTracePainter(
+                                              points: run.routePoints,
+                                              color: accentColor,
+                                            ),
+                                          ),
+                                        ),
+                                      const Spacer(),
+                                      // Bottom-center larger brand lockup (no quotations)
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SmartAthleticsLockup(
+                                            iconSize: (w * 0.095).clamp(26.0, 34.0).toDouble(),
+                                            fontSize: (w * 0.072).clamp(20.0, 26.0).toDouble(),
+                                            iconColor: accentColor,
+                                            textColor: Colors.white,
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            AppConstants.brandWordmark,
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(alpha: 0.78),
+                                              fontSize: (w * 0.042).clamp(12.0, 15.0).toDouble(),
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 0.6,
+                                              shadows: const [
+                                                Shadow(
+                                                  color: Colors.black54,
+                                                  blurRadius: 8,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            ),
-                          ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -313,39 +372,7 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
-              child: GestureDetector(
-                onTap: () => setState(
-                  () => _sloganIdx = (_sloganIdx + 1) % _slogans.length,
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: colors.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(LucideIcons.sparkles, size: 13, color: colors.accent),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Tap to switch vibe: "${_slogans[_sloganIdx]}"',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: colors.primaryText,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               child: Row(
                 children: [
                   Expanded(
@@ -393,34 +420,46 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
   }
 }
 
-class _StatBlock extends StatelessWidget {
-  const _StatBlock({required this.label, required this.value});
+class _HeroStatBlock extends StatelessWidget {
+  const _HeroStatBlock({
+    required this.label,
+    required this.value,
+    required this.fontSize,
+  });
 
   final String label;
   final String value;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           label,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.85),
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-            shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.4,
+            shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
           ),
         ),
-        const SizedBox(height: 1),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-            shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w800,
+              height: 1.05,
+              letterSpacing: -0.6,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 10)],
+            ),
           ),
         ),
       ],
@@ -516,44 +555,79 @@ class _PureRouteTracePainter extends CustomPainter {
     final cosLat = math.cos(((minLat + maxLat) / 2.0) * math.pi / 180.0);
     final spanLng = math.max((maxLng - minLng) * cosLat, 0.0001);
 
-    const pad = 6.0;
+    const pad = 12.0;
     final drawW = size.width - pad * 2;
     final drawH = size.height - pad * 2;
     final scale = math.min(drawW / spanLng, drawH / spanLat);
     final offsetX = (size.width - spanLng * scale) / 2.0;
     final offsetY = (size.height - spanLat * scale) / 2.0;
 
+    const maxDrawPoints = 600;
+    final step = points.length > maxDrawPoints
+        ? (points.length / maxDrawPoints).ceil()
+        : 1;
+
     final path = Path();
-    for (int i = 0; i < points.length; i++) {
+    Offset? startPt;
+    Offset? endPt;
+    for (int i = 0; i < points.length; i += step) {
       final p = points[i];
       final x = offsetX + ((p.lng - minLng) * cosLat) * scale;
       final y = offsetY + (maxLat - p.lat) * scale;
       if (i == 0) {
+        startPt = Offset(x, y);
         path.moveTo(x, y);
       } else {
+        endPt = Offset(x, y);
         path.lineTo(x, y);
       }
     }
+    if ((points.length - 1) % step != 0) {
+      final last = points.last;
+      final x = offsetX + ((last.lng - minLng) * cosLat) * scale;
+      final y = offsetY + (maxLat - last.lat) * scale;
+      endPt = Offset(x, y);
+      path.lineTo(x, y);
+    }
 
-    final glow = Paint()
-      ..color = color.withValues(alpha: 0.32)
+    // Crisp subtle shadow casing instead of heavy neon glow.
+    final shadow = Paint()
+      ..color = Colors.black.withValues(alpha: 0.45)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
+      ..strokeWidth = 6.2
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     final stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
+      ..strokeWidth = 3.8
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    canvas.drawPath(path, glow);
+    canvas.drawPath(path, shadow);
     canvas.drawPath(path, stroke);
+
+    if (startPt != null) {
+      canvas.drawCircle(startPt, 5.5, Paint()..color = Colors.black.withValues(alpha: 0.55));
+      canvas.drawCircle(startPt, 3.6, Paint()..color = Colors.white);
+    }
+    if (endPt != null) {
+      canvas.drawCircle(endPt, 6.2, Paint()..color = Colors.black.withValues(alpha: 0.55));
+      canvas.drawCircle(endPt, 4.2, Paint()..color = color);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _PureRouteTracePainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.points.length != points.length;
+  bool shouldRepaint(covariant _PureRouteTracePainter oldDelegate) {
+    if (oldDelegate.color != color ||
+        oldDelegate.points.length != points.length) {
+      return true;
+    }
+    if (points.isEmpty) return false;
+    return oldDelegate.points.first.lat != points.first.lat ||
+        oldDelegate.points.first.lng != points.first.lng ||
+        oldDelegate.points.last.lat != points.last.lat ||
+        oldDelegate.points.last.lng != points.last.lng;
+  }
 }

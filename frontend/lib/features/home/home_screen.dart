@@ -527,15 +527,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               const SizedBox(height: 18),
                             ],
 
-                            // 4b. Stridio Running Summary Card (Shown ONLY when active or recorded run data exists)
+                            // 4b. Stridio Running Summary Card (Shown ONLY when active or run recorded TODAY)
                             Builder(
                               builder: (context) {
                                 final effectiveSummary =
                                     (localRunSummary?.hasData ?? false)
                                         ? localRunSummary!
                                         : view.runSummary;
-                                if (!activeRun.isActive &&
-                                    !effectiveSummary.hasData) {
+                                final latestDate = effectiveSummary.latestRun?.localDate;
+                                final matchesToday =
+                                    latestDate == null || latestDate == view.localDate;
+                                final hasTodayRun = matchesToday &&
+                                    (effectiveSummary.todayRunsCount > 0 ||
+                                        effectiveSummary.todayDistanceMeters > 0);
+                                if (!activeRun.isActive && !hasTodayRun) {
                                   return const SizedBox.shrink();
                                 }
                                 return Column(
@@ -543,6 +548,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     _DashboardStridioCard(
                                       activeRun: activeRun,
                                       summary: effectiveSummary,
+                                      todayLocalDate: view.localDate,
                                       onOpenRun: () => context.push('/run'),
                                       onOpenCalendar: () =>
                                           context.push('/run/calendar'),
@@ -952,12 +958,14 @@ class _DashboardStridioCard extends StatelessWidget {
   const _DashboardStridioCard({
     required this.activeRun,
     required this.summary,
+    required this.todayLocalDate,
     required this.onOpenRun,
     required this.onOpenCalendar,
   });
 
   final ActiveRunSnapshot activeRun;
   final RunSummaryModel summary;
+  final String todayLocalDate;
   final VoidCallback onOpenRun;
   final VoidCallback onOpenCalendar;
 
@@ -966,6 +974,14 @@ class _DashboardStridioCard extends StatelessWidget {
     final colors = context.evolioColors;
     final isLive = activeRun.isActive;
     final latest = summary.latestRun;
+    final todayLatest =
+        (latest != null && latest.localDate == todayLocalDate) ? latest : null;
+    final avgPaceSeconds = todayLatest != null && todayLatest.avgPaceSecondsPerKm > 0
+        ? todayLatest.avgPaceSecondsPerKm
+        : (summary.todayDistanceMeters > 10 && summary.todayMovingSeconds > 0
+            ? (summary.todayMovingSeconds / (summary.todayDistanceMeters / 1000.0))
+                .round()
+            : 0);
 
     return GestureDetector(
       onTap: isLive ? onOpenRun : onOpenCalendar,
@@ -1079,29 +1095,26 @@ class _DashboardStridioCard extends StatelessWidget {
                 children: [
                   _MiniRunStat(
                     value:
-                        '${StridioFormat.distanceKm(summary.todayDistanceMeters > 0 ? summary.todayDistanceMeters : (latest?.distanceMeters ?? 0))} km',
-                    label: summary.todayDistanceMeters > 0
-                        ? 'Today'
-                        : (latest?.title ?? 'Latest Run'),
+                        '${StridioFormat.distanceKm(summary.todayDistanceMeters)} km',
+                    label: summary.todayRunsCount > 1
+                        ? 'Today (${summary.todayRunsCount})'
+                        : 'Today',
                   ),
                   _MiniRunStat(
-                    value:
-                        '${StridioFormat.distanceKm(summary.monthDistanceMeters)} km',
-                    label: 'This Month (${summary.monthRunsCount})',
+                    value: StridioFormat.duration(summary.todayMovingSeconds),
+                    label: 'Time',
                   ),
-                  if (latest != null)
-                    _MiniRunStat(
-                      value:
-                          '${StridioFormat.pace(latest.avgPaceSecondsPerKm)} /km',
-                      label: 'Avg Pace',
-                    ),
+                  _MiniRunStat(
+                    value: '${StridioFormat.pace(avgPaceSeconds)} /km',
+                    label: 'Avg Pace',
+                  ),
                 ],
               ),
-              if (latest != null && latest.routePoints.length >= 2) ...[
+              if (todayLatest != null && todayLatest.routePoints.length >= 2) ...[
                 const SizedBox(height: 12),
                 StridioRouteMap(
-                  points: latest.routePoints,
-                  height: 108,
+                  points: todayLatest.routePoints,
+                  height: 112,
                   borderRadius: 14,
                   interactive: false,
                 ),

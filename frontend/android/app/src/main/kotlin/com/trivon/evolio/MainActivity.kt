@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val METHOD_CHANNEL = "com.trivon.evolio/stridio"
         private const val EVENT_CHANNEL = "com.trivon.evolio/stridio_events"
+        private const val WIDGET_CHANNEL = "com.trivon.evolio/widget"
         private const val REQ_LOCATION_PERM = 9031
         private const val REQ_BG_LOCATION_PERM = 9032
     }
@@ -150,6 +151,26 @@ class MainActivity : FlutterActivity() {
                             val status = sharePngCard(bytes, fileName, target)
                             result.success(status)
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIDGET_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "updateTasksWidget" -> {
+                        val payload = call.argument<String>("payload")
+                        if (payload.isNullOrEmpty()) {
+                            result.error("INVALID_ARGS", "Missing widget payload", null)
+                        } else {
+                            RemainingTasksWidgetProvider.saveAndRefresh(this, payload)
+                            result.success(true)
+                        }
+                    }
+                    "clearTasksWidget" -> {
+                        RemainingTasksWidgetProvider.clearAndRefresh(this)
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }

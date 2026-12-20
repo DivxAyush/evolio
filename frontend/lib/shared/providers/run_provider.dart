@@ -140,6 +140,7 @@ class RunRepository {
   final Ref _ref;
 
   static const _pendingKey = 'stridio_pending_runs';
+  final Set<String> _inFlightClientRunIds = <String>{};
 
   List<RunModel> getPendingRuns(String userId) {
     final raw = _ref
@@ -160,6 +161,8 @@ class RunRepository {
         );
   }
 
+  /// Saves immediately to local pending storage so the Run Completed / Flex sheet
+  /// opens instantly with zero network wait, then uploads in the background.
   Future<RunModel> saveCompletedRun(RunModel run) async {
     final userId = _ref.read(userProvider)?.id;
     if (userId != null) {
@@ -167,25 +170,31 @@ class RunRepository {
       pending.removeWhere((r) => r.clientRunId == run.clientRunId);
       pending.insert(0, run);
       await _setPendingRuns(userId, pending);
+      _ref.invalidate(runDayRunsProvider(run.localDate));
+      _ref.read(runSummaryProvider.notifier).applyLocalPendingRun(run);
+      _ref.read(runCalendarProvider.notifier).applyLocalPendingRun(run);
+      unawaited(_syncRunInBackground(userId, run));
     }
+    return run;
+  }
 
-    RunModel saved = run;
+  Future<void> _syncRunInBackground(String userId, RunModel run) async {
+    if (_inFlightClientRunIds.contains(run.clientRunId)) return;
+    _inFlightClientRunIds.add(run.clientRunId);
     try {
-      final data = await _ref
+      await _ref
           .read(dioClientProvider)
           .post('/runs', data: run.toApiPayload());
-      saved = RunModel.fromJson(data['run'] as Map<String, dynamic>);
-      if (userId != null) {
-        final pending = [...getPendingRuns(userId)];
-        pending.removeWhere((r) => r.clientRunId == run.clientRunId);
-        await _setPendingRuns(userId, pending);
-      }
+      final pending = [...getPendingRuns(userId)];
+      pending.removeWhere((r) => r.clientRunId == run.clientRunId);
+      await _setPendingRuns(userId, pending);
+      _ref.invalidate(runDayRunsProvider(run.localDate));
+      await refreshAllRunViews();
     } catch (_) {
-      // Offline or transient network error — remains safely queued in local cache
+      // Offline or transient network error — remains safely queued locally.
+    } finally {
+      _inFlightClientRunIds.remove(run.clientRunId);
     }
-
-    await refreshAllRunViews();
-    return saved;
   }
 
   Future<void> syncPendingRuns() async {
@@ -196,19 +205,25 @@ class RunRepository {
     final pending = getPendingRuns(userId);
     if (pending.isEmpty) return;
 
-    final remaining = <RunModel>[];
     bool syncedAny = false;
     for (final run in pending) {
+      if (_inFlightClientRunIds.contains(run.clientRunId)) continue;
+      _inFlightClientRunIds.add(run.clientRunId);
       try {
         await _ref
             .read(dioClientProvider)
             .post('/runs', data: run.toApiPayload());
+        final latestPending = [...getPendingRuns(userId)];
+        latestPending.removeWhere((r) => r.clientRunId == run.clientRunId);
+        await _setPendingRuns(userId, latestPending);
+        _ref.invalidate(runDayRunsProvider(run.localDate));
         syncedAny = true;
       } catch (_) {
-        remaining.add(run);
+        // Keep in pending queue for next sync attempt.
+      } finally {
+        _inFlightClientRunIds.remove(run.clientRunId);
       }
     }
-    await _setPendingRuns(userId, remaining);
     if (syncedAny) {
       await refreshAllRunViews();
     }
@@ -216,10 +231,16 @@ class RunRepository {
 
   Future<void> deleteRun(RunModel run) async {
     final userId = _ref.read(userProvider)?.id;
-    if (run.isPendingSync && userId != null) {
+    if (userId != null) {
       final pending = [...getPendingRuns(userId)];
-      pending.removeWhere((r) => r.clientRunId == run.clientRunId);
-      await _setPendingRuns(userId, pending);
+      final hadPending = pending.any((r) => r.clientRunId == run.clientRunId);
+      if (hadPending) {
+        pending.removeWhere((r) => r.clientRunId == run.clientRunId);
+        await _setPendingRuns(userId, pending);
+      }
+      if (!run.isPendingSync || (run.id.isNotEmpty && run.id != run.clientRunId)) {
+        await _ref.read(dioClientProvider).delete('/runs/${run.id}');
+      }
     } else {
       await _ref.read(dioClientProvider).delete('/runs/${run.id}');
     }
@@ -296,6 +317,14 @@ class RunSummaryNotifier extends AsyncNotifier<RunSummaryModel> {
       }
     }
 
+    final sortedPending = [...pending]
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    final newestPending = sortedPending.first;
+    final latestRun = (remote.latestRun == null ||
+            newestPending.startedAt.isAfter(remote.latestRun!.startedAt))
+        ? newestPending
+        : remote.latestRun;
+
     return RunSummaryModel(
       hasData: true,
       todayDistanceMeters: todayDist,
@@ -304,7 +333,42 @@ class RunSummaryNotifier extends AsyncNotifier<RunSummaryModel> {
       monthDistanceMeters: monthDist,
       monthMovingSeconds: monthMoving,
       monthRunsCount: monthCount,
-      latestRun: pending.first,
+      latestRun: latestRun,
+    );
+  }
+
+  void applyLocalPendingRun(RunModel run) {
+    final current = state.valueOrNull ?? RunSummaryModel.empty;
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final monthPrefix = todayIso.substring(0, 7);
+    final isToday = run.localDate == todayIso;
+    final isThisMonth = run.localDate.startsWith(monthPrefix);
+    final latest = current.latestRun;
+    final currentTodayIsFresh = latest == null || latest.localDate == todayIso;
+    final baseTodayDist = currentTodayIsFresh ? current.todayDistanceMeters : 0;
+    final baseTodayMov = currentTodayIsFresh ? current.todayMovingSeconds : 0;
+    final baseTodayCount = currentTodayIsFresh ? current.todayRunsCount : 0;
+    final currentMonthIsFresh =
+        latest == null || latest.localDate.startsWith(monthPrefix);
+    final baseMonthDist = currentMonthIsFresh ? current.monthDistanceMeters : 0;
+    final baseMonthMov = currentMonthIsFresh ? current.monthMovingSeconds : 0;
+    final baseMonthCount = currentMonthIsFresh ? current.monthRunsCount : 0;
+
+    state = AsyncValue.data(
+      RunSummaryModel(
+        hasData: true,
+        todayDistanceMeters: baseTodayDist + (isToday ? run.distanceMeters : 0),
+        todayMovingSeconds: baseTodayMov + (isToday ? run.movingSeconds : 0),
+        todayRunsCount: baseTodayCount + (isToday ? 1 : 0),
+        monthDistanceMeters:
+            baseMonthDist + (isThisMonth ? run.distanceMeters : 0),
+        monthMovingSeconds:
+            baseMonthMov + (isThisMonth ? run.movingSeconds : 0),
+        monthRunsCount: baseMonthCount + (isThisMonth ? 1 : 0),
+        latestRun: run,
+      ),
     );
   }
 
@@ -439,6 +503,52 @@ class RunCalendarNotifier extends AsyncNotifier<RunCalendarModel> {
         avgPaceSecondsPerKm: km > 0.01 ? (totalMov / km).round() : 0,
       ),
       days: updatedDays,
+    );
+  }
+
+  void applyLocalPendingRun(RunModel run) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final prefix =
+        '${current.year.toString().padLeft(4, '0')}-${current.month.toString().padLeft(2, '0')}';
+    if (!run.localDate.startsWith(prefix)) return;
+
+    final updatedDays = current.days.map((d) {
+      if (d.localDate != run.localDate) return d;
+      final dist = d.distanceMeters + run.distanceMeters;
+      final mov = d.movingSeconds + run.movingSeconds;
+      final km = dist / 1000.0;
+      return RunCalendarDay(
+        localDate: d.localDate,
+        isToday: d.isToday,
+        isFuture: d.isFuture,
+        hasRun: true,
+        runsCount: d.runsCount + 1,
+        distanceMeters: dist,
+        movingSeconds: mov,
+        caloriesBurned: d.caloriesBurned + run.caloriesBurned,
+        avgPaceSecondsPerKm: km > 0.01 ? (mov / km).round() : 0,
+      );
+    }).toList();
+
+    final totalDist = current.monthTotals.distanceMeters + run.distanceMeters;
+    final totalMov = current.monthTotals.movingSeconds + run.movingSeconds;
+    final km = totalDist / 1000.0;
+
+    state = AsyncValue.data(
+      RunCalendarModel(
+        year: current.year,
+        month: current.month,
+        todayLocalDate: current.todayLocalDate,
+        monthTotals: RunCalendarMonthTotals(
+          runsCount: current.monthTotals.runsCount + 1,
+          distanceMeters: totalDist,
+          movingSeconds: totalMov,
+          caloriesBurned: current.monthTotals.caloriesBurned + run.caloriesBurned,
+          avgPaceSecondsPerKm: km > 0.01 ? (totalMov / km).round() : 0,
+        ),
+        days: updatedDays,
+      ),
     );
   }
 

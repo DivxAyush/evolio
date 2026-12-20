@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/notifications/local_notification_service.dart';
+import '../../core/services/home_widget_service.dart';
 import '../models/user_model.dart';
 import 'core_providers.dart';
 
@@ -293,6 +295,7 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<void> _cleanupOnSignOut() async {
     final userId = state.user?.id;
     await ref.read(localNotificationServiceProvider).cancelAll();
+    unawaited(HomeWidgetService.clear());
     await ref.read(secureStorageServiceProvider).clearSession();
     await ref.read(localPreferencesServiceProvider).clearUserScopedData(userId);
     state = state.copyWith(

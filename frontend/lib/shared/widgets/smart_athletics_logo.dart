@@ -33,7 +33,7 @@ class _SmartAthleticsLogoPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.135
+      ..strokeWidth = w * 0.082
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 

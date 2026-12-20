@@ -29,14 +29,102 @@ class StridioRouteMap extends StatefulWidget {
 class _StridioRouteMapState extends State<StridioRouteMap> {
   final MapController _mapController = MapController();
   bool _mapReady = false;
+  bool _userPannedAway = false;
 
-  List<LatLng> get _latLngs =>
-      widget.points.map((p) => LatLng(p.lat, p.lng)).toList();
+  // Cached projected coordinates & camera fit so 1Hz run timer ticks don't
+  // re-allocate thousands of LatLng objects or recompute bounds unnecessarily.
+  int _cachedSourceCount = -1;
+  double _cachedFirstLat = 0;
+  double _cachedFirstLng = 0;
+  double _cachedLastLat = 0;
+  double _cachedLastLng = 0;
+  bool _cachedIsMini = false;
+  List<LatLng> _cachedPoints = const [];
+  CameraFit? _cachedFit;
 
-  LatLng get _initialCenter {
-    if (_latLngs.isNotEmpty) return _latLngs.last;
+  // Soft refined athletic lime — crisp on dark map tiles without harsh neon glare.
+  static const Color _routeColor = Color(0xFFB3E362);
+
+  List<LatLng> _syncCache() {
+    final src = widget.points;
+    final isMini = widget.height < 150;
+    final len = src.length;
+    final firstLat = len > 0 ? src.first.lat : 0.0;
+    final firstLng = len > 0 ? src.first.lng : 0.0;
+    final lastLat = len > 0 ? src.last.lat : 0.0;
+    final lastLng = len > 0 ? src.last.lng : 0.0;
+
+    if (len == _cachedSourceCount &&
+        isMini == _cachedIsMini &&
+        firstLat == _cachedFirstLat &&
+        firstLng == _cachedFirstLng &&
+        lastLat == _cachedLastLat &&
+        lastLng == _cachedLastLng) {
+      return _cachedPoints;
+    }
+
+    _cachedSourceCount = len;
+    _cachedIsMini = isMini;
+    _cachedFirstLat = firstLat;
+    _cachedFirstLng = firstLng;
+    _cachedLastLat = lastLat;
+    _cachedLastLng = lastLng;
+
+    if (len == 0) {
+      _cachedPoints = const [];
+      _cachedFit = null;
+      return _cachedPoints;
+    }
+
+    // Light stride downsampling on dense mini-maps keeps polyline rendering snappy
+    // while always keeping the exact start and end coordinates.
+    const maxMiniPoints = 200;
+    final step = isMini && len > maxMiniPoints ? (len / maxMiniPoints).ceil() : 1;
+    final list = <LatLng>[];
+    for (int i = 0; i < len; i += step) {
+      list.add(LatLng(src[i].lat, src[i].lng));
+    }
+    if ((len - 1) % step != 0) {
+      list.add(LatLng(src.last.lat, src.last.lng));
+    }
+
+    _cachedPoints = list;
+    _cachedFit = _hasSpan(list)
+        ? CameraFit.bounds(
+            bounds: LatLngBounds.fromPoints(list),
+            padding: _fitPadding,
+            maxZoom: 17.0,
+          )
+        : null;
+    return _cachedPoints;
+  }
+
+  bool _hasSpan(List<LatLng> pts) {
+    if (pts.length < 2) return false;
+    final first = pts.first;
+    return pts.any(
+      (p) =>
+          (p.latitude - first.latitude).abs() > 1e-6 ||
+          (p.longitude - first.longitude).abs() > 1e-6,
+    );
+  }
+
+  EdgeInsets get _fitPadding => widget.height < 140
+      ? const EdgeInsets.symmetric(horizontal: 20, vertical: 14)
+      : widget.height < 200
+          ? const EdgeInsets.all(22)
+          : const EdgeInsets.all(30);
+
+  LatLng _computeInitialCenter(List<LatLng> pts) {
+    if (pts.isNotEmpty) return pts.last;
     if (widget.centerOverride != null) return widget.centerOverride!;
     return const LatLng(28.6139, 77.2090);
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
   }
 
   @override
@@ -44,180 +132,243 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
     super.didUpdateWidget(oldWidget);
     if (!_mapReady) return;
 
-    if (widget.followLatest && _latLngs.isNotEmpty) {
-      _mapController.move(_latLngs.last, _mapController.camera.zoom);
-    } else if (!widget.followLatest &&
-        widget.points.length != oldWidget.points.length &&
-        _latLngs.length >= 2) {
-      _fitRouteBounds();
-    } else if (_latLngs.isEmpty &&
+    final pts = _syncCache();
+
+    if (widget.followLatest && !oldWidget.followLatest) {
+      _userPannedAway = false;
+    }
+
+    if (widget.followLatest) {
+      final latestChanged = oldWidget.points.isEmpty ||
+          widget.points.isEmpty ||
+          widget.points.last.lat != oldWidget.points.last.lat ||
+          widget.points.last.lng != oldWidget.points.last.lng;
+      // Only follow automatically while user has NOT manually dragged the map.
+      if (!_userPannedAway && latestChanged && pts.isNotEmpty) {
+        try {
+          _mapController.move(pts.last, _mapController.camera.zoom);
+        } catch (_) {}
+      }
+      return;
+    }
+
+    if (widget.points.length != oldWidget.points.length && pts.isNotEmpty) {
+      _fitRouteBounds(pts);
+    } else if (pts.isEmpty &&
         widget.centerOverride != null &&
         widget.centerOverride != oldWidget.centerOverride) {
-      _mapController.move(widget.centerOverride!, 15.8);
+      try {
+        _mapController.move(widget.centerOverride!, 15.8);
+      } catch (_) {}
     }
   }
 
-  void _fitRouteBounds() {
-    if (_latLngs.length < 2) return;
-    final bounds = LatLngBounds.fromPoints(_latLngs);
+  void _fitRouteBounds([List<LatLng>? overridePts]) {
+    final pts = overridePts ?? _syncCache();
+    if (pts.isEmpty) return;
+    final fit = _cachedFit;
     try {
-      _mapController.fitCamera(
-        CameraFit.bounds(
-          bounds: bounds,
-          padding: const EdgeInsets.all(28),
-          maxZoom: 17.5,
-        ),
-      );
+      if (fit != null) {
+        _mapController.fitCamera(fit);
+      } else {
+        _mapController.move(pts.last, 16.0);
+      }
     } catch (_) {}
+  }
+
+  void _recenter() {
+    final pts = _syncCache();
+    if (widget.followLatest) {
+      if (_userPannedAway) {
+        setState(() => _userPannedAway = false);
+      }
+      final target = pts.isNotEmpty ? pts.last : widget.centerOverride;
+      if (target != null) {
+        try {
+          _mapController.move(
+            target,
+            _mapController.camera.zoom < 14.5 ? 16.0 : _mapController.camera.zoom,
+          );
+        } catch (_) {}
+      }
+      return;
+    }
+    _fitRouteBounds(pts);
   }
 
   @override
   Widget build(BuildContext context) {
-    final pts = _latLngs;
+    final pts = _syncCache();
+    final isMini = widget.height < 150;
+    final initialFit = widget.followLatest ? null : _cachedFit;
+    final showRecenter = widget.interactive &&
+        (pts.length >= 2 || (widget.followLatest && pts.isNotEmpty));
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(widget.borderRadius),
       child: Container(
         height: widget.height,
         width: double.infinity,
-        color: const Color(0xFF0C0E10),
+        color: const Color(0xFF111417),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const CustomPaint(painter: _DarkTacticalGridPainter()),
-            FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter: _initialCenter,
-                initialZoom: pts.length >= 2 ? 15.5 : 15.8,
-                backgroundColor: Colors.transparent,
-                interactionOptions: InteractionOptions(
-                  flags: widget.interactive
-                      ? InteractiveFlag.all & ~InteractiveFlag.rotate
-                      : InteractiveFlag.none,
-                ),
-                onMapReady: () {
-                  _mapReady = true;
-                  if (!widget.followLatest && pts.length >= 2) {
-                    _fitRouteBounds();
-                  }
-                },
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.trivon.evolio',
+            const CustomPaint(painter: _SubtleMapBackdropPainter()),
+            RepaintBoundary(
+              child: FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter: _computeInitialCenter(pts),
+                  initialZoom: 15.8,
+                  initialCameraFit: initialFit,
+                  minZoom: 3,
                   maxZoom: 19,
-                  tileBuilder: (context, tileWidget, tile) {
-                    return ColorFiltered(
-                      colorFilter: const ColorFilter.matrix([
-                        -0.166, -0.558, -0.056, 0, 210,
-                        -0.166, -0.558, -0.056, 0, 214,
-                        -0.166, -0.558, -0.056, 0, 220,
-                        0,      0,      0,      1, 0,
-                      ]),
-                      child: tileWidget,
-                    );
-                  },
-                  errorTileCallback: (tile, error, stackTrace) {},
-                ),
-                if (pts.length >= 2)
-                  PolylineLayer(
-                    polylines: [
-                      Polyline(
-                        points: pts,
-                        color: EvolioColors.limeGreen.withValues(alpha: 0.28),
-                        strokeWidth: 11,
-                      ),
-                      Polyline(
-                        points: pts,
-                        color: EvolioColors.limeGreen,
-                        strokeWidth: 4.5,
-                      ),
-                    ],
+                  backgroundColor: Colors.transparent,
+                  interactionOptions: InteractionOptions(
+                    flags: widget.interactive
+                        ? InteractiveFlag.all & ~InteractiveFlag.rotate
+                        : InteractiveFlag.none,
                   ),
-                if (pts.isNotEmpty)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: pts.first,
-                        width: 14,
-                        height: 14,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: EvolioColors.matteBlack,
-                              width: 2.5,
-                            ),
-                          ),
+                  onPositionChanged: (camera, hasGesture) {
+                    if (hasGesture && widget.followLatest && !_userPannedAway) {
+                      setState(() => _userPannedAway = true);
+                    }
+                  },
+                  onMapReady: () {
+                    _mapReady = true;
+                    // Re-fit after first layout pass so mini-maps inside sheets/lists
+                    // always settle on exact route bounds without clipping.
+                    if (!widget.followLatest && pts.isNotEmpty) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _fitRouteBounds();
+                      });
+                    }
+                  },
+                ),
+                children: [
+                  TileLayer(
+                    // Native dark vector-styled raster tiles (no API key, no harsh
+                    // ColorFilter inversion) with @2x retina tiles on high-DPI phones.
+                    urlTemplate:
+                        'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+                    subdomains: const ['a', 'b', 'c', 'd'],
+                    userAgentPackageName: 'com.trivon.evolio',
+                    retinaMode: RetinaMode.isHighDensity(context),
+                    maxZoom: 19,
+                    maxNativeZoom: 19,
+                    keepBuffer: isMini ? 1 : 2,
+                    panBuffer: isMini ? 0 : 1,
+                    tileDisplay: const TileDisplay.fadeIn(
+                      duration: Duration(milliseconds: 180),
+                    ),
+                    evictErrorTileStrategy:
+                        EvictErrorTileStrategy.notVisibleRespectMargin,
+                    errorTileCallback: (tile, error, stackTrace) {},
+                  ),
+                  if (pts.length >= 2)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: pts,
+                          color: _routeColor,
+                          strokeWidth: isMini ? 2.5 : 3.2,
+                          borderColor: Colors.black.withValues(alpha: 0.65),
+                          borderStrokeWidth: isMini ? 1.4 : 1.8,
+                          strokeCap: StrokeCap.round,
+                          strokeJoin: StrokeJoin.round,
                         ),
-                      ),
-                      if (pts.length >= 2 || widget.followLatest)
+                      ],
+                    ),
+                  if (pts.isNotEmpty)
+                    MarkerLayer(
+                      markers: [
                         Marker(
-                          point: pts.last,
-                          width: 20,
-                          height: 20,
+                          point: pts.first,
+                          width: isMini ? 9 : 11,
+                          height: isMini ? 9 : 11,
                           child: Container(
                             decoration: BoxDecoration(
-                              color: EvolioColors.limeGreen,
+                              color: Colors.white,
                               shape: BoxShape.circle,
                               border: Border.all(
                                 color: EvolioColors.matteBlack,
-                                width: 3,
+                                width: 2,
                               ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: EvolioColors.limeGreen
-                                      .withValues(alpha: 0.6),
-                                  blurRadius: 10,
+                            ),
+                          ),
+                        ),
+                        if (pts.length >= 2 || widget.followLatest)
+                          Marker(
+                            point: pts.last,
+                            width: isMini ? 12 : 15,
+                            height: isMini ? 12 : 15,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: _routeColor,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: EvolioColors.matteBlack,
+                                  width: 2.2,
                                 ),
-                              ],
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.45),
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    )
+                  else if (widget.centerOverride != null)
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: widget.centerOverride!,
+                          width: 14,
+                          height: 14,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: _routeColor,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: EvolioColors.matteBlack,
+                                width: 2.2,
+                              ),
                             ),
                           ),
                         ),
-                    ],
-                  )
-                else if (widget.centerOverride != null)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: widget.centerOverride!,
-                        width: 18,
-                        height: 18,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: EvolioColors.limeGreen,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: EvolioColors.matteBlack,
-                              width: 2.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
+                      ],
+                    ),
+                ],
+              ),
             ),
-            if (widget.interactive && pts.length >= 2)
+            if (showRecenter)
               Positioned(
                 right: 10,
                 bottom: 10,
                 child: Material(
-                  color: EvolioColors.matteBlack.withValues(alpha: 0.85),
-                  shape: const CircleBorder(),
+                  color: EvolioColors.matteBlack.withValues(alpha: 0.88),
+                  shape: CircleBorder(
+                    side: BorderSide(
+                      color: widget.followLatest && _userPannedAway
+                          ? _routeColor.withValues(alpha: 0.65)
+                          : Colors.white.withValues(alpha: 0.14),
+                      width: 1,
+                    ),
+                  ),
                   child: InkWell(
                     customBorder: const CircleBorder(),
-                    onTap: _fitRouteBounds,
-                    child: const Padding(
-                      padding: EdgeInsets.all(9),
+                    onTap: _recenter,
+                    child: Padding(
+                      padding: const EdgeInsets.all(9),
                       child: Icon(
                         Icons.my_location_rounded,
                         size: 18,
-                        color: EvolioColors.limeGreen,
+                        color: widget.followLatest && !_userPannedAway
+                            ? Colors.white.withValues(alpha: 0.65)
+                            : _routeColor,
                       ),
                     ),
                   ),
@@ -230,20 +381,19 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
   }
 }
 
-class _DarkTacticalGridPainter extends CustomPainter {
-  const _DarkTacticalGridPainter();
+class _SubtleMapBackdropPainter extends CustomPainter {
+  const _SubtleMapBackdropPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final minorPaint = Paint()
-      ..color = const Color(0xFF171B1F)
-      ..strokeWidth = 0.7;
-    const step = 28.0;
-    for (double x = 0; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), minorPaint);
-    }
-    for (double y = 0; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), minorPaint);
+    final dotPaint = Paint()
+      ..color = const Color(0xFF1E2329)
+      ..style = PaintingStyle.fill;
+    const step = 24.0;
+    for (double x = step * 0.5; x < size.width; x += step) {
+      for (double y = step * 0.5; y < size.height; y += step) {
+        canvas.drawCircle(Offset(x, y), 0.9, dotPaint);
+      }
     }
   }
 

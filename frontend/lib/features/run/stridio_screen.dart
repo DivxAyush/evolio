@@ -94,65 +94,18 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
   }
 
   Future<void> _finishRun(ActiveRunSnapshot snap) async {
-    final titleController = TextEditingController();
-    final shouldSave = await AppBottomSheet.show<bool>(
+    if (_saving) return;
+    final result = await AppBottomSheet.show<({bool save, String title})>(
       context: context,
-      builder: (ctx) => AppBottomSheet(
-        title: 'Finish Run',
-        maxHeightFactor: 0.56,
-        stickyFooter: Row(
-          children: [
-            Expanded(
-              child: SecondaryButton(
-                label: 'Keep Running',
-                onPressed: () => Navigator.of(ctx).pop(false),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: PrimaryButton(
-                label: 'Save Run',
-                isLoading: _saving,
-                onPressed: () => Navigator.of(ctx).pop(true),
-              ),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${StridioFormat.distanceKm(snap.distanceMeters)} km · ${StridioFormat.duration(snap.movingSeconds)} · ${StridioFormat.pace(snap.avgPaceSecondsPerKm)} /km',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              snap.distanceMeters < 15
-                  ? 'Distance is very short (<15m). Only runs >= 15m are saved to history.'
-                  : 'Saves locally offline and syncs to your Smart Athletics calendar.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 14),
-            AppTextField(
-              label: 'Run title (optional)',
-              controller: titleController,
-              hintText: 'Morning Stride',
-              maxLength: 80,
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _FinishRunConfirmSheet(snap: snap),
     );
 
-    if (shouldSave != true || !mounted) {
-      titleController.dispose();
-      return;
-    }
+    if (result == null || !result.save || !mounted) return;
 
     setState(() => _saving = true);
     try {
       final saved = await ref.read(activeRunProvider.notifier).finishAndSaveRun(
-            customTitle: titleController.text,
+            customTitle: result.title,
           );
       if (!mounted) return;
       if (saved == null) {
@@ -161,11 +114,11 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
               content: Text('Run too short to save (<15m distance).')),
         );
       } else {
+        setState(() => _saving = false);
         await _showRunCompletedSheet(saved);
       }
     } finally {
-      titleController.dispose();
-      if (mounted) setState(() => _saving = false);
+      if (mounted && _saving) setState(() => _saving = false);
     }
   }
 
@@ -729,6 +682,76 @@ class _RunMetricTile extends StatelessWidget {
               ),
         ),
       ],
+    );
+  }
+}
+
+class _FinishRunConfirmSheet extends StatefulWidget {
+  const _FinishRunConfirmSheet({required this.snap});
+
+  final ActiveRunSnapshot snap;
+
+  @override
+  State<_FinishRunConfirmSheet> createState() => _FinishRunConfirmSheetState();
+}
+
+class _FinishRunConfirmSheetState extends State<_FinishRunConfirmSheet> {
+  final TextEditingController _titleController = TextEditingController();
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final snap = widget.snap;
+    return AppBottomSheet(
+      title: 'Finish Run',
+      maxHeightFactor: 0.56,
+      stickyFooter: Row(
+        children: [
+          Expanded(
+            child: SecondaryButton(
+              label: 'Keep Running',
+              onPressed: () =>
+                  Navigator.of(context).pop((save: false, title: '')),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: PrimaryButton(
+              label: 'Save Run',
+              onPressed: () => Navigator.of(context)
+                  .pop((save: true, title: _titleController.text)),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${StridioFormat.distanceKm(snap.distanceMeters)} km · ${StridioFormat.duration(snap.movingSeconds)} · ${StridioFormat.pace(snap.avgPaceSecondsPerKm)} /km',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            snap.distanceMeters < 15 && snap.movingSeconds < 5
+                ? 'Distance is very short (<15m). Only runs >= 15m are saved to history.'
+                : 'Saves instantly offline and syncs to your Smart Athletics calendar.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 14),
+          AppTextField(
+            label: 'Run title (optional)',
+            controller: _titleController,
+            hintText: 'Morning Stride',
+            maxLength: 80,
+          ),
+        ],
+      ),
     );
   }
 }

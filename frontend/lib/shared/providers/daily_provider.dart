@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/notifications/local_notification_service.dart';
+import '../../core/services/home_widget_service.dart';
 import '../models/daily_model.dart';
 import '../models/task_model.dart';
 import 'auth_provider.dart';
@@ -31,6 +32,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       final cached = prefs.getCachedDailySnapshot(auth.user!.id);
       if (cached != null) {
         final cachedView = DailyViewModel.fromJson(cached);
+        unawaited(HomeWidgetService.syncDailyTasks(cachedView));
         unawaited(_reconcileLocalReminders(cachedView));
         unawaited(silentRefresh());
         return cachedView;
@@ -48,6 +50,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         await prefs.cacheDailySnapshot(userId, data);
       }
       final view = DailyViewModel.fromJson(data);
+      unawaited(HomeWidgetService.syncDailyTasks(view));
       await _reconcileLocalReminders(view);
       return view;
     } catch (e) {
@@ -56,6 +59,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         final cached = prefs.getCachedDailySnapshot(userId);
         if (cached != null) {
           final cachedView = DailyViewModel.fromJson(cached, isStaleCache: true);
+          unawaited(HomeWidgetService.syncDailyTasks(cachedView));
           await _reconcileLocalReminders(cachedView);
           return cachedView;
         }
@@ -178,13 +182,13 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       );
     }
 
-    state = AsyncValue.data(
-      current.copyWith(
-        tasks: updatedTasks,
-        progress: optimisticProgress,
-        nutritionSummary: updatedNutrition,
-      ),
+    final optimisticView = current.copyWith(
+      tasks: updatedTasks,
+      progress: optimisticProgress,
+      nutritionSummary: updatedNutrition,
     );
+    state = AsyncValue.data(optimisticView);
+    unawaited(HomeWidgetService.syncDailyTasks(optimisticView));
 
     try {
       await ref.read(dioClientProvider).put(
@@ -236,6 +240,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
     } catch (e) {
       state = AsyncValue.data(previousState);
+      unawaited(HomeWidgetService.syncDailyTasks(previousState));
       rethrow;
     } finally {
       _inFlightTaskIds.remove(taskId);
