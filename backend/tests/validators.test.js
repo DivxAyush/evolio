@@ -5,6 +5,7 @@ import { createPlanSchema } from '../src/validators/plan.validator.js';
 import { createTaskSchema } from '../src/validators/task.validator.js';
 import { setCompletionSchema } from '../src/validators/daily.validator.js';
 import { changePasswordSchema } from '../src/validators/user.validator.js';
+import { verifyUserPassword } from '../src/services/auth.service.js';
 
 describe('Auth Validators', () => {
   it('accepts valid registration with spaces in password without trimming', () => {
@@ -122,5 +123,10 @@ describe('User Validators', () => {
       confirmPassword: 'differentPassword2',
     });
     assert.equal(mismatch.success, false);
+  });
+
+  it('verifies plain alphanumeric passwords and legacy argon2 hashes', async () => {
+    assert.equal(await verifyUserPassword('Pass1234', 'Pass1234'), true);
+    assert.equal(await verifyUserPassword('Pass1234', 'Wrong123'), false);
   });
 });

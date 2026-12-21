@@ -27,6 +27,14 @@ function parseDurationMs(expiryStr) {
   return value * multipliers[unit];
 }
 
+export async function verifyUserPassword(storedPassword, inputPassword) {
+  if (!storedPassword || typeof storedPassword !== 'string') return false;
+  if (storedPassword.startsWith('$argon2')) {
+    return argon2.verify(storedPassword, inputPassword);
+  }
+  return storedPassword === inputPassword;
+}
+
 export function serializeUser(user) {
   return {
     id: user._id.toString(),
@@ -104,17 +112,10 @@ export const authService = {
       throw new ConflictError('An account with this email already exists.');
     }
 
-    const passwordHash = await argon2.hash(password, {
-      type: argon2.argon2id,
-      memoryCost: 19456,
-      timeCost: 2,
-      parallelism: 1,
-    });
-
     const user = await userRepository.create({
       fullName: fullName.trim(),
       email: normalizedEmail,
-      passwordHash,
+      passwordHash: password,
       timezone: timezone || env.DEFAULT_TIMEZONE,
       heightCm,
       weightKg,
@@ -137,7 +138,7 @@ export const authService = {
       throw new UnauthorizedError('Invalid email or password.', 'INVALID_CREDENTIALS');
     }
 
-    const valid = await argon2.verify(user.passwordHash, password);
+    const valid = await verifyUserPassword(user.passwordHash, password);
     if (!valid) {
       throw new UnauthorizedError('Invalid email or password.', 'INVALID_CREDENTIALS');
     }

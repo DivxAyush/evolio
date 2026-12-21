@@ -1,4 +1,3 @@
-import argon2 from 'argon2';
 import { Achievement } from '../models/Achievement.js';
 import { DailyTask } from '../models/DailyTask.js';
 import { FoodLog } from '../models/FoodLog.js';
@@ -8,7 +7,7 @@ import { TaskVersion } from '../models/TaskVersion.js';
 import { planRepository } from '../repositories/plan.repository.js';
 import { refreshTokenRepository, userRepository } from '../repositories/user.repository.js';
 import { NotFoundError, UnauthorizedError } from '../utils/errors.js';
-import { serializeUser } from './auth.service.js';
+import { serializeUser, verifyUserPassword } from './auth.service.js';
 import { mediaService } from './media.service.js';
 
 export const userService = {
@@ -98,14 +97,7 @@ export const userService = {
     const user = await userRepository.findById(userId);
     if (!user) throw new NotFoundError('User not found.');
 
-    const newHash = await argon2.hash(newPassword, {
-      type: argon2.argon2id,
-      memoryCost: 19456,
-      timeCost: 2,
-      parallelism: 1,
-    });
-
-    await userRepository.updateById(userId, { $set: { passwordHash: newHash } });
+    await userRepository.updateById(userId, { $set: { passwordHash: newPassword } });
     await refreshTokenRepository.revokeAllForUser(userId);
   },
 
@@ -113,7 +105,7 @@ export const userService = {
     const user = await userRepository.findById(userId, '+passwordHash');
     if (!user) throw new NotFoundError('User not found.');
 
-    const valid = await argon2.verify(user.passwordHash, password);
+    const valid = await verifyUserPassword(user.passwordHash, password);
     if (!valid) {
       throw new UnauthorizedError('Password confirmation failed.', 'INVALID_PASSWORD');
     }

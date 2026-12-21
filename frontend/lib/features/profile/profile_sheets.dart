@@ -522,7 +522,7 @@ class PrivacyPolicySheet extends StatelessWidget {
           const _PolicySection(
             title: '1. Information We Collect',
             body:
-                '• Account Data: Your full name, email address, and timezone. Passwords are never stored in plain text — they are salted and hashed with Argon2id.\n'
+                '• Account Data: Your full name, email address, account credentials, and timezone.\n'
                 '• Wellness & Routine Data: Your personal plans, daily habits, completion history, meal entries, and optional body metrics (height, weight, age, gender, and fitness goal) used solely to compute your daily targets.',
           ),
           const _PolicySection(
