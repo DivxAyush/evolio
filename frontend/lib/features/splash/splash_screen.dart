@@ -194,7 +194,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       statusBarIconBrightness: Brightness.light,
       statusBarBrightness: Brightness.dark,
     );
-    final isWaiting = _introDone && !_bootstrapDone && _error == null;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
@@ -392,29 +391,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (isWaiting) ...[
-                        AnimatedBuilder(
-                          animation: _pulseController,
-                          builder: (context, _) {
-                            final opacity =
-                                0.48 + _pulseController.value * 0.42;
-                            return Opacity(
-                              opacity: opacity,
-                              child: Text(
-                                'Preparing your routine...',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelSmall
-                                    ?.copyWith(
-                                      color: EvolioColors.limeGreen,
-                                      letterSpacing: 0.3,
-                                    ),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 10),
-                      ],
                       AnimatedBuilder(
                         animation: _introController,
                         builder: (context, child) {
