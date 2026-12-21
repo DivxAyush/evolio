@@ -52,10 +52,25 @@ class _EvolioMarkPainter extends CustomPainter {
     Offset pt(double nx, double ny) =>
         Offset(pad + (nx / 100.0) * drawSize, pad + (ny / 100.0) * drawSize);
 
+    final isLime = color.toARGB32() == const Color(0xFFCDF953).toARGB32() ||
+        color.toARGB32() == const Color(0xFFC5FA78).toARGB32();
+
     final paint = Paint()
-      ..color = color
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
+    if (isLime) {
+      paint.shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0xFFDEFF5A),
+          Color(0xFFA8F518),
+          Color(0xFF7CE600),
+        ],
+      ).createShader(Rect.fromLTWH(pad, pad, drawSize, drawSize));
+    } else {
+      paint.color = color;
+    }
 
     // Head circle
     canvas.drawCircle(pt(40.8, 8.8), (8.8 / 100.0) * drawSize, paint);

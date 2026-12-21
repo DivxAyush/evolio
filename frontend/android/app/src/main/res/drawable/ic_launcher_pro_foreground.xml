@@ -1,45 +1,103 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Evolio green mark shifted slightly upward to leave clean room for PRO badge -->
-    <group
-        android:translateX="10.8"
-        android:translateY="4.2"
-        android:scaleX="0.80"
-        android:scaleY="0.80">
-        <path
-            android:fillColor="#CDF953"
-            android:pathData="M49.77,31.00 A4.05,4.05 0 1,0 49.77,39.10 A4.05,4.05 0 1,0 49.77,31.00 Z" />
-        <path
-            android:fillColor="#CDF953"
-            android:pathData="M43.33,41.81 L77.00,41.81 L72.03,48.11 L48.30,48.11 L43.60,54.60 L49.31,54.60 L31.28,77.00 L39.19,58.60 L31.00,58.60 Z" />
-        <path
-            android:fillColor="#CDF953"
-            android:pathData="M58.23,53.54 L67.62,53.54 L61.77,60.72 L52.39,60.72 Z" />
-        <path
-            android:fillColor="#CDF953"
-            android:pathData="M50.09,63.43 L59.52,63.43 L53.54,70.74 L44.11,70.74 Z" />
-    </group>
+    <!-- Evolio vibrant lime gradient mark -->
+    <path android:pathData="M49.23,26.50 A3.61,3.61 0 1,0 49.23,33.72 A3.61,3.61 0 1,0 49.23,26.50 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32"
+                android:startY="26"
+                android:endX="74"
+                android:endY="68">
+                <item android:color="#DEFF5A" android:offset="0.0" />
+                <item android:color="#A8F518" android:offset="0.55" />
+                <item android:color="#7CE600" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M43.49,36.13 L73.50,36.13 L69.07,41.75 L47.92,41.75 L43.73,47.53 L48.82,47.53 L32.75,67.50 L39.80,51.10 L32.50,51.10 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32"
+                android:startY="26"
+                android:endX="74"
+                android:endY="68">
+                <item android:color="#DEFF5A" android:offset="0.0" />
+                <item android:color="#A8F518" android:offset="0.55" />
+                <item android:color="#7CE600" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M56.77,46.59 L65.14,46.59 L59.93,52.99 L51.56,52.99 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32"
+                android:startY="26"
+                android:endX="74"
+                android:endY="68">
+                <item android:color="#DEFF5A" android:offset="0.0" />
+                <item android:color="#A8F518" android:offset="0.55" />
+                <item android:color="#7CE600" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M49.52,55.41 L57.92,55.41 L52.59,61.92 L44.19,61.92 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32"
+                android:startY="26"
+                android:endX="74"
+                android:endY="68">
+                <item android:color="#DEFF5A" android:offset="0.0" />
+                <item android:color="#A8F518" android:offset="0.55" />
+                <item android:color="#7CE600" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
-    <!-- Crisp "PRO" lettering centered directly below the green mark inside adaptive safe zone -->
+    <!-- Slanted metallic gold PRO parallelogram badge cleanly inside adaptive safe zone -->
     <path
-        android:strokeColor="#CDF953"
-        android:strokeWidth="1.75"
+        android:pathData="M50.0,65.2 L76.0,65.2 L71.2,76.4 L45.2,76.4 Z"
+        android:strokeColor="#FFF19E"
+        android:strokeWidth="0.45">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="46"
+                android:startY="65"
+                android:endX="75"
+                android:endY="77">
+                <item android:color="#FCE373" android:offset="0.0" />
+                <item android:color="#E5B738" android:offset="0.52" />
+                <item android:color="#C38C18" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Bold slanted PRO lettering inside gold parallelogram -->
+    <path
+        android:strokeColor="#121212"
+        android:strokeWidth="1.55"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M42.8,79.2 L42.8,71.8 L46.0,71.8 A2.0,2.0 0 0,1 46.0,75.8 L42.8,75.8" />
+        android:pathData="M51.6,73.7 L53.2,68.0 L56.2,68.0 A1.55,1.55 0 0,1 55.4,71.0 L52.4,71.0" />
     <path
-        android:strokeColor="#CDF953"
-        android:strokeWidth="1.75"
+        android:strokeColor="#121212"
+        android:strokeWidth="1.55"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M50.8,79.2 L50.8,71.8 L54.0,71.8 A2.0,2.0 0 0,1 54.0,75.8 L50.8,75.8 M53.6,75.8 L56.0,79.2" />
+        android:pathData="M58.1,73.7 L59.7,68.0 L62.7,68.0 A1.55,1.55 0 0,1 61.9,71.0 L58.9,71.0 M61.1,71.0 L62.2,73.7" />
     <path
-        android:strokeColor="#CDF953"
-        android:strokeWidth="1.75"
+        android:strokeColor="#121212"
+        android:strokeWidth="1.55"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M62.4,71.8 A3.2,3.7 0 1,0 62.4,79.2 A3.2,3.7 0 1,0 62.4,71.8 Z" />
+        android:pathData="M65.8,68.0 L69.1,68.0 L67.6,73.7 L64.3,73.7 Z" />
 </vector>
