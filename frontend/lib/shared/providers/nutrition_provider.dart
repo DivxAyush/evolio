@@ -29,7 +29,10 @@ class NutritionTodayNotifier extends AsyncNotifier<NutritionDailyView> {
   @override
   Future<NutritionDailyView> build() async {
     final auth = ref.watch(authProvider);
-    if (auth.status != AuthStatus.authenticated) return _empty;
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user?.isProActive != true) {
+      return _empty;
+    }
 
     final userId = auth.user?.id;
     if (userId != null) {
@@ -92,7 +95,8 @@ class NutritionCalendarNotifier extends AsyncNotifier<NutritionCalendarModel> {
   Future<NutritionCalendarModel> build() async {
     final auth = ref.watch(authProvider);
     final monthDate = ref.watch(nutritionCalendarMonthProvider);
-    if (auth.status != AuthStatus.authenticated) {
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user?.isProActive != true) {
       return NutritionCalendarModel.skeleton(
         year: monthDate.year,
         month: monthDate.month,

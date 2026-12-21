@@ -242,7 +242,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           message: 'Smart Athletics',
                           child: InkWell(
                             onTap: () => context.push('/run'),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(20),
                             child: Container(
                               width: 40,
                               height: 40,
@@ -250,16 +250,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 color: activeRun.isActive
                                     ? colors.accent
                                     : colors.surface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: activeRun.isActive
-                                      ? colors.accent
-                                      : colors.border,
-                                ),
+                                shape: BoxShape.circle,
+                                border: activeRun.isActive
+                                    ? null
+                                    : Border.all(
+                                        color: colors.border,
+                                        width: 1,
+                                      ),
                               ),
                               alignment: Alignment.center,
                               child: SmartAthleticsLogo(
-                                size: 26,
+                                size: 19,
                                 color: activeRun.isActive
                                     ? colors.accentText
                                     : (colors.isDark
@@ -442,7 +443,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   const SizedBox(height: 12),
                                   GestureDetector(
                                     onTap: () {
-                                      if (!nutrition.configured) {
+                                      if (!(user?.isProActive ?? false)) {
+                                        context.push('/premium');
+                                      } else if (!nutrition.configured) {
                                         BodyProfileSheet.show(context);
                                       } else {
                                         context.go('/nutrition');

@@ -9,7 +9,9 @@ import 'package:evolio/features/premium/membership_screen.dart';
 import 'package:evolio/features/splash/splash_screen.dart';
 import 'package:evolio/shared/models/achievement_model.dart';
 import 'package:evolio/shared/models/nutrition_model.dart';
+import 'package:evolio/shared/models/payment_support_model.dart';
 import 'package:evolio/shared/models/run_model.dart';
+import 'package:evolio/shared/models/user_model.dart';
 import 'package:evolio/shared/providers/core_providers.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
 import 'package:evolio/shared/widgets/evolio_logo.dart';
@@ -83,15 +85,22 @@ void main() {
 
   testWidgets('MembershipScreen displays ₹30/month Pro features cleanly',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.darkTheme,
-        home: const MembershipScreen(),
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const MembershipScreen(),
+        ),
       ),
     );
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('₹30'), findsOneWidget);
     expect(find.text('AI Food Scan'), findsOneWidget);
-    expect(find.text('Smart Athletics'), findsOneWidget);
+    expect(find.text('Nutrition Dashboard'), findsOneWidget);
+    expect(find.text('Smart Athletics Photo Flex'), findsOneWidget);
   });
 
   test('StridioFormat & RunSummaryModel parse and format metrics accurately', () {
@@ -168,5 +177,60 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2200));
     expect(find.text('Become better. Every day.'), findsOneWidget);
     expect(find.text('By Trivon.'), findsOneWidget);
+  });
+
+  test('UserModel Pro & Admin roles and PaymentConfigStatus UPI URI build accurately', () {
+    final future = DateTime.now().add(const Duration(days: 15));
+    final past = DateTime.now().subtract(const Duration(days: 1));
+
+    final freeUser = const UserModel(
+      id: '1',
+      fullName: 'Free',
+      email: 'free@example.com',
+      timezone: 'Asia/Kolkata',
+    );
+    expect(freeUser.isAdmin, isFalse);
+    expect(freeUser.isProActive, isFalse);
+
+    final proUser = UserModel(
+      id: '2',
+      fullName: 'Pro',
+      email: 'pro@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: true,
+      proExpiresAt: future,
+    );
+    expect(proUser.isProActive, isTrue);
+
+    final expiredPro = UserModel(
+      id: '3',
+      fullName: 'Expired',
+      email: 'exp@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: true,
+      proExpiresAt: past,
+    );
+    expect(expiredPro.isProActive, isFalse);
+
+    final admin = const UserModel(
+      id: '4',
+      fullName: 'Admin',
+      email: 'admin@evolio.app',
+      timezone: 'Asia/Kolkata',
+      role: 'ADMIN',
+    );
+    expect(admin.isAdmin, isTrue);
+
+    const cfg = PaymentConfigStatus(
+      upiVpa: 'trivon@upi',
+      payeeName: 'Trivon Evolio',
+      amountInr: 30,
+      durationDays: 30,
+      isPro: false,
+    );
+    final uri = cfg.buildUpiUri(userEmail: 'test@example.com');
+    expect(uri, contains('upi://pay?pa=trivon%40upi'));
+    expect(uri, contains('am=30'));
+    expect(uri, contains('cu=INR'));
   });
 }

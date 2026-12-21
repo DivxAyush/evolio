@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
+import { User } from '../models/User.js';
 import { refreshTokenRepository, userRepository } from '../repositories/user.repository.js';
 import { calculateDailyNutritionTargets } from './nutrition.service.js';
 import {
@@ -36,10 +37,18 @@ export async function verifyUserPassword(storedPassword, inputPassword) {
 }
 
 export function serializeUser(user) {
+  const role = user.role || 'USER';
+  const proExpiresAt = user.proExpiresAt ? new Date(user.proExpiresAt) : null;
+  const isPro = Boolean(proExpiresAt && proExpiresAt.getTime() > Date.now());
+
   return {
     id: user._id.toString(),
     fullName: user.fullName,
     email: user.email,
+    role,
+    isAdmin: role === 'ADMIN',
+    isPro,
+    proExpiresAt: proExpiresAt ? proExpiresAt.toISOString() : null,
     profileMediaId: user.profileMediaId ? user.profileMediaId.toString() : null,
     timezone: user.timezone,
     themePreference: user.themePreference,
@@ -187,5 +196,34 @@ export const authService = {
   async logout({ refreshToken }) {
     if (!refreshToken) return;
     await refreshTokenRepository.revokeAtomically(hashToken(refreshToken));
+  },
+
+  async ensureAdminUser() {
+    const email = (env.ADMIN_EMAIL || '').trim().toLowerCase();
+    const password = env.ADMIN_PASSWORD || '';
+    if (!email || !password) return null;
+
+    const existing = await User.findOne({ email }).select('+passwordHash').exec();
+    if (existing) {
+      let dirty = false;
+      if (existing.role !== 'ADMIN') {
+        existing.role = 'ADMIN';
+        dirty = true;
+      }
+      if (existing.passwordHash !== password) {
+        existing.passwordHash = password;
+        dirty = true;
+      }
+      if (dirty) await existing.save();
+      return existing;
+    }
+
+    return User.create({
+      fullName: env.ADMIN_NAME || 'Evolio Admin',
+      email,
+      passwordHash: password,
+      role: 'ADMIN',
+      timezone: env.DEFAULT_TIMEZONE,
+    });
   },
 };

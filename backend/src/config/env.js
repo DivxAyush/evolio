@@ -45,6 +45,15 @@ const envSchema = z.object({
     .default('Asia/Kolkata'),
   MAX_PLAN_DURATION_DAYS: z.coerce.number().int().min(1).max(365).default(365),
 
+  ADMIN_EMAIL: z.string().trim().optional().default(''),
+  ADMIN_PASSWORD: z.string().optional().default(''),
+  ADMIN_NAME: z.string().trim().optional().default('Evolio Admin'),
+
+  UPI_VPA: z.string().trim().optional().default('trivon@upi'),
+  UPI_PAYEE_NAME: z.string().trim().optional().default('Trivon Evolio'),
+  PRO_PRICE_INR: z.coerce.number().int().min(1).max(100000).default(30),
+  PRO_DURATION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+
   CORS_ORIGIN: z.string().trim().optional().default(''),
 });
 

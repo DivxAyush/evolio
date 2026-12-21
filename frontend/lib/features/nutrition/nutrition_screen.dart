@@ -16,6 +16,7 @@ import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/app_text_fields.dart';
 import '../../shared/widgets/progress_indicators.dart';
+import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/state_widgets.dart';
 import '../profile/body_profile_sheet.dart';
 
@@ -43,6 +44,36 @@ class NutritionScreen extends ConsumerWidget {
     final nutritionAsync = ref.watch(nutritionTodayProvider);
     final calendarAsync = ref.watch(nutritionCalendarProvider);
     final selectedMonth = ref.watch(nutritionCalendarMonthProvider);
+
+    final isProActive = user?.isProActive ?? false;
+
+    if (!isProActive) {
+      return Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+                child: _DashboardTopBar(
+                  hasProfile: user?.hasBodyProfile == true,
+                  goalLabel: user?.nutritionTargets.goalLabel ?? 'Set Goal',
+                  onOpenGoalSheet: () => context.push('/premium'),
+                ),
+              ),
+              const Expanded(
+                child: ProUpgradeGate(
+                  featureTitle: 'Unlock Nutrition Dashboard',
+                  featureSubtitle:
+                      'Track daily calories, protein/carbs/fat macros, manual meals, and Monthly Insights with Evolio Pro.',
+                  icon: LucideIcons.flame,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(

@@ -16,6 +16,7 @@ class AppTextField extends StatelessWidget {
     this.onChanged,
     this.enabled = true,
     this.maxLength,
+    this.maxLines = 1,
     this.suffixIcon,
     this.requiredField = false,
   });
@@ -30,6 +31,7 @@ class AppTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final bool enabled;
   final int? maxLength;
+  final int maxLines;
   final Widget? suffixIcon;
   final bool requiredField;
 
@@ -55,6 +57,7 @@ class AppTextField extends StatelessWidget {
           onChanged: onChanged,
           enabled: enabled,
           maxLength: maxLength,
+          maxLines: maxLines,
           autovalidateMode: AutovalidateMode.onUserInteraction,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: colors.primaryText,

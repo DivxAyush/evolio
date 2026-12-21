@@ -1,11 +1,13 @@
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { assertStartupEnv, env } from './config/env.js';
+import { authService } from './services/auth.service.js';
 import { logger } from './utils/logger.js';
 
 async function start() {
   assertStartupEnv(env);
   await connectDatabase(env.MONGODB_URI);
+  await authService.ensureAdminUser();
 
   const app = createApp();
   const server = app.listen(env.PORT, env.HOST, () => {

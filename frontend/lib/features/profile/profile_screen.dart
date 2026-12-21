@@ -211,7 +211,9 @@ class ProfileScreen extends ConsumerWidget {
                             Row(
                               children: [
                                 Text(
-                                  'Evolio Pro',
+                                  user?.isProActive == true
+                                      ? 'Evolio Pro Active'
+                                      : 'Evolio Pro',
                                   style: Theme.of(context)
                                       .textTheme
                                       .titleMedium
@@ -231,7 +233,9 @@ class ProfileScreen extends ConsumerWidget {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    '₹30/mo',
+                                    user?.isProActive == true
+                                        ? 'ACTIVE'
+                                        : '₹30/mo',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelSmall
@@ -314,6 +318,12 @@ class ProfileScreen extends ConsumerWidget {
                   icon: LucideIcons.settings,
                   title: 'Change Password',
                   onTap: () => ChangePasswordSheet.show(context),
+                ),
+                SettingsRow(
+                  icon: LucideIcons.messageSquare,
+                  title: 'Contact Us',
+                  subtitle: 'Report an issue or message Evolio team',
+                  onTap: () => context.push('/profile/contact'),
                 ),
                 SettingsRow(
                   icon: LucideIcons.shieldCheck,

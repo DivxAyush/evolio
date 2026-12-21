@@ -10,10 +10,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../shared/models/run_model.dart';
+import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/run_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
+import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/smart_athletics_logo.dart';
 
 class RunShareHelper {
@@ -25,6 +27,18 @@ class RunShareHelper {
     BuildContext context,
     RunModel run,
   ) async {
+    final user = ProviderScope.containerOf(context).read(userProvider);
+    if (!(user?.isProActive ?? false)) {
+      await ProUpgradeSheet.show(
+        context,
+        featureTitle: 'Smart Athletics Photo Flex',
+        featureSubtitle:
+            'Print your run distance, pace, and route map onto your photo for WhatsApp Status & Instagram Stories.',
+        icon: LucideIcons.camera,
+      );
+      return;
+    }
+
     final colors = context.evolioColors;
     final source = await AppBottomSheet.show<ImageSource>(
       context: context,

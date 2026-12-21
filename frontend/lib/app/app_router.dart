@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../features/achievements/achievements_screen.dart';
+import '../features/admin/admin_shell_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
 import '../features/food_scan/food_preview_screen.dart';
@@ -11,6 +12,7 @@ import '../features/home/home_screen.dart';
 import '../features/nutrition/nutrition_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/premium/membership_screen.dart';
+import '../features/profile/contact_us_screen.dart';
 import '../features/profile/notification_settings_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/run/stridio_calendar_screen.dart';
@@ -45,8 +47,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return auth.onboardingCompleted ? '/login' : '/onboarding';
       }
 
-      if (auth.status == AuthStatus.authenticated && isPublicRoute) {
-        return '/home';
+      if (auth.status == AuthStatus.authenticated) {
+        final isAdmin = auth.user?.isAdmin == true;
+        if (isAdmin && loc != '/admin') {
+          return '/admin';
+        }
+        if (!isAdmin && (isPublicRoute || loc == '/admin')) {
+          return '/home';
+        }
       }
 
       return null;
@@ -67,6 +75,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/admin',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const AdminShellScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) {
@@ -141,6 +154,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/profile/notifications',
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const NotificationSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/profile/contact',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const ContactUsScreen(),
       ),
       GoRoute(
         path: '/run',

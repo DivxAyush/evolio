@@ -62,6 +62,8 @@ describe('Nutrition Targets, Direct Tasks & Missed Alerts', () => {
         email: 'ayush@example.com',
         fullName: 'Ayush',
         timezone: 'Asia/Kolkata',
+        role: 'USER',
+        proExpiresAt: new Date(Date.now() + 86400000),
       }),
     }));
 
@@ -96,6 +98,8 @@ describe('Nutrition Targets, Direct Tasks & Missed Alerts', () => {
         email: 'ayush@example.com',
         fullName: 'Ayush',
         timezone: 'Asia/Kolkata',
+        role: 'USER',
+        proExpiresAt: new Date(Date.now() + 86400000),
       }),
     }));
 

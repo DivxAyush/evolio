@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/notifications/local_notification_service.dart';
 import '../../core/services/home_widget_service.dart';
+import '../../core/services/native_platform_service.dart';
 import '../models/user_model.dart';
 import 'core_providers.dart';
 
@@ -78,6 +79,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final userJson = data['user'] as Map<String, dynamic>;
       final user = UserModel.fromJson(userJson);
       _syncThemeFromUser(user);
+      _syncPlatformStateForUser(user);
       state = state.copyWith(
         status: AuthStatus.authenticated,
         user: user,
@@ -179,12 +181,22 @@ class AuthNotifier extends Notifier<AuthState> {
       await prefs.setAppTourPending(user.id, false);
     }
     _syncThemeFromUser(user);
+    _syncPlatformStateForUser(user);
     state = state.copyWith(
       status: AuthStatus.authenticated,
       user: user,
       isSubmitting: false,
       clearError: true,
     );
+  }
+
+  void _syncPlatformStateForUser(UserModel user) {
+    if (user.isAdmin) {
+      unawaited(HomeWidgetService.clear());
+      unawaited(NativePlatformService.syncProLauncherIcon(false));
+    } else {
+      unawaited(NativePlatformService.syncProLauncherIcon(user.isProActive));
+    }
   }
 
   void _syncThemeFromUser(UserModel user) {
@@ -204,6 +216,7 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<void> refreshProfile() async {
     final data = await ref.read(dioClientProvider).get('/users/me');
     final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+    _syncPlatformStateForUser(user);
     state = state.copyWith(user: user);
   }
 
@@ -303,6 +316,7 @@ class AuthNotifier extends Notifier<AuthState> {
     final userId = state.user?.id;
     await ref.read(localNotificationServiceProvider).cancelAll();
     unawaited(HomeWidgetService.clear());
+    unawaited(NativePlatformService.syncProLauncherIcon(false));
     await ref.read(secureStorageServiceProvider).clearSession();
     await ref.read(localPreferencesServiceProvider).clearUserScopedData(userId);
     state = state.copyWith(

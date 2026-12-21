@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { nutritionController } from '../controllers/nutrition.controller.js';
-import { requireAuth } from '../middleware/auth.middleware.js';
+import { requireAuth, requirePro } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
   createFoodLogSchema,
@@ -11,7 +11,7 @@ import {
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(requireAuth, requirePro);
 
 router.get(
   '/today',

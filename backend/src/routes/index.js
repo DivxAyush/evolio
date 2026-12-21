@@ -4,14 +4,17 @@ import { isCloudinaryConfigured } from '../config/cloudinary.js';
 import { isGroqConfigured } from '../config/groq.js';
 import { sendSuccess } from '../utils/response.js';
 import achievementRoutes from './achievement.routes.js';
+import adminRoutes from './admin.routes.js';
 import authRoutes from './auth.routes.js';
 import dailyRoutes from './daily.routes.js';
 import foodRoutes from './food.routes.js';
 import mediaRoutes from './media.routes.js';
 import notificationRoutes from './notification.routes.js';
 import nutritionRoutes from './nutrition.routes.js';
+import paymentRoutes from './payment.routes.js';
 import planRoutes from './plan.routes.js';
 import runRoutes from './run.routes.js';
+import supportRoutes from './support.routes.js';
 import taskRoutes from './task.routes.js';
 import userRoutes from './user.routes.js';
 
@@ -43,5 +46,8 @@ router.use('/media', mediaRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/nutrition', nutritionRoutes);
 router.use('/runs', runRoutes);
+router.use('/payments', paymentRoutes);
+router.use('/support', supportRoutes);
+router.use('/admin', adminRoutes);
 
 export default router;

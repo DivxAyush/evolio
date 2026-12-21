@@ -6,9 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/evolio_colors.dart';
+import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/food_scan_provider.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
+import '../../shared/widgets/pro_upgrade_gate.dart';
 
 class FoodScanScreen extends ConsumerStatefulWidget {
   const FoodScanScreen({super.key});
@@ -34,7 +36,11 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _initCamera();
+    if (ref.read(userProvider)?.isProActive == true) {
+      _initCamera();
+    } else {
+      _initializing = false;
+    }
   }
 
   @override
@@ -176,6 +182,36 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
+    final isProActive = ref.watch(userProvider)?.isProActive ?? false;
+
+    if (!isProActive) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              AppHeader(
+                title: 'AI Food Scan',
+                onBack: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/home');
+                  }
+                },
+              ),
+              const Expanded(
+                child: ProUpgradeGate(
+                  featureTitle: 'Unlock AI Food Scan',
+                  featureSubtitle:
+                      'Snap any meal for instant AI calorie, protein, carb, and fat estimates with Evolio Pro.',
+                  icon: LucideIcons.scanLine,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(

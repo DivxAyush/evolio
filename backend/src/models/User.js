@@ -22,6 +22,15 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false,
     },
+    role: {
+      type: String,
+      enum: ['USER', 'ADMIN'],
+      default: 'USER',
+    },
+    proExpiresAt: {
+      type: Date,
+      default: null,
+    },
     profileMediaId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Media',

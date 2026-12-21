@@ -16,7 +16,8 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
   @override
   Future<DailyViewModel> build() async {
     final auth = ref.watch(authProvider);
-    if (auth.status != AuthStatus.authenticated) {
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user?.isAdmin == true) {
       return const DailyViewModel(
         localDate: '',
         isToday: true,

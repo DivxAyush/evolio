@@ -125,6 +125,9 @@ class UserModel {
     required this.fullName,
     required this.email,
     required this.timezone,
+    this.role = 'USER',
+    this.isPro = false,
+    this.proExpiresAt,
     this.profileMediaId,
     this.heightCm,
     this.weightKg,
@@ -139,6 +142,9 @@ class UserModel {
   final String fullName;
   final String email;
   final String timezone;
+  final String role;
+  final bool isPro;
+  final DateTime? proExpiresAt;
   final String? profileMediaId;
   final double? heightCm;
   final double? weightKg;
@@ -147,6 +153,13 @@ class UserModel {
   final String? fitnessGoal;
   final NutritionTargets nutritionTargets;
   final UserPreferences preferences;
+
+  bool get isAdmin => role == 'ADMIN';
+
+  bool get isProActive =>
+      !isAdmin &&
+      isPro &&
+      (proExpiresAt == null || proExpiresAt!.isAfter(DateTime.now()));
 
   String get firstName {
     final parts = fullName.trim().split(RegExp(r'\s+'));
@@ -162,11 +175,15 @@ class UserModel {
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final prefsRaw = json['preferences'];
     final targetsRaw = json['nutritionTargets'];
+    final rawExpiry = json['proExpiresAt'] as String?;
     return UserModel(
       id: (json['id'] as String?) ?? '',
       fullName: (json['fullName'] as String?) ?? '',
       email: (json['email'] as String?) ?? '',
       timezone: (json['timezone'] as String?) ?? 'Asia/Kolkata',
+      role: (json['role'] as String?) ?? 'USER',
+      isPro: (json['isPro'] as bool?) ?? false,
+      proExpiresAt: rawExpiry != null ? DateTime.tryParse(rawExpiry) : null,
       profileMediaId: json['profileMediaId'] as String?,
       heightCm: (json['heightCm'] as num?)?.toDouble(),
       weightKg: (json['weightKg'] as num?)?.toDouble(),
@@ -185,6 +202,10 @@ class UserModel {
   UserModel copyWith({
     String? fullName,
     String? timezone,
+    String? role,
+    bool? isPro,
+    DateTime? proExpiresAt,
+    bool clearProExpiry = false,
     String? profileMediaId,
     bool clearProfileMedia = false,
     double? heightCm,
@@ -200,6 +221,9 @@ class UserModel {
       fullName: fullName ?? this.fullName,
       email: email,
       timezone: timezone ?? this.timezone,
+      role: role ?? this.role,
+      isPro: isPro ?? this.isPro,
+      proExpiresAt: clearProExpiry ? null : (proExpiresAt ?? this.proExpiresAt),
       profileMediaId:
           clearProfileMedia ? null : (profileMediaId ?? this.profileMediaId),
       heightCm: heightCm ?? this.heightCm,

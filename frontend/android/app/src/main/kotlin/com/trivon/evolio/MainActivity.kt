@@ -3,6 +3,7 @@ package com.trivon.evolio
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -33,6 +34,8 @@ class MainActivity : FlutterActivity() {
         private const val EVENT_CHANNEL = "com.trivon.evolio/stridio_events"
         private const val WIDGET_CHANNEL = "com.trivon.evolio/widget"
         private const val NAV_CHANNEL = "com.trivon.evolio/navigation"
+        private const val ICON_CHANNEL = "com.trivon.evolio/app_icon"
+        private const val PAYMENTS_CHANNEL = "com.trivon.evolio/payments"
         private const val REQ_LOCATION_PERM = 9031
         private const val REQ_BG_LOCATION_PERM = 9032
     }
@@ -188,6 +191,37 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ICON_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setProIcon" -> {
+                        val isPro = call.argument<Boolean>("isPro") ?: false
+                        setProLauncherIcon(isPro)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PAYMENTS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInstalledUpiApps" -> {
+                        result.success(getInstalledUpiApps())
+                    }
+                    "launchUpiIntent" -> {
+                        val uriStr = call.argument<String>("uri")
+                        val pkg = call.argument<String>("packageName")
+                        if (uriStr.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing UPI URI", null)
+                        } else {
+                            result.success(launchUpiUri(uriStr, pkg))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -451,6 +485,91 @@ class MainActivity : FlutterActivity() {
         }
         startActivity(Intent.createChooser(shareIntent, "Share Smart Athletics Result"))
         return "chooser"
+    }
+
+    private fun setProLauncherIcon(isPro: Boolean) {
+        try {
+            val pm = packageManager
+            val defaultAlias = ComponentName(this, "$packageName.MainActivityDefault")
+            val proAlias = ComponentName(this, "$packageName.MainActivityPro")
+
+            val targetDefaultState = if (isPro) {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            }
+            val targetProState = if (isPro) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+
+            if (pm.getComponentEnabledSetting(proAlias) != targetProState) {
+                pm.setComponentEnabledSetting(
+                    proAlias,
+                    targetProState,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+            if (pm.getComponentEnabledSetting(defaultAlias) != targetDefaultState) {
+                pm.setComponentEnabledSetting(
+                    defaultAlias,
+                    targetDefaultState,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun getInstalledUpiApps(): List<String> {
+        val packages = listOf(
+            "com.google.android.apps.nbu.paisa.user",
+            "com.phonepe.app",
+            "net.one97.paytm",
+            "in.org.npci.upiapp"
+        )
+        val installed = mutableListOf<String>()
+        for (pkg in packages) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getPackageInfo(
+                        pkg,
+                        PackageManager.PackageInfoFlags.of(0)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(pkg, 0)
+                }
+                installed.add(pkg)
+            } catch (_: Exception) {}
+        }
+        return installed
+    }
+
+    private fun launchUpiUri(uriStr: String, targetPackage: String?): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriStr)).apply {
+                if (!targetPackage.isNullOrBlank()) {
+                    setPackage(targetPackage)
+                }
+            }
+            if (intent.resolveActivity(packageManager) != null) {
+                startActivity(intent)
+                true
+            } else if (!targetPackage.isNullOrBlank()) {
+                val fallback = Intent(Intent.ACTION_VIEW, Uri.parse(uriStr))
+                if (fallback.resolveActivity(packageManager) != null) {
+                    startActivity(Intent.createChooser(fallback, "Pay with UPI"))
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun registerReceiverIfNeeded() {
