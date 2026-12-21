@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="10dp">
 
     <!-- Header Row -->
     <LinearLayout
@@ -17,16 +17,16 @@
 
         <ImageView
             android:id="@+id/widget_logo"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:contentDescription="Evolio"
             android:src="@drawable/ic_evolio_widget_logo" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -39,7 +39,7 @@
                 android:maxLines="1"
                 android:text="evolio."
                 android:textColor="#F5F5F0"
-                android:textSize="15sp"
+                android:textSize="13.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -52,7 +52,7 @@
                 android:maxLines="1"
                 android:text="Remaining today"
                 android:textColor="#9AA39C"
-                android:textSize="10.5sp" />
+                android:textSize="9.5sp" />
         </LinearLayout>
 
         <TextView
@@ -61,13 +61,13 @@
             android:layout_height="wrap_content"
             android:background="@drawable/widget_badge_bg"
             android:includeFontPadding="false"
-            android:paddingStart="10dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="4dp"
+            android:paddingStart="8dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="3dp"
             android:text="0 left"
             android:textColor="#101010"
-            android:textSize="11sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -76,9 +76,9 @@
         android:id="@+id/widget_progress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="10dp"
+        android:layout_height="3dp"
+        android:layout_marginTop="7dp"
+        android:layout_marginBottom="7dp"
         android:max="100"
         android:progress="0"
         android:progressDrawable="@drawable/widget_progress" />
@@ -95,7 +95,7 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:divider="@android:color/transparent"
-            android:dividerHeight="6dp"
+            android:dividerHeight="4dp"
             android:scrollbars="none" />
 
         <LinearLayout
@@ -104,7 +104,7 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:padding="8dp">
 
             <TextView
                 android:id="@+id/widget_empty_title"
@@ -113,18 +113,18 @@
                 android:gravity="center"
                 android:text="Open Evolio to sync"
                 android:textColor="#F5F5F0"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_empty_subtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="2dp"
                 android:gravity="center"
                 android:text="Tap to view today's tasks."
                 android:textColor="#8E9690"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>
