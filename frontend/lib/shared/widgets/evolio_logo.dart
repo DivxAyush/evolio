@@ -6,11 +6,13 @@ class EvolioLogo extends StatelessWidget {
     this.size = 56,
     this.backgroundColor,
     this.strokeColor = const Color(0xFFCDF953),
+    this.paddingFraction = 0.19,
   });
 
   final double size;
   final Color? backgroundColor;
   final Color strokeColor;
+  final double paddingFraction;
 
   @override
   Widget build(BuildContext context) {
@@ -23,22 +25,29 @@ class EvolioLogo extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.24),
       ),
       child: CustomPaint(
-        painter: _EvolioMarkPainter(color: strokeColor),
+        painter: _EvolioMarkPainter(
+          color: strokeColor,
+          paddingFraction: paddingFraction,
+        ),
       ),
     );
   }
 }
 
 class _EvolioMarkPainter extends CustomPainter {
-  const _EvolioMarkPainter({required this.color});
+  const _EvolioMarkPainter({
+    required this.color,
+    required this.paddingFraction,
+  });
 
   final Color color;
+  final double paddingFraction;
 
   @override
   void paint(Canvas canvas, Size size) {
     // Draw the exact geometric lightning-runner "E" emblem centered with
     // balanced optical padding inside the rounded square container.
-    final pad = size.width * 0.19;
+    final pad = size.width * paddingFraction;
     final drawSize = size.width - pad * 2;
     Offset pt(double nx, double ny) =>
         Offset(pad + (nx / 100.0) * drawSize, pad + (ny / 100.0) * drawSize);
@@ -86,5 +95,6 @@ class _EvolioMarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EvolioMarkPainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.color != color ||
+      oldDelegate.paddingFraction != paddingFraction;
 }

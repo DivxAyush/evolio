@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:evolio/core/services/launch_navigation_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
 import 'package:evolio/features/premium/membership_screen.dart';
+import 'package:evolio/features/splash/splash_screen.dart';
 import 'package:evolio/shared/models/achievement_model.dart';
 import 'package:evolio/shared/models/nutrition_model.dart';
 import 'package:evolio/shared/models/run_model.dart';
+import 'package:evolio/shared/providers/core_providers.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
+import 'package:evolio/shared/widgets/evolio_logo.dart';
 import 'package:evolio/shared/widgets/floating_tab_bar.dart';
 import 'package:evolio/shared/widgets/progress_indicators.dart';
 
@@ -141,5 +146,27 @@ void main() {
     expect(nov.days.first.localDate, '2026-11-01');
     expect(nov.days.last.localDate, '2026-11-30');
     expect(nov.isPlaceholder, isTrue);
+  });
+
+  testWidgets('SplashScreen displays brand lockup and types out slogan',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const SplashScreen(),
+        ),
+      ),
+    );
+
+    expect(find.byType(EvolioLogo), findsOneWidget);
+    expect(find.text('evolio.'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 2200));
+    expect(find.text('Become better. Every day.'), findsOneWidget);
+    expect(find.text('By Trivon.'), findsOneWidget);
   });
 }
