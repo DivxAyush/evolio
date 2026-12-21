@@ -34,8 +34,10 @@ const envSchema = z.object({
     .trim()
     .min(1)
     .default('meta-llama/llama-4-scout-17b-16e-instruct'),
-  AI_SCAN_DAILY_LIMIT: z.coerce.number().int().min(1).max(500).default(3),
-  AI_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(1).max(10000).default(30),
+  AI_FREE_DAILY_LIMIT: z.coerce.number().int().min(1).max(100).default(2),
+  AI_PRO_DAILY_LIMIT: z.coerce.number().int().min(1).max(500).default(20),
+  AI_SCAN_DAILY_LIMIT: z.coerce.number().int().min(1).max(500).default(20),
+  AI_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(1).max(10000).default(2000),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(3000).max(120000).default(30000),
 
   DEFAULT_TIMEZONE: z

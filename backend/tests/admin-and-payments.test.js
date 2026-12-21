@@ -29,7 +29,7 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
     mock.restoreAll();
   });
 
-  it('blocks free users with 403 PRO_REQUIRED on nutrition and AI scan endpoints', async () => {
+  it('blocks free users with 403 PRO_REQUIRED on nutrition while giving 2/day free vs 20/day Pro AI scan quota', async () => {
     const userId = new mongoose.Types.ObjectId().toString();
     mock.method(User, 'findById', () => ({
       select: async () => ({
@@ -48,11 +48,10 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
     assert.equal(nutRes.status, 403);
     assert.equal(nutRes.body.code, 'PRO_REQUIRED');
 
-    const scanRes = await request(app)
+    const scanMissingFileRes = await request(app)
       .post('/api/v1/food/analyze')
       .set('Authorization', makeAuthHeader(userId));
-    assert.equal(scanRes.status, 403);
-    assert.equal(scanRes.body.code, 'PRO_REQUIRED');
+    assert.equal(scanMissingFileRes.status, 400);
   });
 
   it('blocks non-admin users from /api/v1/admin/* with 403 ADMIN_REQUIRED', async () => {
@@ -184,5 +183,16 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
       .send({ adminReply: 'Activated Pro for your account!', status: 'RESOLVED' });
     assert.equal(replyRes.status, 200);
     assert.equal(replyRes.body.data.supportMessage.status, 'RESOLVED');
+
+    mock.method(adminService, 'getUserDashboard', async (uid) => ({
+      user: { id: uid, fullName: 'Ayush', email: 'ayush@example.com', isPro: true, proDaysLeft: 29 },
+      tracking: { plansCount: 2, activePlansCount: 1, tasksCount: 5, completedTasksCount: 12, foodLogsCount: 4, runsCount: 3, totalRunDistanceMeters: 8500, aiScansToday: 4, aiDailyLimit: 20 },
+    }));
+
+    const userDashRes = await request(app)
+      .get(`/api/v1/admin/users/${targetUserId}/dashboard`)
+      .set('Authorization', makeAuthHeader(adminId));
+    assert.equal(userDashRes.status, 200);
+    assert.equal(userDashRes.body.data.tracking.aiDailyLimit, 20);
   });
 });

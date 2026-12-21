@@ -213,14 +213,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     // 1. Compact Profile Greeting Header
                     Row(
                       children: [
-                        AppAvatar(
-                          contentPath: user?.profileMediaContentPath,
-                          size: 40,
-                          onTap: () => AppAvatar.showPreviewDialog(
-                            context,
+                        ProAvatarFrame(
+                          isPro: user?.isProActive == true,
+                          crownSize: 12,
+                          borderWidth: 1.8,
+                          ringPadding: 1.5,
+                          child: AppAvatar(
                             contentPath: user?.profileMediaContentPath,
-                            userName: user?.fullName,
-                            subtitle: user?.email,
+                            size: 40,
+                            onTap: () => AppAvatar.showPreviewDialog(
+                              context,
+                              contentPath: user?.profileMediaContentPath,
+                              userName: user?.fullName,
+                              subtitle: user?.email,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -944,26 +950,100 @@ class _TaskCategoryGroup extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: colors.secondaryText,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colors.secondaryText,
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   '$completedCount/$totalCount',
                   style: Theme.of(context).textTheme.labelSmall,
                 ),
+                const Spacer(),
+                if (hasMore)
+                  InkWell(
+                    onTap: onSeeMore,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'See more',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: colors.isDark
+                                      ? colors.accent
+                                      : colors.primaryText,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(width: 3),
+                          Icon(
+                            LucideIcons.chevronRight,
+                            size: 14,
+                            color: colors.isDark
+                                ? colors.accent
+                                : colors.primaryText,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
           const SizedBox(height: 4),
+        ] else if (hasMore) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: InkWell(
+                onTap: onSeeMore,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'See more ($completedCount/$totalCount)',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: colors.isDark
+                                  ? colors.accent
+                                  : colors.primaryText,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(width: 3),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 14,
+                        color: colors.isDark
+                            ? colors.accent
+                            : colors.primaryText,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
         for (final task in visibleTasks)
           Padding(
@@ -979,51 +1059,6 @@ class _TaskCategoryGroup extends StatelessWidget {
               onTap: () => onTapTask(task),
               onLongPress: () => onLongPressTask(task),
               onToggleCompletion: () => onToggleTask(task),
-            ),
-          ),
-        if (hasMore)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Material(
-              color: colors.elevatedSurface,
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                onTap: onSeeMore,
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colors.border),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'See more (${tasks.length - 2} more)',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: colors.isDark
-                                  ? colors.accent
-                                  : colors.primaryText,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        LucideIcons.arrowRight,
-                        size: 15,
-                        color: colors.isDark
-                            ? colors.accent
-                            : colors.primaryText,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ),
           ),
         const SizedBox(height: 6),

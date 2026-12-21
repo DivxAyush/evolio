@@ -36,11 +36,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (ref.read(userProvider)?.isProActive == true) {
-      _initCamera();
-    } else {
-      _initializing = false;
-    }
+    _initCamera();
   }
 
   @override
@@ -183,8 +179,11 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
     final isProActive = ref.watch(userProvider)?.isProActive ?? false;
+    final quotaAsync = ref.watch(aiQuotaProvider);
+    final quota =
+        quotaAsync.valueOrNull ?? AiQuotaStatus.fallback(isProActive);
 
-    if (!isProActive) {
+    if (!isProActive && quota.remainingToday <= 0) {
       return Scaffold(
         body: SafeArea(
           child: Column(
@@ -199,11 +198,11 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                   }
                 },
               ),
-              const Expanded(
+              Expanded(
                 child: ProUpgradeGate(
-                  featureTitle: 'Unlock AI Food Scan',
+                  featureTitle: 'Daily Free Scan Limit Reached (2/2)',
                   featureSubtitle:
-                      'Snap any meal for instant AI calorie, protein, carb, and fat estimates with Evolio Pro.',
+                      'You used both free scans today. Upgrade to Evolio Pro for ${quota.proDailyLimit} AI scans/day — 10× more scans!',
                   icon: LucideIcons.scanLine,
                 ),
               ),
@@ -304,19 +303,69 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Position your food inside the frame.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: colors.secondaryText,
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            LucideIcons.sparkles,
+                            size: 14,
+                            color: colors.isDark
+                                ? colors.accent
+                                : colors.primaryText,
                           ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              isProActive
+                                  ? 'PRO · ${quota.remainingToday}/${quota.dailyLimit} scans left today (10×)'
+                                  : 'Free · ${quota.remainingToday}/${quota.dailyLimit} scans left today',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          if (!isProActive)
+                            GestureDetector(
+                              onTap: () => context.push('/premium'),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.accent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  'Get 10× (20/day)',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        color: colors.accentText,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Capture a clear photo for better analysis.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         AppIconButton(

@@ -335,6 +335,17 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                       if (scanState.stage == FoodScanStage.error &&
                           scanState.errorMessage != null) ...[
                         FieldError(message: scanState.errorMessage!),
+                        if (scanState.errorMessage!.contains('10x') ||
+                            scanState.errorMessage!
+                                .toLowerCase()
+                                .contains('limit')) ...[
+                          const SizedBox(height: 8),
+                          SecondaryButton(
+                            label: 'Upgrade to Pro · 20 Scans/Day (10×)',
+                            icon: LucideIcons.crown,
+                            onPressed: () => context.push('/premium'),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                       ],
                       Row(

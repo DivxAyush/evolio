@@ -13,10 +13,10 @@ class ProUpgradeGate extends StatelessWidget {
     required this.featureSubtitle,
     required this.icon,
     this.highlights = const [
-      'AI Food Scan with instant macro estimation',
+      '10× AI Food Scans (20/day vs 2/day Free)',
       'Full Nutrition Dashboard & Monthly Insights',
       'Smart Athletics Photo Flex share cards',
-      'Exclusive PRO app icon badge',
+      'Exclusive PRO crown & app icon badge',
     ],
   });
 
@@ -240,7 +240,7 @@ class ProUpgradeSheet {
                 border: Border.all(color: colors.border),
               ),
               child: Text(
-                'Includes AI Food Scan, full Nutrition Dashboard, Smart Athletics Photo Flex cards, and the exclusive PRO app icon.',
+                'Includes 10× AI Food Scans (20/day vs 2/day Free), full Nutrition Dashboard, Smart Athletics Photo Flex cards, and the exclusive PRO crown & app icon.',
                 style: Theme.of(ctx).textTheme.bodySmall,
               ),
             ),
@@ -311,6 +311,92 @@ class ProDotBadge extends StatelessWidget {
                     curve: Curves.easeOutBack,
                   )
                   .fadeIn(duration: 180.ms),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Wraps a profile avatar with a Pro green ring and a tilted green crown at
+/// top-right ONLY when the user has an active Evolio Pro membership.
+class ProAvatarFrame extends StatelessWidget {
+  const ProAvatarFrame({
+    super.key,
+    required this.isPro,
+    required this.child,
+    this.borderWidth = 2.0,
+    this.crownSize = 14,
+    this.ringPadding = 2.0,
+    this.inactiveBorderColor,
+  });
+
+  final bool isPro;
+  final Widget child;
+  final double borderWidth;
+  final double crownSize;
+  final double ringPadding;
+  final Color? inactiveBorderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final proRingColor = colors.isDark ? EvolioColors.limeGreen : colors.accent;
+
+    if (!isPro) {
+      if (inactiveBorderColor == null) return child;
+      return Container(
+        padding: EdgeInsets.all(ringPadding),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: inactiveBorderColor!,
+            width: 1.2,
+          ),
+        ),
+        child: child,
+      );
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          padding: EdgeInsets.all(ringPadding),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: proRingColor,
+              width: borderWidth,
+            ),
+          ),
+          child: child,
+        ),
+        Positioned(
+          top: -6,
+          right: -5,
+          child: IgnorePointer(
+            child: Transform.rotate(
+              angle: 0.38,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: colors.isDark
+                      ? EvolioColors.matteBlack
+                      : colors.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: proRingColor,
+                    width: 1.2,
+                  ),
+                ),
+                child: Icon(
+                  LucideIcons.crown,
+                  size: crownSize,
+                  color: proRingColor,
+                ),
+              ),
             ),
           ),
         ),

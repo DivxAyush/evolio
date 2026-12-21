@@ -360,20 +360,47 @@ class _CalorieDashboardCard extends StatelessWidget {
     final mealDotColor =
         colors.isDark ? const Color(0xFF60A5FA) : const Color(0xFF3B82F6);
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: colors.progressCard,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: colors.isDark
-              ? Colors.white.withValues(alpha: 0.06)
-              : colors.border,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: colors.progressCard,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: colors.isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : colors.border,
+          ),
         ),
-      ),
-      child: Column(
-        children: [
+        child: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 92,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        colors.accent.withValues(
+                          alpha: colors.isDark ? 0.13 : 0.14,
+                        ),
+                        colors.accent.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                children: [
           Row(
             children: [
               Container(
@@ -538,6 +565,10 @@ class _CalorieDashboardCard extends StatelessWidget {
             ),
           ),
         ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

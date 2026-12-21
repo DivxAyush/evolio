@@ -131,6 +131,7 @@ export const authService = {
       age,
       gender,
       fitnessGoal,
+      adminSignupRead: false,
     });
 
     const tokens = await issueTokenPair(user);

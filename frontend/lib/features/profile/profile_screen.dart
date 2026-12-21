@@ -28,6 +28,18 @@ class ProfileScreen extends ConsumerWidget {
     };
   }
 
+  String? _formatProRemaining(UserModel? user) {
+    if (user == null || !user.isProActive) return null;
+    final expiry = user.proExpiresAt;
+    if (expiry == null) return 'Your Pro membership is active';
+    final diffMs =
+        expiry.toLocal().millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch;
+    if (diffMs <= 0) return null;
+    final days = (diffMs / Duration.millisecondsPerDay).ceil();
+    if (days <= 0) return 'Your Pro expires today';
+    return 'Your Pro · $days ${days == 1 ? 'day' : 'days'} left';
+  }
+
   void _openThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
     AppBottomSheet.show(
       context: context,
@@ -86,6 +98,9 @@ class ProfileScreen extends ConsumerWidget {
             ? 'Daily ${EvolioDateUtils.formatDisplayTime(prefs.dailyReminderTime)}'
             : 'Enabled';
 
+    final isProActive = user?.isProActive == true;
+    final proDaysText = _formatProRemaining(user);
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -109,15 +124,12 @@ class ProfileScreen extends ConsumerWidget {
               ),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(2.5),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: colors.accent.withValues(alpha: 0.7),
-                        width: 1.8,
-                      ),
-                    ),
+                  ProAvatarFrame(
+                    isPro: isProActive,
+                    crownSize: 15,
+                    borderWidth: 2.2,
+                    ringPadding: 2.5,
+                    inactiveBorderColor: colors.border,
                     child: AppAvatar(
                       contentPath: user?.profileMediaContentPath,
                       size: 62,
@@ -134,11 +146,44 @@ class ProfileScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          user?.fullName ?? 'Evolio User',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleLarge,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                user?.fullName ?? 'Evolio User',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            ),
+                            if (isProActive) ...[
+                              const SizedBox(width: 7),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.isDark
+                                      ? EvolioColors.limeGreen
+                                      : colors.accent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  'PRO',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        color: colors.accentText,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                        letterSpacing: 0.6,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -147,6 +192,23 @@ class ProfileScreen extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                        if (proDaysText != null) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            proDaysText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: colors.isDark
+                                      ? EvolioColors.limeGreen
+                                      : colors.success,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -173,124 +235,124 @@ class ProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
 
-            // Evolio Pro Card
-            Material(
-              color: colors.progressCard,
-              borderRadius: BorderRadius.circular(20),
-              child: InkWell(
-                onTap: () {
-                  unawaited(
-                    ref
-                        .read(proUnlockProvider.notifier)
-                        .markFeatureSeen(ProFeatureDot.evolioPro),
-                  );
-                  context.push('/premium');
-                },
+            if (!isProActive) ...[
+              // Evolio Pro Card (Free users only)
+              Material(
+                color: colors.progressCard,
                 borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(15),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: colors.isDark
-                          ? colors.accent.withValues(alpha: 0.30)
-                          : colors.border,
-                      width: 1,
+                child: InkWell(
+                  onTap: () {
+                    unawaited(
+                      ref
+                          .read(proUnlockProvider.notifier)
+                          .markFeatureSeen(ProFeatureDot.evolioPro),
+                    );
+                    context.push('/premium');
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: colors.isDark
+                            ? colors.accent.withValues(alpha: 0.30)
+                            : colors.border,
+                        width: 1,
+                      ),
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      ProDotBadge(
-                        show: ref
-                            .watch(proUnlockProvider)
-                            .hasDot(ProFeatureDot.evolioPro),
-                        top: -2,
-                        right: -2,
-                        borderColor: colors.progressCard,
-                        child: Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: colors.accent,
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: Icon(
-                            LucideIcons.crown,
-                            size: 20,
-                            color: colors.accentText,
+                    child: Row(
+                      children: [
+                        ProDotBadge(
+                          show: ref
+                              .watch(proUnlockProvider)
+                              .hasDot(ProFeatureDot.evolioPro),
+                          top: -2,
+                          right: -2,
+                          borderColor: colors.progressCard,
+                          child: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: colors.accent,
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Icon(
+                              LucideIcons.crown,
+                              size: 20,
+                              color: colors.accentText,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  user?.isProActive == true
-                                      ? 'Evolio Pro Active'
-                                      : 'Evolio Pro',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium
-                                      ?.copyWith(
-                                        color: colors.progressCardText,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.accent.withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    user?.isProActive == true
-                                        ? 'ACTIVE'
-                                        : '₹1/mo',
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    'Evolio Pro',
                                     style: Theme.of(context)
                                         .textTheme
-                                        .labelSmall
+                                        .titleMedium
                                         ?.copyWith(
-                                          color: colors.accent,
+                                          color: colors.progressCardText,
                                           fontWeight: FontWeight.w700,
-                                          fontSize: 10.5,
                                         ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'AI Food Scan & Smart Athletics',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: colors.progressCardText
-                                        .withValues(alpha: 0.72),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          colors.accent.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '₹1/mo',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: colors.accent,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 10.5,
+                                          ),
+                                    ),
                                   ),
-                            ),
-                          ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '10× AI Food Scans (20/day), Nutrition & Photo Flex',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: colors.progressCardText
+                                          .withValues(alpha: 0.72),
+                                    ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      Icon(
-                        LucideIcons.chevronRight,
-                        size: 18,
-                        color: colors.accent,
-                      ),
-                    ],
+                        Icon(
+                          LucideIcons.chevronRight,
+                          size: 18,
+                          color: colors.accent,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
+              const SizedBox(height: 20),
+            ] else
+              const SizedBox(height: 6),
 
             // Body & Nutrition Card
             const _SectionLabel('BODY & NUTRITION'),
@@ -333,11 +395,6 @@ class ProfileScreen extends ConsumerWidget {
             SettingsGroupCard(
               children: [
                 SettingsRow(
-                  icon: LucideIcons.settings,
-                  title: 'Change Password',
-                  onTap: () => ChangePasswordSheet.show(context),
-                ),
-                SettingsRow(
                   icon: LucideIcons.messageSquare,
                   title: 'Contact Us',
                   subtitle: 'Report an issue or message Evolio team',
@@ -362,15 +419,6 @@ class ProfileScreen extends ConsumerWidget {
             const _SectionLabel('APPLICATION'),
             SettingsGroupCard(
               children: [
-                SettingsRow(
-                  icon: LucideIcons.sparkles,
-                  title: 'Replay App Tour',
-                  subtitle: '5-step interactive guide',
-                  onTap: () {
-                    ref.read(appTourTriggerProvider.notifier).state++;
-                    context.go('/home');
-                  },
-                ),
                 SettingsRow(
                   icon: LucideIcons.info,
                   title: 'About Evolio',

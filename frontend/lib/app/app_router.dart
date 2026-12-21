@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../features/achievements/achievements_screen.dart';
 import '../features/admin/admin_shell_screen.dart';
+import '../features/admin/admin_user_detail_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
 import '../features/food_scan/food_preview_screen.dart';
@@ -51,10 +52,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       if (auth.status == AuthStatus.authenticated) {
         final isAdmin = auth.user?.isAdmin == true;
-        if (isAdmin && loc != '/admin') {
+        if (isAdmin && !loc.startsWith('/admin')) {
           return '/admin';
         }
-        if (!isAdmin && (isPublicRoute || loc == '/admin')) {
+        if (!isAdmin && (isPublicRoute || loc.startsWith('/admin'))) {
           return '/home';
         }
       }
@@ -82,6 +83,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/admin',
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const AdminShellScreen(),
+      ),
+      GoRoute(
+        path: '/admin/users/:userId',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => AdminUserDetailScreen(
+          userId: state.pathParameters['userId']!,
+        ),
       ),
       ShellRoute(
         builder: (context, state, child) {
@@ -375,39 +383,52 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
       if (proUnlock.hasDot(ProFeatureDot.nutritionDashboard)) 3,
     };
 
-    return Stack(
-      children: [
-        Scaffold(
-          extendBody: true,
-          body: PageView(
-            controller: _pageController,
-            physics: _showTour ? const NeverScrollableScrollPhysics() : null,
-            onPageChanged: _onPageChanged,
-            children: const [
-              _KeepAlivePage(child: HomeScreen()),
-              _KeepAlivePage(child: TasksScreen()),
-              _KeepAlivePage(child: NutritionScreen()),
-              _KeepAlivePage(child: ProfileScreen()),
-            ],
+    return PopScope(
+      canPop: !_showTour && _pageIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_showTour) {
+          _dismissTour();
+          return;
+        }
+        if (_pageIndex != 0) {
+          _animateToPage(0);
+        }
+      },
+      child: Stack(
+        children: [
+          Scaffold(
+            extendBody: true,
+            body: PageView(
+              controller: _pageController,
+              physics: _showTour ? const NeverScrollableScrollPhysics() : null,
+              onPageChanged: _onPageChanged,
+              children: const [
+                _KeepAlivePage(child: HomeScreen()),
+                _KeepAlivePage(child: TasksScreen()),
+                _KeepAlivePage(child: NutritionScreen()),
+                _KeepAlivePage(child: ProfileScreen()),
+              ],
+            ),
+            bottomNavigationBar: FloatingTabBar(
+              currentIndex: _showTour
+                  ? AppTourOverlay.steps[_tourStep].tabIndex
+                  : _visualTabIndex,
+              tabKeys: _tabKeys,
+              badgedIndices: badgedTabs,
+              onSelect: _onSelectTab,
+            ),
           ),
-          bottomNavigationBar: FloatingTabBar(
-            currentIndex: _showTour
-                ? AppTourOverlay.steps[_tourStep].tabIndex
-                : _visualTabIndex,
-            tabKeys: _tabKeys,
-            badgedIndices: badgedTabs,
-            onSelect: _onSelectTab,
-          ),
-        ),
-        if (_showTour)
-          AppTourOverlay(
-            stepIndex: _tourStep,
-            tabKeys: _tabKeys,
-            onStepSelected: _goToTourStep,
-            onSkip: _dismissTour,
-            onFinish: _dismissTour,
-          ),
-      ],
+          if (_showTour)
+            AppTourOverlay(
+              stepIndex: _tourStep,
+              tabKeys: _tabKeys,
+              onStepSelected: _goToTourStep,
+              onSkip: _dismissTour,
+              onFinish: _dismissTour,
+            ),
+        ],
+      ),
     );
   }
 }

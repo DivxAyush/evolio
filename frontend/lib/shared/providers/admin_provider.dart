@@ -163,6 +163,7 @@ class AdminActionsController {
         if (grant) 'durationDays': durationDays,
       },
     );
+    _ref.invalidate(adminUserDashboardProvider(userId));
     await refreshAll();
   }
 
@@ -170,6 +171,7 @@ class AdminActionsController {
     required String paymentId,
     required String action, // APPROVE | REJECT
     String rejectionReason = '',
+    String? userId,
   }) async {
     await _ref.read(dioClientProvider).post(
       '/admin/payments/$paymentId/review',
@@ -179,6 +181,9 @@ class AdminActionsController {
           'rejectionReason': rejectionReason.trim(),
       },
     );
+    if (userId != null && userId.isNotEmpty) {
+      _ref.invalidate(adminUserDashboardProvider(userId));
+    }
     await refreshAll();
   }
 
@@ -186,6 +191,7 @@ class AdminActionsController {
     required String messageId,
     required String adminReply,
     String status = 'RESOLVED',
+    String? userId,
   }) async {
     await _ref.read(dioClientProvider).post(
       '/admin/support/$messageId/reply',
@@ -194,6 +200,9 @@ class AdminActionsController {
         'status': status,
       },
     );
+    if (userId != null && userId.isNotEmpty) {
+      _ref.invalidate(adminUserDashboardProvider(userId));
+    }
     await refreshAll();
   }
 
@@ -209,4 +218,12 @@ class AdminActionsController {
 
 final adminActionsProvider = Provider<AdminActionsController>((ref) {
   return AdminActionsController(ref);
+});
+
+final adminUserDashboardProvider =
+    FutureProvider.family<AdminUserDashboardModel, String>((ref, userId) async {
+  final data = await ref
+      .read(dioClientProvider)
+      .get('/admin/users/$userId/dashboard');
+  return AdminUserDashboardModel.fromJson(data);
 });

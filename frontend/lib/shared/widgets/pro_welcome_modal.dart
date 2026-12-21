@@ -79,8 +79,8 @@ class ProWelcomeModal extends StatelessWidget {
     const perks = [
       (
         icon: LucideIcons.scanLine,
-        title: 'AI Food Scan',
-        subtitle: 'Instant meal photo calorie & macro breakdown',
+        title: 'AI Food Scan · 10×',
+        subtitle: '20 meal scans/day (10× more than Free) with instant macros',
       ),
       (
         icon: LucideIcons.flame,

@@ -26,6 +26,18 @@ export const adminController = {
     }
   },
 
+  async getUserDashboard(req, res, next) {
+    try {
+      const dashboard = await adminService.getUserDashboard(req.params.userId);
+      return sendSuccess(res, {
+        message: 'User dashboard fetched.',
+        data: dashboard,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+
   async toggleUserPro(req, res, next) {
     try {
       const user = await adminService.toggleUserPro(req.params.userId, req.body);

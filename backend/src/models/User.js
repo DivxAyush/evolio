@@ -119,6 +119,10 @@ const userSchema = new mongoose.Schema(
       default: null,
       match: /^\d{4}-\d{2}-\d{2}$/,
     },
+    adminSignupRead: {
+      type: Boolean,
+      default: true,
+    },
   },
   {
     timestamps: true,

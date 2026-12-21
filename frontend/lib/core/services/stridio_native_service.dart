@@ -139,6 +139,20 @@ class StridioNativeService {
     return (lat: lat, lng: lng);
   }
 
+  Future<({double lat, double lng})?> getCurrentPosition() async {
+    if (!_isAndroid) return null;
+    try {
+      final res = await _methodChannel
+          .invokeMethod<Map<dynamic, dynamic>>('getCurrentPosition');
+      if (res != null) {
+        final lat = (res['lat'] as num?)?.toDouble();
+        final lng = (res['lng'] as num?)?.toDouble();
+        if (lat != null && lng != null) return (lat: lat, lng: lng);
+      }
+    } catch (_) {}
+    return getLastKnownPosition();
+  }
+
   Future<void> startRun({
     required double weightKg,
     required String clientRunId,

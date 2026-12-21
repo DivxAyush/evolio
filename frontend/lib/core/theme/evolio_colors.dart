@@ -75,7 +75,7 @@ class EvolioColors extends ThemeExtension<EvolioColors> {
     accentText: Color(0xFF101010),
     progressCard: Color(0xFF202020),
     progressCardText: Color(0xFFF5F5F0),
-    navigation: Color(0xFF202020),
+    navigation: Color(0xFF121312),
     success: Color(0xFFC5FA78),
     failure: Color(0xFFF05D5D),
     neutralCalendar: Color(0xFF292929),

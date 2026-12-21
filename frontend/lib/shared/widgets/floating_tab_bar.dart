@@ -39,9 +39,19 @@ class FloatingTabBar extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.navigation,
             borderRadius: BorderRadius.circular(AppRadii.capsule),
-            border: colors.isDark ? null : Border.all(color: colors.border),
+            border: Border.all(
+              color: colors.isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : colors.border,
+            ),
             boxShadow: colors.isDark
-                ? null
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ]
                 : [
                     BoxShadow(
                       color: const Color(0xFF4A3728).withValues(alpha: 0.10),

@@ -8,6 +8,7 @@ import '../../core/theme/evolio_colors.dart';
 import '../../core/validators/form_validators.dart';
 import '../../shared/models/food_analysis_model.dart';
 import '../../shared/models/task_model.dart';
+import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/food_scan_provider.dart';
 import '../../shared/providers/nutrition_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
@@ -15,6 +16,7 @@ import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
 import '../../shared/widgets/nutrition_widgets.dart';
+import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../tasks/task_form_sheet.dart';
 
 class FoodResultScreen extends ConsumerStatefulWidget {
@@ -45,6 +47,18 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
     BuildContext context,
     FoodScanState scanState,
   ) async {
+    final isPro = ref.read(userProvider)?.isProActive ?? false;
+    if (!isPro) {
+      await ProUpgradeSheet.show(
+        context,
+        featureTitle: 'Log to Nutrition Dashboard',
+        featureSubtitle:
+            'Free users can scan 2 meals/day & create Food Tasks. Unlock Evolio Pro for Nutrition Dashboard logging & 20 AI scans/day (10×)!',
+        icon: LucideIcons.flame,
+      );
+      return;
+    }
+
     final result = scanState.result;
     if (result == null || _loggingToNutrition) return;
     setState(() => _loggingToNutrition = true);

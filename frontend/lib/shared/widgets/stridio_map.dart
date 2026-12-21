@@ -193,6 +193,12 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
       }
       return;
     }
+    if (pts.isEmpty && widget.centerOverride != null) {
+      try {
+        _mapController.move(widget.centerOverride!, 15.8);
+      } catch (_) {}
+      return;
+    }
     _fitRouteBounds(pts);
   }
 
@@ -202,7 +208,9 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
     final isMini = widget.height < 150;
     final initialFit = widget.followLatest ? null : _cachedFit;
     final showRecenter = widget.interactive &&
-        (pts.length >= 2 || (widget.followLatest && pts.isNotEmpty));
+        (pts.length >= 2 ||
+            (widget.followLatest && pts.isNotEmpty) ||
+            widget.centerOverride != null);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(widget.borderRadius),
@@ -300,23 +308,11 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
                         if (pts.length >= 2 || widget.followLatest)
                           Marker(
                             point: pts.last,
-                            width: isMini ? 12 : 15,
-                            height: isMini ? 12 : 15,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: _routeColor,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: EvolioColors.matteBlack,
-                                  width: 2.2,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.45),
-                                    blurRadius: 4,
-                                  ),
-                                ],
-                              ),
+                            width: isMini ? 22 : 34,
+                            height: isMini ? 22 : 34,
+                            child: _LiveLocationBeacon(
+                              color: _routeColor,
+                              dotSize: isMini ? 11 : 14,
                             ),
                           ),
                       ],
@@ -326,17 +322,11 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
                       markers: [
                         Marker(
                           point: widget.centerOverride!,
-                          width: 14,
-                          height: 14,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: _routeColor,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: EvolioColors.matteBlack,
-                                width: 2.2,
-                              ),
-                            ),
+                          width: 34,
+                          height: 34,
+                          child: _LiveLocationBeacon(
+                            color: _routeColor,
+                            dotSize: 14,
                           ),
                         ),
                       ],
@@ -375,6 +365,53 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveLocationBeacon extends StatelessWidget {
+  const _LiveLocationBeacon({
+    required this.color,
+    this.dotSize = 14,
+  });
+
+  final Color color;
+  final double dotSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: dotSize * 2.2,
+        height: dotSize * 2.2,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.24),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: color.withValues(alpha: 0.45),
+            width: 1,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Container(
+          width: dotSize,
+          height: dotSize,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Colors.white,
+              width: 2.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.45),
+                blurRadius: 5,
+              ),
+            ],
+          ),
         ),
       ),
     );

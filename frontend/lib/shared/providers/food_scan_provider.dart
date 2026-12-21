@@ -4,7 +4,66 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/image_utils.dart';
 import '../models/food_analysis_model.dart';
+import 'auth_provider.dart';
 import 'core_providers.dart';
+
+class AiQuotaStatus {
+  const AiQuotaStatus({
+    required this.dailyLimit,
+    required this.freeDailyLimit,
+    required this.proDailyLimit,
+    required this.usedToday,
+    required this.remainingToday,
+    required this.isPro,
+  });
+
+  final int dailyLimit;
+  final int freeDailyLimit;
+  final int proDailyLimit;
+  final int usedToday;
+  final int remainingToday;
+  final bool isPro;
+
+  factory AiQuotaStatus.fallback(bool isPro) => AiQuotaStatus(
+        dailyLimit: isPro ? 20 : 2,
+        freeDailyLimit: 2,
+        proDailyLimit: 20,
+        usedToday: 0,
+        remainingToday: isPro ? 20 : 2,
+        isPro: isPro,
+      );
+
+  factory AiQuotaStatus.fromJson(Map<String, dynamic> json, bool fallbackIsPro) {
+    final isPro = (json['isPro'] as bool?) ?? fallbackIsPro;
+    final dailyLimit = (json['dailyLimit'] as num?)?.toInt() ?? (isPro ? 20 : 2);
+    final usedToday = (json['usedToday'] as num?)?.toInt() ?? 0;
+    final remaining = (json['remainingToday'] as num?)?.toInt() ??
+        (dailyLimit - usedToday).clamp(0, dailyLimit);
+    return AiQuotaStatus(
+      dailyLimit: dailyLimit,
+      freeDailyLimit: (json['freeDailyLimit'] as num?)?.toInt() ?? 2,
+      proDailyLimit: (json['proDailyLimit'] as num?)?.toInt() ?? 20,
+      usedToday: usedToday,
+      remainingToday: remaining,
+      isPro: isPro,
+    );
+  }
+}
+
+final aiQuotaProvider = FutureProvider<AiQuotaStatus>((ref) async {
+  final auth = ref.watch(authProvider);
+  final isPro = auth.user?.isProActive ?? false;
+  if (auth.status != AuthStatus.authenticated) {
+    return AiQuotaStatus.fallback(false);
+  }
+  try {
+    final data = await ref.read(dioClientProvider).get('/food/quota');
+    final quotaJson = data['quota'] as Map<String, dynamic>? ?? data;
+    return AiQuotaStatus.fromJson(quotaJson, isPro);
+  } catch (_) {
+    return AiQuotaStatus.fallback(isPro);
+  }
+});
 
 enum FoodScanStage { idle, preview, analyzing, result, error }
 
@@ -73,6 +132,7 @@ class FoodScanNotifier extends Notifier<FoodScanState> {
         receiveTimeout: const Duration(seconds: 75),
       );
       final result = FoodAnalysisResult.fromJson(data);
+      ref.invalidate(aiQuotaProvider);
       state = state.copyWith(
         stage: FoodScanStage.result,
         capturedFile: compressed,
@@ -83,6 +143,9 @@ class FoodScanNotifier extends Notifier<FoodScanState> {
       if (e is AppException && e.code == 'CANCELLED') {
         state = state.copyWith(stage: FoodScanStage.preview);
         return;
+      }
+      if (e is AppException && e.code == 'USER_AI_QUOTA_EXCEEDED') {
+        ref.invalidate(aiQuotaProvider);
       }
       state = state.copyWith(
         stage: FoodScanStage.error,

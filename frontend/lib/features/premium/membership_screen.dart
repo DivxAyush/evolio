@@ -70,14 +70,6 @@ class MembershipScreen extends ConsumerWidget {
             AppHeader(
               title: 'Evolio Pro',
               onBack: () => context.pop(),
-              trailing: AppIconButton(
-                icon: LucideIcons.refreshCw,
-                semanticLabel: 'Refresh Pro status',
-                size: 38,
-                iconSize: 17,
-                onPressed: () =>
-                    ref.read(paymentStatusProvider.notifier).refresh(),
-              ),
             ),
             Expanded(
               child: RefreshIndicator(
@@ -190,8 +182,8 @@ class MembershipScreen extends ConsumerWidget {
                           const SizedBox(height: 6),
                           Text(
                             isProActive
-                                ? 'All Pro features and your exclusive PRO app icon are unlocked.'
-                                : 'Unlock AI Food Scan, Nutrition Dashboard, and Smart Athletics Photo Flex.',
+                                ? 'All Pro features, 20 AI scans/day (10×), and your PRO badge are unlocked.'
+                                : 'Unlock 10× AI Food Scans (20/day vs 2/day), Nutrition Dashboard & Photo Flex.',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium
@@ -225,9 +217,9 @@ class MembershipScreen extends ConsumerWidget {
 
                     const _ProFeatureTile(
                       icon: LucideIcons.scanLine,
-                      title: 'AI Food Scan',
+                      title: 'AI Food Scan · 10× Limit',
                       subtitle:
-                          'Snap any meal for instant calorie, protein, carb & fat estimates powered by Vision AI.',
+                          '20 AI meal scans/day (10× more than Free\'s 2/day) for instant calorie & macro estimates.',
                     ),
                     const SizedBox(height: 10),
                     const _ProFeatureTile(

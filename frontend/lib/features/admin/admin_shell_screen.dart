@@ -16,6 +16,7 @@ import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
 import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/state_widgets.dart';
+import 'admin_user_detail_screen.dart';
 
 class AdminShellScreen extends ConsumerStatefulWidget {
   const AdminShellScreen({super.key});
@@ -56,7 +57,14 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
     final unreadCount =
         ref.watch(adminDashboardProvider).valueOrNull?.stats.unreadAlerts ?? 0;
 
-    return Scaffold(
+    return PopScope(
+      canPop: _tabIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tabIndex != 0) {
+          setState(() => _tabIndex = 0);
+        }
+      },
+      child: Scaffold(
       extendBody: true,
       body: SafeArea(
         bottom: false,
@@ -108,15 +116,6 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
                   ),
                   const SizedBox(width: 8),
                   AppIconButton(
-                    icon: LucideIcons.refreshCw,
-                    semanticLabel: 'Refresh admin data',
-                    size: 38,
-                    iconSize: 17,
-                    onPressed: () =>
-                        ref.read(adminActionsProvider).refreshAll(),
-                  ),
-                  const SizedBox(width: 8),
-                  AppIconButton(
                     icon: LucideIcons.logOut,
                     semanticLabel: 'Logout',
                     size: 38,
@@ -154,9 +153,19 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
             decoration: BoxDecoration(
               color: colors.navigation,
               borderRadius: BorderRadius.circular(AppRadii.capsule),
-              border: colors.isDark ? null : Border.all(color: colors.border),
+              border: Border.all(
+                color: colors.isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : colors.border,
+              ),
               boxShadow: colors.isDark
-                  ? null
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ]
                   : [
                       BoxShadow(
                         color: const Color(0xFF4A3728).withValues(alpha: 0.10),
@@ -197,6 +206,7 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -394,9 +404,10 @@ class _AdminDashboardTab extends ConsumerWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _AdminStatTile(
-                      label: 'Open Messages',
-                      value: '${s.openMessages}',
-                      subtitle: '${s.unreadAlerts} unread alerts',
+                      label: 'Alerts & Inbox',
+                      value: '${s.unreadAlerts}',
+                      subtitle:
+                          '${s.newSignupsCount} new users · ${s.openMessages} msgs',
                       icon: LucideIcons.messageSquare,
                       onTap: () => onJumpTab(3),
                     ),
@@ -578,6 +589,27 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
   }
 
   Future<void> _togglePro(AdminUserModel user, bool grant) async {
+    final confirmed = await confirmAdminProAction(
+      context,
+      title: !grant
+          ? 'Revoke Evolio Pro?'
+          : user.isPro
+              ? 'Extend Evolio Pro (+30 days)?'
+              : 'Give Free Pro (30 days)?',
+      message: !grant
+          ? 'Remove Pro membership from ${user.fullName} (${user.email})?'
+          : user.isPro
+              ? 'Extend Pro membership for ${user.fullName} by 30 more days?'
+              : 'Grant 30 days free Evolio Pro to ${user.fullName} (${user.email})?',
+      confirmLabel: !grant
+          ? 'Revoke Pro'
+          : user.isPro
+              ? 'Confirm Extend'
+              : 'Give Free Pro',
+      destructive: !grant,
+    );
+    if (!confirmed || !mounted) return;
+
     try {
       await ref.read(adminActionsProvider).toggleUserPro(
             userId: user.id,
@@ -587,9 +619,11 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            grant
-                ? 'Granted 30-day free Pro to ${user.fullName}'
-                : 'Revoked Pro for ${user.fullName}',
+            !grant
+                ? 'Revoked Pro for ${user.fullName}'
+                : user.isPro
+                    ? 'Extended Pro by 30 days for ${user.fullName}'
+                    : 'Granted 30-day free Pro to ${user.fullName}',
           ),
         ),
       );
@@ -681,60 +715,75 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                         ? DateFormat('dd MMM yyyy')
                             .format(u.proExpiresAt!.toLocal())
                         : null;
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Material(
                         color: colors.surface,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: u.isPro
-                              ? colors.accent.withValues(alpha: 0.55)
-                              : colors.border,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  u.fullName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
+                        child: InkWell(
+                          onTap: () => context.push('/admin/users/${u.id}'),
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: u.isPro
+                                    ? colors.accent.withValues(alpha: 0.55)
+                                    : colors.border,
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: u.isPro
-                                      ? colors.accent
-                                      : colors.neutralCalendar,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  u.isPro ? 'PRO' : 'FREE',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
-                                        color: u.isPro
-                                            ? colors.accentText
-                                            : colors.secondaryText,
-                                        fontWeight: FontWeight.w800,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        u.fullName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                       ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: u.isPro
+                                            ? colors.accent
+                                            : colors.neutralCalendar,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        u.isPro ? 'PRO' : 'FREE',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: u.isPro
+                                                  ? colors.accentText
+                                                  : colors.secondaryText,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      LucideIcons.chevronRight,
+                                      size: 16,
+                                      color: colors.mutedText,
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
                           const SizedBox(height: 4),
                           Text(
                             'Email: ${u.email}',
@@ -836,6 +885,9 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                             ],
                           ),
                         ],
+                            ),
+                          ),
+                        ),
                       ),
                     );
                   },
@@ -930,17 +982,28 @@ class _PaymentRequestCardState extends ConsumerState<_PaymentRequestCard> {
   bool _busy = false;
 
   Future<void> _approve() async {
+    final p = widget.payment;
+    final confirmed = await confirmAdminProAction(
+      context,
+      title: 'Approve Payment & Activate Pro?',
+      message:
+          'Confirm UTR ${p.utr} (₹${p.amountInr}) and activate 1-month Evolio Pro for ${p.user?.fullName ?? 'this user'}?',
+      confirmLabel: 'Go Pro',
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() => _busy = true);
     try {
       await ref.read(adminActionsProvider).reviewPayment(
-            paymentId: widget.payment.id,
+            paymentId: p.id,
             action: 'APPROVE',
+            userId: p.userId,
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Pro activated (1 month) for ${widget.payment.user?.fullName ?? 'user'}!',
+            'Pro activated (1 month) for ${p.user?.fullName ?? 'user'}!',
           ),
         ),
       );
@@ -1164,7 +1227,7 @@ class _AdminAlertsTab extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Payments & User Messages',
+                'Signups, Payments & Messages',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               TextButton.icon(
@@ -1210,6 +1273,12 @@ class _AdminAlertsTab extends ConsumerWidget {
                     final item = feed.alerts[index];
                     if (item.type == 'PAYMENT_REQUEST' && item.payment != null) {
                       return _PaymentRequestCard(payment: item.payment!);
+                    }
+                    if (item.type == 'NEW_USER' && item.newUser != null) {
+                      return _NewUserAlertCard(
+                        user: item.newUser!,
+                        unread: item.unread,
+                      );
                     }
                     if (item.support != null) {
                       return _SupportMessageAdminCard(message: item.support!);
@@ -1392,6 +1461,124 @@ class _SupportMessageAdminCard extends ConsumerWidget {
             onPressed: () => _openReplySheet(context, ref),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _NewUserAlertCard extends StatelessWidget {
+  const _NewUserAlertCard({
+    required this.user,
+    required this.unread,
+  });
+
+  final AdminUserModel user;
+  final bool unread;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final dateStr = user.createdAt != null
+        ? DateFormat('dd MMM, hh:mm a').format(user.createdAt!.toLocal())
+        : 'Recently';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: () => context.push('/admin/users/${user.id}'),
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: unread
+                    ? colors.accent.withValues(alpha: 0.55)
+                    : colors.border,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: colors.accent.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    LucideIcons.userPlus,
+                    size: 18,
+                    color: colors.isDark ? colors.accent : colors.primaryText,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              user.fullName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.accent.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'NEW MEMBER',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: colors.isDark
+                                        ? colors.accent
+                                        : colors.success,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 9.5,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${user.email} · Joined $dateStr',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: colors.mutedText,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

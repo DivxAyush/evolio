@@ -24,6 +24,11 @@ router.get(
   validate({ query: adminUsersQuerySchema }),
   adminController.listUsers
 );
+router.get(
+  '/users/:userId/dashboard',
+  validate({ params: adminUserIdParamSchema }),
+  adminController.getUserDashboard
+);
 router.post(
   '/users/:userId/pro',
   validate({

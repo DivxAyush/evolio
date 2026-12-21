@@ -33,10 +33,18 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await ref.read(activeRunProvider.notifier).hydrateFromNative();
-      final pos =
-          await ref.read(stridioNativeServiceProvider).getLastKnownPosition();
-      if (mounted && pos != null) {
-        setState(() => _initialCenter = LatLng(pos.lat, pos.lng));
+      final native = ref.read(stridioNativeServiceProvider);
+      final cached = await native.getLastKnownPosition();
+      if (mounted && cached != null) {
+        setState(() => _initialCenter = LatLng(cached.lat, cached.lng));
+      }
+      final perm = await native.checkPermissions();
+      if (!perm.foregroundGranted) {
+        await native.requestPermissions();
+      }
+      final live = await native.getCurrentPosition();
+      if (mounted && live != null) {
+        setState(() => _initialCenter = LatLng(live.lat, live.lng));
       }
     });
   }

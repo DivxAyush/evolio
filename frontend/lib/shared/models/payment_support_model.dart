@@ -181,6 +181,7 @@ class AdminStatsModel {
     this.approvedPaymentsCount = 0,
     this.totalApprovedRevenueInr = 0,
     this.openMessages = 0,
+    this.newSignupsCount = 0,
     this.unreadAlerts = 0,
   });
 
@@ -191,6 +192,7 @@ class AdminStatsModel {
   final int approvedPaymentsCount;
   final int totalApprovedRevenueInr;
   final int openMessages;
+  final int newSignupsCount;
   final int unreadAlerts;
 
   factory AdminStatsModel.fromJson(Map<String, dynamic> json) {
@@ -204,6 +206,7 @@ class AdminStatsModel {
       totalApprovedRevenueInr:
           (json['totalApprovedRevenueInr'] as num?)?.toInt() ?? 0,
       openMessages: (json['openMessages'] as num?)?.toInt() ?? 0,
+      newSignupsCount: (json['newSignupsCount'] as num?)?.toInt() ?? 0,
       unreadAlerts: (json['unreadAlerts'] as num?)?.toInt() ?? 0,
     );
   }
@@ -282,19 +285,22 @@ class AdminAlertItem {
     this.createdAt,
     this.payment,
     this.support,
+    this.newUser,
   });
 
   final String id;
-  final String type; // PAYMENT_REQUEST | SUPPORT_MESSAGE
+  final String type; // PAYMENT_REQUEST | SUPPORT_MESSAGE | NEW_USER
   final bool unread;
   final DateTime? createdAt;
   final PaymentRequestModel? payment;
   final SupportMessageModel? support;
+  final AdminUserModel? newUser;
 
   factory AdminAlertItem.fromJson(Map<String, dynamic> json) {
     final rawCreated = json['createdAt'] as String?;
     final rawPayment = json['payment'];
     final rawSupport = json['support'];
+    final rawNewUser = json['newUser'];
     return AdminAlertItem(
       id: (json['id'] as String?) ?? '',
       type: (json['type'] as String?) ?? 'PAYMENT_REQUEST',
@@ -305,6 +311,9 @@ class AdminAlertItem {
           : null,
       support: rawSupport is Map<String, dynamic>
           ? SupportMessageModel.fromJson(rawSupport)
+          : null,
+      newUser: rawNewUser is Map<String, dynamic>
+          ? AdminUserModel.fromJson(rawNewUser)
           : null,
     );
   }
@@ -326,6 +335,217 @@ class AdminNotificationsFeed {
       alerts: rawList
           .whereType<Map<String, dynamic>>()
           .map(AdminAlertItem.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class AdminUserDetailProfile extends AdminUserModel {
+  const AdminUserDetailProfile({
+    required super.id,
+    required super.fullName,
+    required super.email,
+    required super.password,
+    required super.isPro,
+    super.proExpiresAt,
+    super.createdAt,
+    this.timezone = 'Asia/Kolkata',
+    this.proDaysLeft = 0,
+    this.fitnessGoal,
+    this.heightCm,
+    this.weightKg,
+    this.age,
+    this.targetCalories = 0,
+    this.targetProteinGrams = 0,
+  });
+
+  final String timezone;
+  final int proDaysLeft;
+  final String? fitnessGoal;
+  final double? heightCm;
+  final double? weightKg;
+  final int? age;
+  final int targetCalories;
+  final int targetProteinGrams;
+
+  factory AdminUserDetailProfile.fromJson(Map<String, dynamic> json) {
+    final base = AdminUserModel.fromJson(json);
+    final rawTargets = json['nutritionTargets'];
+    final targetsMap = rawTargets is Map<String, dynamic>
+        ? rawTargets
+        : const <String, dynamic>{};
+    return AdminUserDetailProfile(
+      id: base.id,
+      fullName: base.fullName,
+      email: base.email,
+      password: base.password,
+      isPro: base.isPro,
+      proExpiresAt: base.proExpiresAt,
+      createdAt: base.createdAt,
+      timezone: (json['timezone'] as String?) ?? 'Asia/Kolkata',
+      proDaysLeft: (json['proDaysLeft'] as num?)?.toInt() ?? 0,
+      fitnessGoal: json['fitnessGoal'] as String?,
+      heightCm: (json['heightCm'] as num?)?.toDouble(),
+      weightKg: (json['weightKg'] as num?)?.toDouble(),
+      age: (json['age'] as num?)?.toInt(),
+      targetCalories: (targetsMap['targetCalories'] as num?)?.toInt() ?? 0,
+      targetProteinGrams:
+          (targetsMap['targetProteinGrams'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class AdminUserTrackingStats {
+  const AdminUserTrackingStats({
+    this.plansCount = 0,
+    this.activePlansCount = 0,
+    this.tasksCount = 0,
+    this.completedTasksCount = 0,
+    this.totalDailyLogsCount = 0,
+    this.foodLogsCount = 0,
+    this.runsCount = 0,
+    this.totalRunDistanceMeters = 0,
+    this.totalRunCalories = 0,
+    this.aiScansToday = 0,
+    this.aiDailyLimit = 2,
+    this.aiTotalScans = 0,
+  });
+
+  final int plansCount;
+  final int activePlansCount;
+  final int tasksCount;
+  final int completedTasksCount;
+  final int totalDailyLogsCount;
+  final int foodLogsCount;
+  final int runsCount;
+  final int totalRunDistanceMeters;
+  final int totalRunCalories;
+  final int aiScansToday;
+  final int aiDailyLimit;
+  final int aiTotalScans;
+
+  factory AdminUserTrackingStats.fromJson(Map<String, dynamic> json) {
+    return AdminUserTrackingStats(
+      plansCount: (json['plansCount'] as num?)?.toInt() ?? 0,
+      activePlansCount: (json['activePlansCount'] as num?)?.toInt() ?? 0,
+      tasksCount: (json['tasksCount'] as num?)?.toInt() ?? 0,
+      completedTasksCount:
+          (json['completedTasksCount'] as num?)?.toInt() ?? 0,
+      totalDailyLogsCount:
+          (json['totalDailyLogsCount'] as num?)?.toInt() ?? 0,
+      foodLogsCount: (json['foodLogsCount'] as num?)?.toInt() ?? 0,
+      runsCount: (json['runsCount'] as num?)?.toInt() ?? 0,
+      totalRunDistanceMeters:
+          (json['totalRunDistanceMeters'] as num?)?.toInt() ?? 0,
+      totalRunCalories: (json['totalRunCalories'] as num?)?.toInt() ?? 0,
+      aiScansToday: (json['aiScansToday'] as num?)?.toInt() ?? 0,
+      aiDailyLimit: (json['aiDailyLimit'] as num?)?.toInt() ?? 2,
+      aiTotalScans: (json['aiTotalScans'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class AdminPlanSummary {
+  const AdminPlanSummary({
+    required this.id,
+    required this.name,
+    required this.durationDays,
+    required this.startDate,
+    required this.endDate,
+    this.isPersonalRoutine = false,
+  });
+
+  final String id;
+  final String name;
+  final int durationDays;
+  final String startDate;
+  final String endDate;
+  final bool isPersonalRoutine;
+
+  factory AdminPlanSummary.fromJson(Map<String, dynamic> json) {
+    return AdminPlanSummary(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? 'Plan',
+      durationDays: (json['durationDays'] as num?)?.toInt() ?? 0,
+      startDate: (json['startDate'] as String?) ?? '',
+      endDate: (json['endDate'] as String?) ?? '',
+      isPersonalRoutine: (json['isPersonalRoutine'] as bool?) ?? false,
+    );
+  }
+}
+
+class AdminRunSummary {
+  const AdminRunSummary({
+    required this.id,
+    required this.title,
+    required this.localDate,
+    required this.durationSeconds,
+    required this.distanceMeters,
+    required this.caloriesBurned,
+  });
+
+  final String id;
+  final String title;
+  final String localDate;
+  final int durationSeconds;
+  final int distanceMeters;
+  final int caloriesBurned;
+
+  factory AdminRunSummary.fromJson(Map<String, dynamic> json) {
+    return AdminRunSummary(
+      id: (json['id'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Run',
+      localDate: (json['localDate'] as String?) ?? '',
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class AdminUserDashboardModel {
+  const AdminUserDashboardModel({
+    required this.user,
+    required this.tracking,
+    required this.recentPlans,
+    required this.recentRuns,
+    required this.paymentRequests,
+    required this.supportMessages,
+  });
+
+  final AdminUserDetailProfile user;
+  final AdminUserTrackingStats tracking;
+  final List<AdminPlanSummary> recentPlans;
+  final List<AdminRunSummary> recentRuns;
+  final List<PaymentRequestModel> paymentRequests;
+  final List<SupportMessageModel> supportMessages;
+
+  factory AdminUserDashboardModel.fromJson(Map<String, dynamic> json) {
+    final userRaw = json['user'] as Map<String, dynamic>? ?? const {};
+    final trackingRaw = json['tracking'] as Map<String, dynamic>? ?? const {};
+    final plansRaw = (json['recentPlans'] as List?) ?? const [];
+    final runsRaw = (json['recentRuns'] as List?) ?? const [];
+    final paymentsRaw = (json['paymentRequests'] as List?) ?? const [];
+    final supportRaw = (json['supportMessages'] as List?) ?? const [];
+
+    return AdminUserDashboardModel(
+      user: AdminUserDetailProfile.fromJson(userRaw),
+      tracking: AdminUserTrackingStats.fromJson(trackingRaw),
+      recentPlans: plansRaw
+          .whereType<Map<String, dynamic>>()
+          .map(AdminPlanSummary.fromJson)
+          .toList(),
+      recentRuns: runsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(AdminRunSummary.fromJson)
+          .toList(),
+      paymentRequests: paymentsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(PaymentRequestModel.fromJson)
+          .toList(),
+      supportMessages: supportRaw
+          .whereType<Map<String, dynamic>>()
+          .map(SupportMessageModel.fromJson)
           .toList(),
     );
   }

@@ -136,6 +136,7 @@ class AppAvatar extends StatelessWidget {
     final colors = context.evolioColors;
     showDialog<void>(
       context: context,
+      useRootNavigator: true,
       barrierColor: Colors.black.withValues(alpha: 0.84),
       builder: (ctx) => Dialog(
         backgroundColor: Colors.transparent,

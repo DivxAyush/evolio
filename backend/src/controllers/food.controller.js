@@ -14,6 +14,7 @@ export const foodController = {
       const result = await foodAnalysisService.analyzeFoodImage({
         userId: req.user.id,
         userTimezone: req.user.timezone,
+        isPro: Boolean(req.user.isPro || req.user.isAdmin),
         buffer: req.file.buffer,
       });
 
@@ -30,7 +31,8 @@ export const foodController = {
     try {
       const quota = await foodAnalysisService.getQuotaStatus(
         req.user.id,
-        req.user.timezone
+        req.user.timezone,
+        Boolean(req.user.isPro || req.user.isAdmin)
       );
       return sendSuccess(res, {
         message: 'AI scan quota fetched successfully.',

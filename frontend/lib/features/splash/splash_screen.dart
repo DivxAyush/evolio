@@ -189,7 +189,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     final safePadding = MediaQuery.paddingOf(context);
     final overlayStyle = SystemUiOverlayStyle.light.copyWith(
       statusBarColor: Colors.transparent,
-      systemNavigationBarColor: const Color(0xFF060706),
+      systemNavigationBarColor: const Color(0xFF030403),
       systemNavigationBarIconBrightness: Brightness.light,
       statusBarIconBrightness: Brightness.light,
       statusBarBrightness: Brightness.dark,
@@ -199,7 +199,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: Scaffold(
-        backgroundColor: const Color(0xFF060706),
+        backgroundColor: const Color(0xFF030403),
         resizeToAvoidBottomInset: false,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -221,37 +221,39 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // 1. Deep black backdrop with soft top & bottom green edge glows.
+                // 1. Deeper black backdrop with wider top & bottom green edge glows.
                 const DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Color(0xFF060706),
+                    color: Color(0xFF030403),
                   ),
                 ),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
-                      center: Alignment(0.0, -1.12),
-                      radius: 1.08,
+                      center: Alignment(0.0, -1.05),
+                      radius: 1.38,
                       colors: [
-                        Color(0x3AC5FA78),
-                        Color(0x169BC852),
+                        Color(0x46C5FA78),
+                        Color(0x1D8CC44A),
+                        Color(0x094A7020),
                         Colors.transparent,
                       ],
-                      stops: [0.0, 0.44, 1.0],
+                      stops: [0.0, 0.36, 0.68, 1.0],
                     ),
                   ),
                 ),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
-                      center: Alignment(0.0, 1.14),
-                      radius: 1.02,
+                      center: Alignment(0.0, 1.06),
+                      radius: 1.32,
                       colors: [
-                        Color(0x2BC5FA78),
-                        Color(0x109BC852),
+                        Color(0x38C5FA78),
+                        Color(0x188CC44A),
+                        Color(0x084A7020),
                         Colors.transparent,
                       ],
-                      stops: [0.0, 0.42, 1.0],
+                      stops: [0.0, 0.34, 0.66, 1.0],
                     ),
                   ),
                 ),
@@ -297,12 +299,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
                                     const EvolioLogo(
-                                      size: 46,
+                                      size: 58,
                                       backgroundColor: Colors.transparent,
                                       strokeColor: EvolioColors.limeGreen,
                                       paddingFraction: 0.08,
                                     ),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(width: 12),
                                     Text(
                                       AppConstants.brandWordmark,
                                       style: Theme.of(context)
@@ -310,9 +312,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                           .headlineMedium
                                           ?.copyWith(
                                             color: EvolioColors.offWhite,
-                                            fontSize: 32,
+                                            fontSize: 38,
                                             fontWeight: FontWeight.w800,
-                                            letterSpacing: -0.8,
+                                            letterSpacing: -0.9,
                                             height: 1.0,
                                           ),
                                     ),
@@ -320,9 +322,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 18),
                             SizedBox(
-                              height: 22,
+                              height: 26,
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -334,18 +336,18 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                         .bodyMedium
                                         ?.copyWith(
                                           color: EvolioColors.offWhite
-                                              .withValues(alpha: 0.74),
-                                          fontSize: 13.5,
+                                              .withValues(alpha: 0.80),
+                                          fontSize: 15.5,
                                           fontWeight: FontWeight.w500,
-                                          letterSpacing: 0.2,
+                                          letterSpacing: 0.25,
                                         ),
                                   ),
                                   if (showCursor)
                                     Opacity(
                                       opacity: cursorOpacity,
                                       child: Container(
-                                        width: 1.6,
-                                        height: 14,
+                                        width: 1.8,
+                                        height: 16,
                                         margin: const EdgeInsets.only(left: 2),
                                         color: EvolioColors.limeGreen,
                                       ),

@@ -176,7 +176,7 @@ describe('Groq Food Analysis Validation & Quotas', () => {
     assert.equal(result.quota.usedToday, 1);
   });
 
-  it('rejects with RateLimitError when user daily quota is exceeded', async () => {
+  it('rejects with RateLimitError when free (2/day) or pro (20/day) daily quota is exceeded', async () => {
     const jpeg = await sharp({
       create: { width: 100, height: 100, channels: 3, background: { r: 200, g: 200, b: 200 } },
     })
@@ -189,17 +189,27 @@ describe('Groq Food Analysis Validation & Quotas', () => {
       exec: async () => null,
     }));
     mock.method(AiUsage, 'findOne', () => ({
-      exec: async () => ({ requestCount: env.AI_SCAN_DAILY_LIMIT }),
+      exec: async () => ({ requestCount: env.AI_FREE_DAILY_LIMIT }),
     }));
 
     await assert.rejects(
       () =>
         foodAnalysisService.analyzeFoodImage(
-          { userId, userTimezone: 'Asia/Kolkata', buffer: jpeg },
+          { userId, userTimezone: 'Asia/Kolkata', isPro: false, buffer: jpeg },
           { isGroqConfigured: () => true, getGroqClient: () => ({}) }
         ),
-      RateLimitError
+      (err) => err instanceof RateLimitError && err.message.includes('10x')
     );
+
+    mock.restoreAll();
+    mock.method(AiUsage, 'findOne', () => ({
+      lean: () => ({
+        exec: async () => ({ requestCount: 15 }),
+      }),
+    }));
+    const quotaPro = await foodAnalysisService.getQuotaStatus(userId, 'Asia/Kolkata', true);
+    assert.equal(quotaPro.dailyLimit, 20);
+    assert.equal(quotaPro.remainingToday, 5);
   });
 
   it('calculates totals cleanly for proportional edits', () => {

@@ -170,8 +170,14 @@ export function validateAndComputeGroqFoodResult(rawJsonText) {
   };
 }
 
+export function getDailyAiLimit(isPro = false) {
+  const freeLimit = env.AI_FREE_DAILY_LIMIT || 2;
+  const proLimit = env.AI_PRO_DAILY_LIMIT || env.AI_SCAN_DAILY_LIMIT || 20;
+  return isPro ? proLimit : freeLimit;
+}
+
 export const foodAnalysisService = {
-  async analyzeFoodImage({ userId, userTimezone, buffer }, deps = {}) {
+  async analyzeFoodImage({ userId, userTimezone, isPro = false, buffer }, deps = {}) {
     const groqConfigured = deps.isGroqConfigured ?? isGroqConfigured;
     const getClient = deps.getGroqClient ?? getGroqClient;
 
@@ -190,20 +196,23 @@ export const foodAnalysisService = {
     const base64Image = optimized.buffer.toString('base64');
     const dataUri = `data:${optimized.mimeType};base64,${base64Image}`;
 
-    // 2. Atomic quota reservation
+    // 2. Atomic quota reservation (Free: 2/day, Pro: 20/day = 10x)
+    const dailyLimit = getDailyAiLimit(isPro);
+    const freeDailyLimit = getDailyAiLimit(false);
+    const proDailyLimit = getDailyAiLimit(true);
     const quotaDate = getTodayLocalDate(userTimezone || env.DEFAULT_TIMEZONE);
     const userReservation = await reserveQuotaCounter({
       scope: 'USER',
       userId,
       quotaDate,
-      limit: env.AI_SCAN_DAILY_LIMIT,
+      limit: dailyLimit,
     });
 
     if (!userReservation) {
-      throw new RateLimitError(
-        `Daily AI scan limit (${env.AI_SCAN_DAILY_LIMIT}) reached. Please try again tomorrow.`,
-        'USER_AI_QUOTA_EXCEEDED'
-      );
+      const message = isPro
+        ? `Daily Pro AI scan limit (${dailyLimit}/day) reached. Please try again tomorrow.`
+        : `Daily free AI scan limit (${freeDailyLimit}/day) reached. Upgrade to Evolio Pro for ${proDailyLimit} scans/day (10x more)!`;
+      throw new RateLimitError(message, 'USER_AI_QUOTA_EXCEEDED');
     }
 
     const globalReservation = await reserveQuotaCounter({
@@ -308,17 +317,20 @@ export const foodAnalysisService = {
     return {
       ...result,
       quota: {
-        dailyLimit: env.AI_SCAN_DAILY_LIMIT,
+        dailyLimit,
+        freeDailyLimit,
+        proDailyLimit,
+        isPro: Boolean(isPro),
         usedToday: userReservation.requestCount,
-        remainingToday: Math.max(
-          0,
-          env.AI_SCAN_DAILY_LIMIT - userReservation.requestCount
-        ),
+        remainingToday: Math.max(0, dailyLimit - userReservation.requestCount),
       },
     };
   },
 
-  async getQuotaStatus(userId, userTimezone) {
+  async getQuotaStatus(userId, userTimezone, isPro = false) {
+    const dailyLimit = getDailyAiLimit(isPro);
+    const freeDailyLimit = getDailyAiLimit(false);
+    const proDailyLimit = getDailyAiLimit(true);
     const quotaDate = getTodayLocalDate(userTimezone || env.DEFAULT_TIMEZONE);
     const usage = await AiUsage.findOne({
       scope: 'USER',
@@ -329,9 +341,12 @@ export const foodAnalysisService = {
       .exec();
     const usedToday = usage?.requestCount || 0;
     return {
-      dailyLimit: env.AI_SCAN_DAILY_LIMIT,
+      dailyLimit,
+      freeDailyLimit,
+      proDailyLimit,
+      isPro: Boolean(isPro),
       usedToday,
-      remainingToday: Math.max(0, env.AI_SCAN_DAILY_LIMIT - usedToday),
+      remainingToday: Math.max(0, dailyLimit - usedToday),
       quotaDate,
     };
   },

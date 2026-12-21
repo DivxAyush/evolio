@@ -44,6 +44,8 @@ class MainActivity : FlutterActivity() {
     private var eventSink: EventChannel.EventSink? = null
     private var snapshotReceiver: BroadcastReceiver? = null
     private var navChannel: MethodChannel? = null
+    private var pendingProIconState: Boolean? = null
+    private var bypassNextStopIconSwap: Boolean = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -90,6 +92,9 @@ class MainActivity : FlutterActivity() {
                     }
                     "getLastKnownPosition" -> {
                         result.success(getBestLastKnownPosition())
+                    }
+                    "getCurrentPosition" -> {
+                        fetchCurrentPosition(result)
                     }
                     "startRun" -> {
                         val weightKg = call.argument<Double>("weightKg") ?: 68.0
@@ -265,11 +270,31 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: android.os.Bundle?) {
+        bypassNextStopIconSwap = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun startActivity(intent: Intent?, options: android.os.Bundle?) {
+        bypassNextStopIconSwap = true
+        super.startActivity(intent, options)
+    }
+
     override fun onResume() {
         super.onResume()
+        bypassNextStopIconSwap = false
         val snap = RunTrackingService.readStoredSnapshotJson(this)
         if (!snap.isNullOrEmpty()) {
             eventSink?.success(snap)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val pending = pendingProIconState
+        if (pending != null && !isChangingConfigurations && !bypassNextStopIconSwap) {
+            pendingProIconState = null
+            applyProLauncherIcon(pending)
         }
     }
 
@@ -322,9 +347,63 @@ class MainActivity : FlutterActivity() {
         return best?.let { mapOf("lat" to it.latitude, "lng" to it.longitude) }
     }
 
+    private fun fetchCurrentPosition(result: MethodChannel.Result) {
+        if (!hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) &&
+            !hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        ) {
+            result.success(null)
+            return
+        }
+        val mgr = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val cached = getBestLastKnownPosition()
+        val provider = when {
+            mgr.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            mgr.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            else -> {
+                result.success(cached)
+                return
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            var completed = false
+            val cancellation = android.os.CancellationSignal()
+            val timeoutHandler = android.os.Handler(mainLooper)
+            val fallbackRunnable = Runnable {
+                if (!completed) {
+                    completed = true
+                    cancellation.cancel()
+                    result.success(cached)
+                }
+            }
+            timeoutHandler.postDelayed(fallbackRunnable, 3500L)
+            try {
+                mgr.getCurrentLocation(provider, cancellation, mainExecutor) { loc ->
+                    if (!completed) {
+                        completed = true
+                        timeoutHandler.removeCallbacks(fallbackRunnable)
+                        if (loc != null) {
+                            result.success(mapOf("lat" to loc.latitude, "lng" to loc.longitude))
+                        } else {
+                            result.success(cached)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                if (!completed) {
+                    completed = true
+                    timeoutHandler.removeCallbacks(fallbackRunnable)
+                    result.success(cached)
+                }
+            }
+        } else {
+            result.success(cached)
+        }
+    }
+
     private fun requestForegroundThenBackground(result: MethodChannel.Result) {
         val fine = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
         if (!fine) {
+            bypassNextStopIconSwap = true
             pendingPermResult = result
             val perms = mutableListOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
@@ -342,6 +421,7 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             !hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         ) {
+            bypassNextStopIconSwap = true
             pendingPermResult = result
             ActivityCompat.requestPermissions(
                 this,
@@ -488,33 +568,47 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun setProLauncherIcon(isPro: Boolean) {
+        if (isLauncherIconProActive() == isPro) {
+            pendingProIconState = null
+            return
+        }
+        // Defer PackageManager component toggle until app is backgrounded in onStop()
+        // because disabling the foreground task's active launcher alias causes
+        // Android ActivityManager/OEM launchers to immediately close/kill the app.
+        pendingProIconState = isPro
+    }
+
+    private fun isLauncherIconProActive(): Boolean {
+        return try {
+            val proAlias = ComponentName(this, "$packageName.MainActivityPro")
+            packageManager.getComponentEnabledSetting(proAlias) ==
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun applyProLauncherIcon(isPro: Boolean) {
         try {
             val pm = packageManager
             val defaultAlias = ComponentName(this, "$packageName.MainActivityDefault")
             val proAlias = ComponentName(this, "$packageName.MainActivityPro")
 
-            val targetDefaultState = if (isPro) {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            }
-            val targetProState = if (isPro) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            }
+            val enableComponent = if (isPro) proAlias else defaultAlias
+            val disableComponent = if (isPro) defaultAlias else proAlias
 
-            if (pm.getComponentEnabledSetting(proAlias) != targetProState) {
+            // Always enable target alias first so at least one launcher entry stays active.
+            if (pm.getComponentEnabledSetting(enableComponent) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
                 pm.setComponentEnabledSetting(
-                    proAlias,
-                    targetProState,
+                    enableComponent,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                     PackageManager.DONT_KILL_APP
                 )
             }
-            if (pm.getComponentEnabledSetting(defaultAlias) != targetDefaultState) {
+            if (pm.getComponentEnabledSetting(disableComponent) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
                 pm.setComponentEnabledSetting(
-                    defaultAlias,
-                    targetDefaultState,
+                    disableComponent,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP
                 )
             }

@@ -118,7 +118,7 @@ class AuthNotifier extends Notifier<AuthState> {
         '/auth/login',
         data: {'email': email.trim(), 'password': password},
       );
-      await _persistAuthResponse(data, isNewUser: true);
+      await _persistAuthResponse(data, isNewUser: false);
     } catch (e) {
       state = state.copyWith(
         isSubmitting: false,

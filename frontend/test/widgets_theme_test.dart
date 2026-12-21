@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:evolio/core/services/launch_navigation_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
@@ -14,6 +15,7 @@ import 'package:evolio/shared/models/run_model.dart';
 import 'package:evolio/shared/models/user_model.dart';
 import 'package:evolio/shared/providers/auth_provider.dart';
 import 'package:evolio/shared/providers/core_providers.dart';
+import 'package:evolio/shared/providers/food_scan_provider.dart';
 import 'package:evolio/shared/providers/pro_unlock_provider.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
 import 'package:evolio/shared/widgets/evolio_logo.dart';
@@ -114,7 +116,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('₹1'), findsOneWidget);
-    expect(find.text('AI Food Scan'), findsOneWidget);
+    expect(find.text('AI Food Scan · 10× Limit'), findsOneWidget);
     expect(find.text('Nutrition Dashboard'), findsOneWidget);
     expect(find.text('Smart Athletics Photo Flex'), findsOneWidget);
   });
@@ -354,7 +356,7 @@ void main() {
 
     expect(find.text('EVOLIO PRO MEMBER'), findsOneWidget);
     expect(find.text('Welcome to Evolio Pro, Ayush!'), findsOneWidget);
-    expect(find.text('AI Food Scan'), findsOneWidget);
+    expect(find.text('AI Food Scan · 10×'), findsOneWidget);
     expect(find.text('Nutrition Dashboard'), findsOneWidget);
     expect(find.text('Smart Athletics Photo Flex'), findsOneWidget);
     expect(find.text('Exclusive PRO App Icon'), findsOneWidget);
@@ -393,5 +395,79 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pro_red_dot')), findsNWidgets(2));
+  });
+
+  testWidgets('AiQuotaStatus, ProAvatarFrame & AdminUserDashboardModel work accurately',
+      (tester) async {
+    final freeQuota = AiQuotaStatus.fromJson(
+      const {'dailyLimit': 2, 'freeDailyLimit': 2, 'proDailyLimit': 20, 'usedToday': 1, 'remainingToday': 1, 'isPro': false},
+      false,
+    );
+    expect(freeQuota.dailyLimit, 2);
+    expect(freeQuota.remainingToday, 1);
+
+    final proQuota = AiQuotaStatus.fallback(true);
+    expect(proQuota.dailyLimit, 20);
+    expect(proQuota.remainingToday, 20);
+
+    final userDash = AdminUserDashboardModel.fromJson({
+      'user': {
+        'id': 'u1',
+        'fullName': 'Ayush Kumar',
+        'email': 'ayush@example.com',
+        'password': 'pass',
+        'isPro': true,
+        'proDaysLeft': 29,
+      },
+      'tracking': {
+        'plansCount': 2,
+        'activePlansCount': 1,
+        'tasksCount': 5,
+        'completedTasksCount': 14,
+        'runsCount': 3,
+        'totalRunDistanceMeters': 12500,
+        'aiScansToday': 4,
+        'aiDailyLimit': 20,
+      },
+    });
+    expect(userDash.user.proDaysLeft, 29);
+    expect(userDash.tracking.aiDailyLimit, 20);
+
+    final feed = AdminNotificationsFeed.fromJson({
+      'unreadCount': 1,
+      'alerts': [
+        {
+          'id': 'usr_u1',
+          'type': 'NEW_USER',
+          'unread': true,
+          'newUser': {
+            'id': 'u1',
+            'fullName': 'New Member',
+            'email': 'new@example.com',
+            'password': 'secret',
+            'isPro': false,
+          },
+        },
+      ],
+    });
+    expect(feed.unreadCount, 1);
+    expect(feed.alerts.first.type, 'NEW_USER');
+    expect(feed.alerts.first.newUser?.email, 'new@example.com');
+
+    // ProAvatarFrame renders tilted crown ONLY when isPro is true
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: const Scaffold(
+          body: Column(
+            children: [
+              ProAvatarFrame(isPro: false, child: SizedBox(width: 40, height: 40)),
+              ProAvatarFrame(isPro: true, child: SizedBox(width: 40, height: 40)),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byIcon(LucideIcons.crown), findsOneWidget);
   });
 }
