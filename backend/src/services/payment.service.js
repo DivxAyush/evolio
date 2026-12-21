@@ -46,7 +46,7 @@ export const paymentService = {
     return {
       upiVpa: env.UPI_VPA || 'trivon@upi',
       payeeName: env.UPI_PAYEE_NAME || 'Trivon Evolio',
-      amountInr: env.PRO_PRICE_INR || 30,
+      amountInr: env.PRO_PRICE_INR || 3,
       durationDays: env.PRO_DURATION_DAYS || 30,
       isPro: isUserProActive(user),
       proExpiresAt: user.proExpiresAt
@@ -84,7 +84,7 @@ export const paymentService = {
 
     const created = await PaymentRequest.create({
       userId,
-      amountInr: env.PRO_PRICE_INR || 30,
+      amountInr: env.PRO_PRICE_INR || 3,
       durationDays: env.PRO_DURATION_DAYS || 30,
       utr: normalizedUtr,
       paymentApp: paymentApp || 'UPI',

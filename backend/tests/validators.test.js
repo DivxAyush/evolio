@@ -44,6 +44,14 @@ describe('Auth Validators', () => {
     });
     assert.equal(res.success, false);
   });
+
+  it('accepts domain-style admin login identifier like ayush2133.evolio.in', () => {
+    const res = loginSchema.safeParse({
+      email: 'ayush2133.evolio.in',
+      password: 'secretpassword',
+    });
+    assert.equal(res.success, true);
+  });
 });
 
 describe('Plan Validators', () => {

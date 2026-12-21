@@ -97,7 +97,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   hintText: 'you@example.com',
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
-                  validator: FormValidators.email,
+                  validator: FormValidators.loginEmail,
                   errorText: _fieldErrors['email'],
                 ),
                 const SizedBox(height: 16),

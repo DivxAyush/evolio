@@ -371,7 +371,7 @@ class _AdminDashboardTab extends ConsumerWidget {
                     child: _AdminStatTile(
                       label: 'Active Pro',
                       value: '${s.proUsers}',
-                      subtitle: '₹30/mo members',
+                      subtitle: '₹3/mo members',
                       icon: LucideIcons.crown,
                       highlight: true,
                       onTap: () => onJumpTab(1),
