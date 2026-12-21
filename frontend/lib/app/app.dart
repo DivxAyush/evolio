@@ -90,7 +90,7 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     final isPendingPayment = paymentStatus?.latestRequest?.isPending == true;
     final desiredInterval = isPendingPayment
         ? const Duration(seconds: 5)
-        : const Duration(seconds: 12);
+        : const Duration(seconds: 30);
 
     if (_proSyncTimer != null && _currentPollInterval == desiredInterval) {
       return;

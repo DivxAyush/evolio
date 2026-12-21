@@ -36,7 +36,8 @@ class PaymentStatusNotifier extends AsyncNotifier<PaymentConfigStatus> {
     });
   }
 
-  /// Polls payment config & user profile silently without showing a spinner.
+  /// Polls payment config silently and only triggers state/profile updates
+  /// when membership or request status actually changes.
   Future<void> silentRefresh() async {
     final auth = ref.read(authProvider);
     if (auth.status != AuthStatus.authenticated ||
@@ -46,9 +47,31 @@ class PaymentStatusNotifier extends AsyncNotifier<PaymentConfigStatus> {
     }
     try {
       final cfg = await _fetch();
-      if (ref.read(authProvider).status != AuthStatus.authenticated) return;
-      state = AsyncValue.data(cfg);
-      await ref.read(authProvider.notifier).silentRefreshProfile();
+      final currentAuth = ref.read(authProvider);
+      if (currentAuth.status != AuthStatus.authenticated) return;
+
+      final prev = state.valueOrNull;
+      final user = currentAuth.user;
+      final configChanged = prev == null ||
+          prev.isPro != cfg.isPro ||
+          prev.proExpiresAt != cfg.proExpiresAt ||
+          prev.upiVpa != cfg.upiVpa ||
+          prev.payeeName != cfg.payeeName ||
+          prev.amountInr != cfg.amountInr ||
+          prev.durationDays != cfg.durationDays ||
+          prev.latestRequest?.id != cfg.latestRequest?.id ||
+          prev.latestRequest?.status != cfg.latestRequest?.status;
+
+      final userProMismatch = user != null &&
+          (user.isProActive != cfg.isPro ||
+              user.proExpiresAt != cfg.proExpiresAt);
+
+      if (configChanged) {
+        state = AsyncValue.data(cfg);
+      }
+      if (userProMismatch) {
+        await ref.read(authProvider.notifier).silentRefreshProfile();
+      }
     } catch (_) {}
   }
 

@@ -233,6 +233,11 @@ class AuthNotifier extends Notifier<AuthState> {
       final data = await ref.read(dioClientProvider).get('/users/me');
       final nextUser = UserModel.fromJson(data['user'] as Map<String, dynamic>);
       if (state.status != AuthStatus.authenticated) return false;
+      final changed = nextUser.isPro != prevUser.isPro ||
+          nextUser.proExpiresAt != prevUser.proExpiresAt ||
+          nextUser.fullName != prevUser.fullName ||
+          nextUser.role != prevUser.role;
+      if (!changed) return false;
       _syncPlatformStateForUser(nextUser);
       state = state.copyWith(user: nextUser);
       return nextUser.isProActive && !prevUser.isProActive;
