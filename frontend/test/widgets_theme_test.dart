@@ -83,7 +83,7 @@ void main() {
     expect(find.text('14'), findsOneWidget);
   });
 
-  testWidgets('MembershipScreen displays ₹3/month Pro features cleanly',
+  testWidgets('MembershipScreen displays ₹1/month Pro features cleanly',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
@@ -97,7 +97,7 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('₹3'), findsOneWidget);
+    expect(find.text('₹1'), findsOneWidget);
     expect(find.text('AI Food Scan'), findsOneWidget);
     expect(find.text('Nutrition Dashboard'), findsOneWidget);
     expect(find.text('Smart Athletics Photo Flex'), findsOneWidget);
@@ -224,13 +224,13 @@ void main() {
     const cfg = PaymentConfigStatus(
       upiVpa: 'trivon@upi',
       payeeName: 'Trivon Evolio',
-      amountInr: 3,
+      amountInr: 1,
       durationDays: 30,
       isPro: false,
     );
     final uri = cfg.buildUpiUri(userEmail: 'test@example.com');
     expect(uri, contains('upi://pay?pa=trivon%40upi'));
-    expect(uri, contains('am=3'));
+    expect(uri, contains('am=1'));
     expect(uri, contains('cu=INR'));
   });
 }

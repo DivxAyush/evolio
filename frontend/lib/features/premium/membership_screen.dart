@@ -51,7 +51,7 @@ class MembershipScreen extends ConsumerWidget {
         PaymentConfigStatus(
           upiVpa: 'trivon@upi',
           payeeName: 'Trivon Evolio',
-          amountInr: 3,
+          amountInr: 1,
           durationDays: 30,
           isPro: user?.isProActive ?? false,
           proExpiresAt: user?.proExpiresAt,

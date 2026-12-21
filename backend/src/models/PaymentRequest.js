@@ -12,7 +12,7 @@ const paymentRequestSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 1,
-      default: 3,
+      default: 1,
     },
     durationDays: {
       type: Number,

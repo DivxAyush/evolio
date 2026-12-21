@@ -45,12 +45,18 @@ describe('Auth Validators', () => {
     assert.equal(res.success, false);
   });
 
-  it('accepts domain-style admin login identifier like ayush2133.evolio.in', () => {
-    const res = loginSchema.safeParse({
+  it('requires valid @ email format on login', () => {
+    const missingAt = loginSchema.safeParse({
       email: 'ayush2133.evolio.in',
       password: 'secretpassword',
     });
-    assert.equal(res.success, true);
+    assert.equal(missingAt.success, false);
+
+    const validAdmin = loginSchema.safeParse({
+      email: 'ayush2133@evolio.in',
+      password: 'secretpassword',
+    });
+    assert.equal(validAdmin.success, true);
   });
 });
 

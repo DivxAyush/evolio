@@ -4,9 +4,6 @@ class FormValidators {
   static final RegExp _emailRegex = RegExp(
     r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$',
   );
-  static final RegExp _loginIdentifierRegex = RegExp(
-    r'^(?:[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|[A-Za-z0-9._\-]+\.[A-Za-z]{2,})$',
-  );
   static final RegExp _hhmmRegex = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
 
   static String? fullName(String? value) {
@@ -22,16 +19,6 @@ class FormValidators {
     if (trimmed.isEmpty) return 'Email address is required.';
     if (trimmed.length > 254) return 'Email address is too long.';
     if (!_emailRegex.hasMatch(trimmed)) return 'Please enter a valid email address.';
-    return null;
-  }
-
-  static String? loginEmail(String? value) {
-    final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return 'Email or ID is required.';
-    if (trimmed.length > 254) return 'Email or ID is too long.';
-    if (!_loginIdentifierRegex.hasMatch(trimmed)) {
-      return 'Please enter a valid email address.';
-    }
     return null;
   }
 

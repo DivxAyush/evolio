@@ -65,7 +65,7 @@ class PaymentRequestModel {
     return PaymentRequestModel(
       id: (json['id'] as String?) ?? '',
       userId: (json['userId'] as String?) ?? '',
-      amountInr: (json['amountInr'] as num?)?.toInt() ?? 3,
+      amountInr: (json['amountInr'] as num?)?.toInt() ?? 1,
       durationDays: (json['durationDays'] as num?)?.toInt() ?? 30,
       utr: (json['utr'] as String?) ?? '',
       paymentApp: (json['paymentApp'] as String?) ?? 'UPI',
@@ -113,7 +113,7 @@ class PaymentConfigStatus {
     return PaymentConfigStatus(
       upiVpa: (json['upiVpa'] as String?) ?? 'trivon@upi',
       payeeName: (json['payeeName'] as String?) ?? 'Trivon Evolio',
-      amountInr: (json['amountInr'] as num?)?.toInt() ?? 3,
+      amountInr: (json['amountInr'] as num?)?.toInt() ?? 1,
       durationDays: (json['durationDays'] as num?)?.toInt() ?? 30,
       isPro: (json['isPro'] as bool?) ?? false,
       proExpiresAt: rawExpiry != null ? DateTime.tryParse(rawExpiry) : null,

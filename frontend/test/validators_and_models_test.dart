@@ -17,8 +17,7 @@ void main() {
       expect(FormValidators.email('invalid'), isNotNull);
       expect(FormValidators.email('ayush@example.com'), isNull);
       expect(FormValidators.email('ayush2133.evolio.in'), isNotNull);
-      expect(FormValidators.loginEmail('ayush2133.evolio.in'), isNull);
-      expect(FormValidators.loginEmail('ayush@example.com'), isNull);
+      expect(FormValidators.email('ayush2133@evolio.in'), isNull);
       expect(FormValidators.newPassword('1234567'), isNotNull);
       expect(FormValidators.newPassword('  valid pass  '), isNull);
       expect(

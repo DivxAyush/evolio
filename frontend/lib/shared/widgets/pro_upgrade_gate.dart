@@ -84,7 +84,7 @@ class ProUpgradeGate extends StatelessWidget {
                     Icon(LucideIcons.crown, size: 12, color: colors.accentText),
                     const SizedBox(width: 5),
                     Text(
-                      'EVOLIO PRO · ₹3/MO',
+                      'EVOLIO PRO · ₹1/MO',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: colors.accentText,
                             fontWeight: FontWeight.w800,
@@ -149,7 +149,7 @@ class ProUpgradeGate extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               PrimaryButton(
-                label: 'Unlock Evolio Pro · ₹3 / month',
+                label: 'Unlock Evolio Pro · ₹1 / month',
                 icon: LucideIcons.crown,
                 onPressed: () => context.push('/premium'),
               ),
@@ -177,7 +177,7 @@ class ProUpgradeSheet {
         title: 'Evolio Pro Feature',
         maxHeightFactor: 0.54,
         stickyFooter: PrimaryButton(
-          label: 'Activate Pro · ₹3 / month',
+          label: 'Activate Pro · ₹1 / month',
           icon: LucideIcons.crown,
           onPressed: () {
             Navigator.of(ctx).pop();
@@ -213,7 +213,7 @@ class ProUpgradeSheet {
                         style: Theme.of(ctx).textTheme.titleMedium,
                       ),
                       Text(
-                        'Included with ₹3/month Pro Pass',
+                        'Included with ₹1/month Pro Pass',
                         style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
                               color: colors.secondaryText,
                             ),

@@ -43,20 +43,14 @@ export const registerSchema = z
     }
   });
 
-const loginIdentifierRegex =
-  /^(?:[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|[A-Za-z0-9._\-]+\.[A-Za-z]{2,})$/;
-
 export const loginSchema = z
   .object({
     email: z
       .string({ required_error: 'Email address is required.' })
       .trim()
       .toLowerCase()
-      .max(254, 'Email address must be at most 254 characters.')
-      .refine(
-        (v) => loginIdentifierRegex.test(v),
-        'Please enter a valid email address.'
-      ),
+      .email('Please enter a valid email address.')
+      .max(254, 'Email address must be at most 254 characters.'),
     password: z
       .string({ required_error: 'Password is required.' })
       .min(1, 'Password is required.')

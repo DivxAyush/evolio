@@ -235,7 +235,7 @@ class ProfileScreen extends ConsumerWidget {
                                   child: Text(
                                     user?.isProActive == true
                                         ? 'ACTIVE'
-                                        : '₹3/mo',
+                                        : '₹1/mo',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelSmall
