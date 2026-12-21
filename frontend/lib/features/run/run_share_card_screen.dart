@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -11,6 +12,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../shared/models/run_model.dart';
 import '../../shared/providers/auth_provider.dart';
+import '../../shared/providers/pro_unlock_provider.dart';
 import '../../shared/providers/run_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
@@ -27,7 +29,8 @@ class RunShareHelper {
     BuildContext context,
     RunModel run,
   ) async {
-    final user = ProviderScope.containerOf(context).read(userProvider);
+    final container = ProviderScope.containerOf(context);
+    final user = container.read(userProvider);
     if (!(user?.isProActive ?? false)) {
       await ProUpgradeSheet.show(
         context,
@@ -38,6 +41,12 @@ class RunShareHelper {
       );
       return;
     }
+
+    unawaited(
+      container
+          .read(proUnlockProvider.notifier)
+          .markFeatureSeen(ProFeatureDot.photoFlex),
+    );
 
     final colors = context.evolioColors;
     final source = await AppBottomSheet.show<ImageSource>(

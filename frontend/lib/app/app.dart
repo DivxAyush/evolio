@@ -7,7 +7,11 @@ import '../core/theme/app_theme.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
 import '../shared/providers/daily_provider.dart';
+import '../shared/providers/membership_provider.dart';
+import '../shared/providers/nutrition_provider.dart';
+import '../shared/providers/pro_unlock_provider.dart';
 import '../shared/providers/run_provider.dart';
+import '../shared/widgets/pro_welcome_modal.dart';
 import 'app_router.dart';
 
 class EvolioApp extends ConsumerStatefulWidget {
@@ -19,6 +23,12 @@ class EvolioApp extends ConsumerStatefulWidget {
 
 class _EvolioAppState extends ConsumerState<EvolioApp>
     with WidgetsBindingObserver {
+  Timer? _proSyncTimer;
+  Duration? _currentPollInterval;
+  bool _proSyncInFlight = false;
+  bool _welcomeDialogOpen = false;
+  bool _routerListenerAttached = false;
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +48,8 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
           },
         ),
       );
+      _reconfigureProPolling();
+      _maybeShowProWelcome();
     });
   }
 
@@ -56,8 +68,111 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     navigateToLaunchTarget(router, target);
   }
 
+  void _stopProPolling() {
+    _proSyncTimer?.cancel();
+    _proSyncTimer = null;
+    _currentPollInterval = null;
+  }
+
+  void _reconfigureProPolling() {
+    if (!mounted) return;
+    final auth = ref.read(authProvider);
+    final user = auth.user;
+    if (auth.status != AuthStatus.authenticated ||
+        user == null ||
+        user.isAdmin ||
+        user.isProActive) {
+      _stopProPolling();
+      return;
+    }
+
+    final paymentStatus = ref.read(paymentStatusProvider).valueOrNull;
+    final isPendingPayment = paymentStatus?.latestRequest?.isPending == true;
+    final desiredInterval = isPendingPayment
+        ? const Duration(seconds: 5)
+        : const Duration(seconds: 12);
+
+    if (_proSyncTimer != null && _currentPollInterval == desiredInterval) {
+      return;
+    }
+
+    _proSyncTimer?.cancel();
+    _currentPollInterval = desiredInterval;
+    _proSyncTimer = Timer.periodic(desiredInterval, (_) {
+      unawaited(_syncProStatusSilently());
+    });
+  }
+
+  Future<void> _syncProStatusSilently() async {
+    if (!mounted || _proSyncInFlight) return;
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user == null ||
+        auth.user!.isAdmin) {
+      return;
+    }
+    _proSyncInFlight = true;
+    try {
+      await ref.read(paymentStatusProvider.notifier).silentRefresh();
+    } finally {
+      _proSyncInFlight = false;
+    }
+  }
+
+  void _onProBecameActive() {
+    unawaited(ref.read(nutritionTodayProvider.notifier).refresh());
+    unawaited(ref.read(nutritionCalendarProvider.notifier).refresh());
+    unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
+    _reconfigureProPolling();
+  }
+
+  void _maybeShowProWelcome() {
+    if (!mounted || _welcomeDialogOpen) return;
+    final auth = ref.read(authProvider);
+    final user = auth.user;
+    if (auth.status != AuthStatus.authenticated ||
+        user == null ||
+        user.isAdmin) {
+      return;
+    }
+
+    final proUnlock = ref.read(proUnlockProvider);
+    if (!proUnlock.isProActive || !proUnlock.pendingWelcome) return;
+    if (ref.read(isAppTourVisibleProvider)) return;
+
+    final router = ref.read(appRouterProvider);
+    final loc = router.routerDelegate.currentConfiguration.uri.path;
+    const blockedRoutes = {
+      '',
+      '/',
+      '/splash',
+      '/onboarding',
+      '/login',
+      '/register',
+      '/admin',
+    };
+    if (blockedRoutes.contains(loc)) return;
+
+    final navContext = rootNavigatorKey.currentContext;
+    if (navContext == null || !navContext.mounted) return;
+
+    _welcomeDialogOpen = true;
+    unawaited(ref.read(proUnlockProvider.notifier).acknowledgeWelcome());
+    unawaited(
+      ProWelcomeModal.show(
+        navContext,
+        firstName: user.firstName,
+        proExpiresAt: user.proExpiresAt,
+        onClosed: () {
+          _welcomeDialogOpen = false;
+        },
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _stopProPolling();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -70,7 +185,13 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
         unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
         unawaited(ref.read(activeRunProvider.notifier).hydrateFromNative());
         unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
+        unawaited(_syncProStatusSilently());
+        _reconfigureProPolling();
       }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _stopProPolling();
     }
   }
 
@@ -78,6 +199,50 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeProvider);
     final router = ref.watch(appRouterProvider);
+
+    if (!_routerListenerAttached) {
+      _routerListenerAttached = true;
+      router.routerDelegate.addListener(() {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _maybeShowProWelcome();
+        });
+      });
+    }
+
+    ref.listen<AuthState>(authProvider, (prev, next) {
+      _reconfigureProPolling();
+      if (prev?.status != AuthStatus.authenticated &&
+          next.status == AuthStatus.authenticated &&
+          next.user != null &&
+          !next.user!.isAdmin) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeShowProWelcome();
+        });
+      }
+    });
+
+    ref.listen(paymentStatusProvider, (_, __) {
+      _reconfigureProPolling();
+    });
+
+    ref.listen<bool>(isAppTourVisibleProvider, (prev, next) {
+      if (prev == true && !next) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeShowProWelcome();
+        });
+      }
+    });
+
+    ref.listen<ProUnlockState>(proUnlockProvider, (prev, next) {
+      if (prev?.isProActive != true && next.isProActive) {
+        _onProBecameActive();
+      }
+      if (next.pendingWelcome) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeShowProWelcome();
+        });
+      }
+    });
 
     return MaterialApp.router(
       title: AppConfig.appName,

@@ -250,3 +250,71 @@ class ProUpgradeSheet {
     );
   }
 }
+
+/// Displays an unobtrusive red badge dot at the top-right of an unlocked Pro
+/// feature icon until the user clicks that feature.
+class ProDotBadge extends StatelessWidget {
+  const ProDotBadge({
+    super.key,
+    required this.show,
+    required this.child,
+    this.top = -1,
+    this.right = -1,
+    this.size = 9,
+    this.borderColor,
+  });
+
+  final bool show;
+  final Widget child;
+  final double top;
+  final double right;
+  final double size;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!show) return child;
+    final colors = context.evolioColors;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          top: top,
+          right: right,
+          child: IgnorePointer(
+            child: Semantics(
+              label: 'New Pro feature',
+              child: Container(
+                key: const ValueKey('pro_red_dot'),
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: borderColor ?? colors.surface,
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.45),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+              )
+                  .animate()
+                  .scale(
+                    begin: const Offset(0.2, 0.2),
+                    duration: 240.ms,
+                    curve: Curves.easeOutBack,
+                  )
+                  .fadeIn(duration: 180.ms),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

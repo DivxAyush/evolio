@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
+import 'pro_upgrade_gate.dart';
 
 class FloatingTabBar extends StatelessWidget {
   const FloatingTabBar({
@@ -9,11 +10,13 @@ class FloatingTabBar extends StatelessWidget {
     required this.currentIndex,
     required this.onSelect,
     this.tabKeys,
+    this.badgedIndices = const <int>{},
   });
 
   final int currentIndex;
   final ValueChanged<int> onSelect;
   final List<GlobalKey>? tabKeys;
+  final Set<int> badgedIndices;
 
   static const _items = [
     (icon: LucideIcons.house, label: 'Home'),
@@ -66,23 +69,29 @@ class FloatingTabBar extends StatelessWidget {
                     width: 52,
                     height: 52,
                     child: Center(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: selected ? colors.accent : Colors.transparent,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          item.icon,
-                          size: 21,
-                          color: selected
-                              ? colors.accentText
-                              : (colors.isDark
-                                  ? colors.mutedText
-                                  : colors.secondaryText),
+                      child: ProDotBadge(
+                        show: badgedIndices.contains(index),
+                        top: 2,
+                        right: 2,
+                        borderColor: colors.navigation,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: selected ? colors.accent : Colors.transparent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            item.icon,
+                            size: 21,
+                            color: selected
+                                ? colors.accentText
+                                : (colors.isDark
+                                    ? colors.mutedText
+                                    : colors.secondaryText),
+                          ),
                         ),
                       ),
                     ),

@@ -13,6 +13,9 @@ class LocalPreferencesService {
   static const _cachedDailyPrefix = 'evolio_cached_daily_';
   static const _appTourPrefix = 'evolio_app_tour_seen_';
   static const _appTourPendingPrefix = 'evolio_app_tour_pending_';
+  static const _proCelebratedKeyPrefix = 'evolio_pro_celebrated_key_';
+  static const _proActivationKeyPrefix = 'evolio_pro_activation_key_';
+  static const _proSeenFeaturesPrefix = 'evolio_pro_seen_features_';
 
   ThemeMode getThemeMode() {
     final value = _prefs.getString(_themeKey);
@@ -58,6 +61,48 @@ class LocalPreferencesService {
 
   bool shouldAutoStartAppTour(String userId) =>
       isAppTourPending(userId) && !isAppTourCompleted(userId);
+
+  String? getProCelebratedKey(String userId) =>
+      _prefs.getString('$_proCelebratedKeyPrefix$userId');
+
+  Future<void> setProCelebratedKey(String userId, String? key) async {
+    final fullKey = '$_proCelebratedKeyPrefix$userId';
+    if (key == null) {
+      await _prefs.remove(fullKey);
+    } else {
+      await _prefs.setString(fullKey, key);
+    }
+  }
+
+  String? getProActivationKey(String userId) =>
+      _prefs.getString('$_proActivationKeyPrefix$userId');
+
+  Future<void> setProActivationKey(String userId, String? key) async {
+    final fullKey = '$_proActivationKeyPrefix$userId';
+    if (key == null) {
+      await _prefs.remove(fullKey);
+    } else {
+      await _prefs.setString(fullKey, key);
+    }
+  }
+
+  Set<String> getProSeenFeatures(String userId) {
+    final list = _prefs.getStringList('$_proSeenFeaturesPrefix$userId');
+    return list != null ? list.toSet() : <String>{};
+  }
+
+  Future<void> setProSeenFeatures(String userId, Set<String> features) async {
+    await _prefs.setStringList(
+      '$_proSeenFeaturesPrefix$userId',
+      features.toList(),
+    );
+  }
+
+  Future<void> clearProUnlockTracking(String userId) async {
+    await _prefs.remove('$_proCelebratedKeyPrefix$userId');
+    await _prefs.remove('$_proActivationKeyPrefix$userId');
+    await _prefs.remove('$_proSeenFeaturesPrefix$userId');
+  }
 
   String? getSelectedPlanId() => _prefs.getString(_selectedPlanIdKey);
 

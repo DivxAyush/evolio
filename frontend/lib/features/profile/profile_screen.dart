@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,8 +9,10 @@ import '../../core/utils/date_utils.dart';
 import '../../shared/models/user_model.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/core_providers.dart';
+import '../../shared/providers/pro_unlock_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_media.dart';
+import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/settings_widgets.dart';
 import 'body_profile_sheet.dart';
 import 'profile_sheets.dart';
@@ -175,7 +178,14 @@ class ProfileScreen extends ConsumerWidget {
               color: colors.progressCard,
               borderRadius: BorderRadius.circular(20),
               child: InkWell(
-                onTap: () => context.push('/premium'),
+                onTap: () {
+                  unawaited(
+                    ref
+                        .read(proUnlockProvider.notifier)
+                        .markFeatureSeen(ProFeatureDot.evolioPro),
+                  );
+                  context.push('/premium');
+                },
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
                   padding: const EdgeInsets.all(15),
@@ -190,17 +200,25 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: colors.accent,
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: Icon(
-                          LucideIcons.crown,
-                          size: 20,
-                          color: colors.accentText,
+                      ProDotBadge(
+                        show: ref
+                            .watch(proUnlockProvider)
+                            .hasDot(ProFeatureDot.evolioPro),
+                        top: -2,
+                        right: -2,
+                        borderColor: colors.progressCard,
+                        child: Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: colors.accent,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Icon(
+                            LucideIcons.crown,
+                            size: 20,
+                            color: colors.accentText,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),

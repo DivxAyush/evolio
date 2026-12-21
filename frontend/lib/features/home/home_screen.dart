@@ -15,10 +15,12 @@ import '../../shared/providers/core_providers.dart';
 import '../../shared/providers/daily_provider.dart';
 import '../../shared/providers/nutrition_provider.dart';
 import '../../shared/providers/plans_provider.dart';
+import '../../shared/providers/pro_unlock_provider.dart';
 import '../../shared/providers/run_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_media.dart';
+import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/progress_indicators.dart';
 import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/smart_athletics_logo.dart';
@@ -192,6 +194,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final dailyAsync = ref.watch(todayTasksProvider);
     final activeRun = ref.watch(activeRunProvider);
     final localRunSummary = ref.watch(runSummaryProvider).valueOrNull;
+    final proUnlock = ref.watch(proUnlockProvider);
     final greeting = EvolioDateUtils.greetingForHour(DateTime.now().hour);
 
     return Scaffold(
@@ -241,31 +244,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         Tooltip(
                           message: 'Smart Athletics',
                           child: InkWell(
-                            onTap: () => context.push('/run'),
+                            onTap: () {
+                              unawaited(
+                                ref
+                                    .read(proUnlockProvider.notifier)
+                                    .markFeatureSeen(
+                                      ProFeatureDot.smartAthletics,
+                                    ),
+                              );
+                              context.push('/run');
+                            },
                             borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: activeRun.isActive
-                                    ? colors.accent
-                                    : colors.surface,
-                                shape: BoxShape.circle,
-                                border: activeRun.isActive
-                                    ? null
-                                    : Border.all(
-                                        color: colors.border,
-                                        width: 1,
-                                      ),
-                              ),
-                              alignment: Alignment.center,
-                              child: SmartAthleticsLogo(
-                                size: 19,
-                                color: activeRun.isActive
-                                    ? colors.accentText
-                                    : (colors.isDark
-                                        ? EvolioColors.limeGreen
-                                        : colors.accent),
+                            child: ProDotBadge(
+                              show: proUnlock
+                                  .hasDot(ProFeatureDot.smartAthletics),
+                              top: 0,
+                              right: 0,
+                              borderColor: colors.background,
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: activeRun.isActive
+                                      ? colors.accent
+                                      : colors.surface,
+                                  shape: BoxShape.circle,
+                                  border: activeRun.isActive
+                                      ? null
+                                      : Border.all(
+                                          color: colors.border,
+                                          width: 1,
+                                        ),
+                                ),
+                                alignment: Alignment.center,
+                                child: SmartAthleticsLogo(
+                                  size: 19,
+                                  color: activeRun.isActive
+                                      ? colors.accentText
+                                      : (colors.isDark
+                                          ? EvolioColors.limeGreen
+                                          : colors.accent),
+                                ),
                               ),
                             ),
                           ),
@@ -445,10 +464,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     onTap: () {
                                       if (!(user?.isProActive ?? false)) {
                                         context.push('/premium');
-                                      } else if (!nutrition.configured) {
-                                        BodyProfileSheet.show(context);
                                       } else {
-                                        context.go('/nutrition');
+                                        unawaited(
+                                          ref
+                                              .read(proUnlockProvider.notifier)
+                                              .markFeatureSeen(
+                                                ProFeatureDot
+                                                    .nutritionDashboard,
+                                              ),
+                                        );
+                                        if (!nutrition.configured) {
+                                          BodyProfileSheet.show(context);
+                                        } else {
+                                          context.go('/nutrition');
+                                        }
                                       }
                                     },
                                     behavior: HitTestBehavior.opaque,
@@ -463,10 +492,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Icon(
-                                                  LucideIcons.flame,
-                                                  size: 14,
-                                                  color: colors.accent,
+                                                ProDotBadge(
+                                                  show: proUnlock.hasDot(
+                                                    ProFeatureDot
+                                                        .nutritionDashboard,
+                                                  ),
+                                                  top: -3,
+                                                  right: -4,
+                                                  size: 7.5,
+                                                  borderColor:
+                                                      colors.progressCard,
+                                                  child: Icon(
+                                                    LucideIcons.flame,
+                                                    size: 14,
+                                                    color: colors.accent,
+                                                  ),
                                                 ),
                                                 const SizedBox(width: 5),
                                                 Text(

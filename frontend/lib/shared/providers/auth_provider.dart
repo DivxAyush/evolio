@@ -220,6 +220,27 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(user: user);
   }
 
+  /// Background/live profile sync that quietly updates user state (including
+  /// Pro activation and launcher icon) without interrupting UI if offline.
+  Future<bool> silentRefreshProfile() async {
+    if (state.status != AuthStatus.authenticated ||
+        state.user == null ||
+        state.user!.isAdmin) {
+      return false;
+    }
+    try {
+      final prevUser = state.user!;
+      final data = await ref.read(dioClientProvider).get('/users/me');
+      final nextUser = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+      if (state.status != AuthStatus.authenticated) return false;
+      _syncPlatformStateForUser(nextUser);
+      state = state.copyWith(user: nextUser);
+      return nextUser.isProActive && !prevUser.isProActive;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> updateProfile({
     String? fullName,
     String? timezone,

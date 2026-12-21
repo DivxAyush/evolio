@@ -36,6 +36,22 @@ class PaymentStatusNotifier extends AsyncNotifier<PaymentConfigStatus> {
     });
   }
 
+  /// Polls payment config & user profile silently without showing a spinner.
+  Future<void> silentRefresh() async {
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user == null ||
+        auth.user!.isAdmin) {
+      return;
+    }
+    try {
+      final cfg = await _fetch();
+      if (ref.read(authProvider).status != AuthStatus.authenticated) return;
+      state = AsyncValue.data(cfg);
+      await ref.read(authProvider.notifier).silentRefreshProfile();
+    } catch (_) {}
+  }
+
   Future<PaymentRequestModel> submitUpiPayment({
     required String utr,
     required String paymentApp,

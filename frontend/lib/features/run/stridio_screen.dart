@@ -5,11 +5,13 @@ import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../shared/models/run_model.dart';
+import '../../shared/providers/pro_unlock_provider.dart';
 import '../../shared/providers/run_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/smart_athletics_logo.dart';
 import '../../shared/widgets/stridio_map.dart';
 import 'run_share_card_screen.dart';
@@ -144,13 +146,21 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
             const SizedBox(width: 10),
             Expanded(
               flex: 2,
-              child: PrimaryButton(
-                label: 'Took Your Result',
-                icon: LucideIcons.camera,
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  RunShareHelper.pickPhotoAndOpen(context, run);
-                },
+              child: ProDotBadge(
+                show: ref
+                    .watch(proUnlockProvider)
+                    .hasDot(ProFeatureDot.photoFlex),
+                top: -3,
+                right: 4,
+                borderColor: colors.surface,
+                child: PrimaryButton(
+                  label: 'Took Your Result',
+                  icon: LucideIcons.camera,
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    RunShareHelper.pickPhotoAndOpen(context, run);
+                  },
+                ),
               ),
             ),
           ],

@@ -5,10 +5,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../core/utils/date_utils.dart';
 import '../../shared/models/run_model.dart';
+import '../../shared/providers/pro_unlock_provider.dart';
 import '../../shared/providers/run_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
+import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/smart_athletics_logo.dart';
 import '../../shared/widgets/state_widgets.dart';
 import '../../shared/widgets/stridio_map.dart';
@@ -515,14 +517,22 @@ class _RunDayDetailsSheet extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    PrimaryButton(
-                      label: 'Took Your Result · Photo Flex',
-                      icon: LucideIcons.camera,
-                      height: 44,
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        onFlexRun(run);
-                      },
+                    ProDotBadge(
+                      show: ref
+                          .watch(proUnlockProvider)
+                          .hasDot(ProFeatureDot.photoFlex),
+                      top: -3,
+                      right: 4,
+                      borderColor: colors.elevatedSurface,
+                      child: PrimaryButton(
+                        label: 'Took Your Result · Photo Flex',
+                        icon: LucideIcons.camera,
+                        height: 44,
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          onFlexRun(run);
+                        },
+                      ),
                     ),
                     if (run.isPendingSync) ...[
                       const SizedBox(height: 6),

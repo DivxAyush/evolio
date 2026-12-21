@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +23,7 @@ import '../features/tasks/task_details_screen.dart';
 import '../features/tasks/tasks_screen.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
+import '../shared/providers/pro_unlock_provider.dart';
 import '../shared/widgets/app_tour_overlay.dart';
 import '../shared/widgets/floating_tab_bar.dart';
 
@@ -262,6 +264,7 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
       _tourStep = clamped;
       _showTour = true;
     });
+    ref.read(isAppTourVisibleProvider.notifier).state = true;
     if (_pageIndex != targetPage) {
       _animateToPage(targetPage);
     }
@@ -275,6 +278,7 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
         _tourStep = 0;
       });
     }
+    ref.read(isAppTourVisibleProvider.notifier).state = false;
     if (user != null) {
       final prefs = ref.read(localPreferencesServiceProvider);
       await prefs.setAppTourPending(user.id, false);
@@ -313,13 +317,32 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
   void _onPageChanged(int idx) {
     if (_isAnimatingPage || _pageIndex == idx) return;
     setState(() => _pageIndex = idx);
+    if (idx == 2) {
+      unawaited(
+        ref
+            .read(proUnlockProvider.notifier)
+            .markFeatureSeen(ProFeatureDot.nutritionDashboard),
+      );
+    }
     context.go(_routes[idx]);
   }
 
   void _onSelectTab(int visualIndex) {
     if (visualIndex == 2) {
+      unawaited(
+        ref
+            .read(proUnlockProvider.notifier)
+            .markFeatureSeen(ProFeatureDot.aiFoodScan),
+      );
       context.push('/scan');
       return;
+    }
+    if (visualIndex == 3) {
+      unawaited(
+        ref
+            .read(proUnlockProvider.notifier)
+            .markFeatureSeen(ProFeatureDot.nutritionDashboard),
+      );
     }
     final targetPage = switch (visualIndex) {
       0 => 0,
@@ -346,6 +369,12 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
       });
     });
 
+    final proUnlock = ref.watch(proUnlockProvider);
+    final badgedTabs = <int>{
+      if (proUnlock.hasDot(ProFeatureDot.aiFoodScan)) 2,
+      if (proUnlock.hasDot(ProFeatureDot.nutritionDashboard)) 3,
+    };
+
     return Stack(
       children: [
         Scaffold(
@@ -366,6 +395,7 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
                 ? AppTourOverlay.steps[_tourStep].tabIndex
                 : _visualTabIndex,
             tabKeys: _tabKeys,
+            badgedIndices: badgedTabs,
             onSelect: _onSelectTab,
           ),
         ),

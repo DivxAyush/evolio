@@ -12,11 +12,27 @@ import 'package:evolio/shared/models/nutrition_model.dart';
 import 'package:evolio/shared/models/payment_support_model.dart';
 import 'package:evolio/shared/models/run_model.dart';
 import 'package:evolio/shared/models/user_model.dart';
+import 'package:evolio/shared/providers/auth_provider.dart';
 import 'package:evolio/shared/providers/core_providers.dart';
+import 'package:evolio/shared/providers/pro_unlock_provider.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
 import 'package:evolio/shared/widgets/evolio_logo.dart';
 import 'package:evolio/shared/widgets/floating_tab_bar.dart';
+import 'package:evolio/shared/widgets/pro_upgrade_gate.dart';
+import 'package:evolio/shared/widgets/pro_welcome_modal.dart';
 import 'package:evolio/shared/widgets/progress_indicators.dart';
+
+class _TestAuthNotifier extends AuthNotifier {
+  _TestAuthNotifier(this._initial);
+  final AuthState _initial;
+
+  @override
+  AuthState build() => _initial;
+
+  void setAuthState(AuthState next) {
+    state = next;
+  }
+}
 
 void main() {
   testWidgets('FloatingTabBar renders 5 tabs and invokes selection callback',
@@ -232,5 +248,150 @@ void main() {
     expect(uri, contains('upi://pay?pa=trivon%40upi'));
     expect(uri, contains('am=1'));
     expect(uri, contains('cu=INR'));
+  });
+
+  test('ProUnlockNotifier triggers welcome & red dots on activation and clears dots on tap',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    final freeUser = const UserModel(
+      id: 'u-pro-test',
+      fullName: 'Ayush Kumar',
+      email: 'ayush@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: false,
+    );
+    final authNotifier = _TestAuthNotifier(
+      AuthState(status: AuthStatus.authenticated, user: freeUser),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(sp),
+        authProvider.overrideWith(() => authNotifier),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    // Initially Free -> inactive
+    var unlock = container.read(proUnlockProvider);
+    expect(unlock.isProActive, isFalse);
+    expect(unlock.pendingWelcome, isFalse);
+    expect(unlock.hasDot(ProFeatureDot.aiFoodScan), isFalse);
+
+    // Live transition to Pro (simulates Admin clicking Go Pro)
+    final expiry = DateTime.now().add(const Duration(days: 30));
+    authNotifier.setAuthState(
+      AuthState(
+        status: AuthStatus.authenticated,
+        user: freeUser.copyWith(isPro: true, proExpiresAt: expiry),
+      ),
+    );
+
+    unlock = container.read(proUnlockProvider);
+    expect(unlock.isProActive, isTrue);
+    expect(unlock.pendingWelcome, isTrue);
+    expect(unlock.unseenDots.length, ProFeatureDot.values.length);
+    expect(unlock.hasDot(ProFeatureDot.aiFoodScan), isTrue);
+    expect(unlock.hasDot(ProFeatureDot.nutritionDashboard), isTrue);
+    expect(unlock.hasDot(ProFeatureDot.smartAthletics), isTrue);
+    expect(unlock.hasDot(ProFeatureDot.photoFlex), isTrue);
+    expect(unlock.hasDot(ProFeatureDot.evolioPro), isTrue);
+
+    // Acknowledge welcome modal -> welcome cleared, dots stay until clicked
+    await container.read(proUnlockProvider.notifier).acknowledgeWelcome();
+    unlock = container.read(proUnlockProvider);
+    expect(unlock.pendingWelcome, isFalse);
+    expect(unlock.hasDot(ProFeatureDot.aiFoodScan), isTrue);
+
+    // Click AI Food Scan -> only that red dot clears
+    await container
+        .read(proUnlockProvider.notifier)
+        .markFeatureSeen(ProFeatureDot.aiFoodScan);
+    unlock = container.read(proUnlockProvider);
+    expect(unlock.hasDot(ProFeatureDot.aiFoodScan), isFalse);
+    expect(unlock.hasDot(ProFeatureDot.nutritionDashboard), isTrue);
+
+    // Recreate container with same SharedPreferences -> seen state persists
+    final container2 = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(sp),
+        authProvider.overrideWith(
+          () => _TestAuthNotifier(
+            AuthState(
+              status: AuthStatus.authenticated,
+              user: freeUser.copyWith(isPro: true, proExpiresAt: expiry),
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container2.dispose);
+    final persisted = container2.read(proUnlockProvider);
+    expect(persisted.pendingWelcome, isFalse);
+    expect(persisted.hasDot(ProFeatureDot.aiFoodScan), isFalse);
+    expect(persisted.hasDot(ProFeatureDot.nutritionDashboard), isTrue);
+  });
+
+  testWidgets('ProWelcomeModal and ProDotBadge render cleanly in dark & light themes',
+      (tester) async {
+    var continued = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ProWelcomeModal(
+              firstName: 'Ayush',
+              proExpiresAt: DateTime(2027, 1, 20),
+              onContinue: () => continued = true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('EVOLIO PRO MEMBER'), findsOneWidget);
+    expect(find.text('Welcome to Evolio Pro, Ayush!'), findsOneWidget);
+    expect(find.text('AI Food Scan'), findsOneWidget);
+    expect(find.text('Nutrition Dashboard'), findsOneWidget);
+    expect(find.text('Smart Athletics Photo Flex'), findsOneWidget);
+    expect(find.text('Exclusive PRO App Icon'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Start Exploring Pro'));
+    await tester.tap(find.text('Start Exploring Pro'));
+    expect(continued, isTrue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: const Scaffold(
+          body: Column(
+            children: [
+              ProDotBadge(show: false, child: Icon(Icons.star)),
+              ProDotBadge(show: true, child: Icon(Icons.lock_open)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro_red_dot')), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: Scaffold(
+          bottomNavigationBar: FloatingTabBar(
+            currentIndex: 0,
+            badgedIndices: const {2, 3},
+            onSelect: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro_red_dot')), findsNWidgets(2));
   });
 }

@@ -31,6 +31,8 @@ final sessionInvalidatedSignalProvider = StateProvider<int>((ref) => 0);
 
 final appTourTriggerProvider = StateProvider<int>((ref) => 0);
 
+final isAppTourVisibleProvider = StateProvider<bool>((ref) => false);
+
 enum TasksCategoryFilter { all, food, habit }
 
 final tasksFilterProvider =
