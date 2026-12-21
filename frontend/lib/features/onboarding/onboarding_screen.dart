@@ -219,7 +219,7 @@ class _OnboardingPlanVisual extends StatelessWidget {
             child: Text(
               AppConstants.philosophy,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: EvolioColors.matteBlack,
+                    color: colors.accentText,
                     fontWeight: FontWeight.w600,
                   ),
             ),
@@ -228,14 +228,14 @@ class _OnboardingPlanVisual extends StatelessWidget {
           Text(
             '30 Days Better Self',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: EvolioColors.offWhite,
+                  color: colors.progressCardText,
                 ),
           ),
           const SizedBox(height: 6),
           Text(
             'Nutrition · Study · Hydration · Reading',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: EvolioColors.offWhite.withValues(alpha: 0.68),
+                  color: colors.progressCardText.withValues(alpha: 0.72),
                 ),
           ),
           const SizedBox(height: 20),
@@ -262,21 +262,26 @@ class _MiniTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.evolioColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: colors.progressCardText.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: EvolioColors.limeGreen),
+          Icon(
+            icon,
+            size: 13,
+            color: colors.isDark ? EvolioColors.limeGreen : colors.accent,
+          ),
           const SizedBox(width: 5),
           Text(
             label,
-            style: const TextStyle(
-              color: EvolioColors.offWhite,
+            style: TextStyle(
+              color: colors.progressCardText,
               fontSize: 11.5,
               fontWeight: FontWeight.w500,
             ),
@@ -405,7 +410,7 @@ class _OnboardingCalendarVisual extends StatelessWidget {
               Color fg = colors.primaryText;
               if (st == 'G') {
                 bg = colors.isDark ? colors.accent : colors.success;
-                fg = colors.isDark ? EvolioColors.matteBlack : Colors.white;
+                fg = colors.accentText;
               } else if (st == 'R') {
                 bg = colors.failure;
                 fg = Colors.white;

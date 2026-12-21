@@ -141,7 +141,7 @@ class CalendarCell extends StatelessWidget {
     final Color fgColor;
     if (isAchieved) {
       bgColor = colors.isDark ? colors.accent : colors.success;
-      fgColor = colors.isDark ? EvolioColors.matteBlack : Colors.white;
+      fgColor = colors.accentText;
     } else if (isMissed) {
       bgColor = colors.failure;
       fgColor = Colors.white;
@@ -280,6 +280,7 @@ class AchievementCalendar extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         GridView.builder(
+          padding: EdgeInsets.zero,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: rowCount * 7,

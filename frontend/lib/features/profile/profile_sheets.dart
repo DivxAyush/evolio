@@ -34,31 +34,17 @@ class EditProfileSheet extends ConsumerStatefulWidget {
 class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
-  late String _timezone;
   final ImagePicker _picker = ImagePicker();
   File? _selectedImage;
   bool _removeExisting = false;
   bool _saving = false;
   String? _error;
 
-  static const _commonTimezones = [
-    'Asia/Kolkata',
-    'UTC',
-    'America/New_York',
-    'America/Los_Angeles',
-    'Europe/London',
-    'Europe/Berlin',
-    'Asia/Singapore',
-    'Asia/Tokyo',
-    'Australia/Sydney',
-  ];
-
   @override
   void initState() {
     super.initState();
     final user = ref.read(userProvider);
     _nameController = TextEditingController(text: user?.fullName ?? '');
-    _timezone = user?.timezone ?? 'Asia/Kolkata';
   }
 
   @override
@@ -107,7 +93,6 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
 
       await ref.read(authProvider.notifier).updateProfile(
             fullName: _nameController.text,
-            timezone: _timezone,
             profileMediaId: mediaId,
             clearProfileMedia: _removeExisting && mediaId == null,
           );
@@ -171,10 +156,6 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
     final user = ref.watch(userProvider);
-    final tzOptions = {
-      ..._commonTimezones,
-      if (!_commonTimezones.contains(_timezone)) _timezone,
-    }.toList();
     final existingPath =
         _removeExisting ? null : user?.profileMediaContentPath;
     final hasImage =
@@ -278,19 +259,51 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
               validator: FormValidators.fullName,
             ),
             const SizedBox(height: 14),
-            Text(
-              'Timezone',
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              value: _timezone,
-              items: tzOptions
-                  .map((tz) => DropdownMenuItem(value: tz, child: Text(tz)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => _timezone = v);
-              },
+            Material(
+              color: colors.elevatedSurface,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  ChangePasswordSheet.show(navigator.context);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        LucideIcons.keyRound,
+                        size: 18,
+                        color: colors.primaryText,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Change Password',
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        ),
+                      ),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 16,
+                        color: colors.mutedText,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -316,7 +329,6 @@ class ChangePasswordSheet extends ConsumerStatefulWidget {
 
 class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _currentCtrl = TextEditingController();
   final _newCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
   bool _saving = false;
@@ -324,7 +336,6 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
 
   @override
   void dispose() {
-    _currentCtrl.dispose();
     _newCtrl.dispose();
     _confirmCtrl.dispose();
     super.dispose();
@@ -339,7 +350,6 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
 
     try {
       await ref.read(authProvider.notifier).changePassword(
-            currentPassword: _currentCtrl.text,
             newPassword: _newCtrl.text,
             confirmPassword: _confirmCtrl.text,
           );
@@ -370,12 +380,6 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
               FieldError(message: _error!),
               const SizedBox(height: 12),
             ],
-            PasswordField(
-              label: 'Current password',
-              controller: _currentCtrl,
-              validator: FormValidators.loginPassword,
-            ),
-            const SizedBox(height: 12),
             PasswordField(
               label: 'New password',
               controller: _newCtrl,
@@ -495,23 +499,90 @@ class PrivacyPolicySheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.evolioColors;
     return AppBottomSheet(
       title: 'Privacy Policy',
-      maxHeightFactor: 0.68,
+      maxHeightFactor: 0.78,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Your plans, tasks, and photographs are private to your account.',
-            style: Theme.of(context).textTheme.titleMedium,
+            'Evolio Privacy Policy · Effective December 2026',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.secondaryText,
+                  fontWeight: FontWeight.w600,
+                ),
           ),
           const SizedBox(height: 10),
           Text(
-            '• Saved photographs (profile, plan covers, and task photos) are stored securely in private Cloudinary delivery and accessed only by your authenticated account.\n\n'
-            '• When you explicitly choose to analyze a meal photograph, the image is sent to Groq AI for nutritional estimation. Temporary scan images are not saved permanently unless you confirm creating a Food task.\n\n'
-            '• Notifications are scheduled locally on your device without third-party push servers.\n\n'
-            '• Deleting your account permanently removes your records and stored assets.',
+            'Evolio ("we", "our") is built by Trivon to help you track personal habits, nutrition, and runs while keeping your data strictly under your control.',
             style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 14),
+          const _PolicySection(
+            title: '1. Information We Collect',
+            body:
+                '• Account Data: Your full name, email address, and timezone. Passwords are never stored in plain text — they are salted and hashed with Argon2id.\n'
+                '• Wellness & Routine Data: Your personal plans, daily habits, completion history, meal entries, and optional body metrics (height, weight, age, gender, and fitness goal) used solely to compute your daily targets.',
+          ),
+          const _PolicySection(
+            title: '2. Camera, Photos & AI Food Analysis',
+            body:
+                '• Saved profile, plan, and task photographs are stripped of EXIF metadata and stored in private authenticated Cloudinary storage accessible only to your signed-in account.\n'
+                '• Only when you explicitly scan a meal photo is the image sent securely to Groq Vision AI to estimate calories and macros. Unsaved scan images are discarded and not permanently stored.',
+          ),
+          const _PolicySection(
+            title: '3. Location & Smart Athletics Runs',
+            body:
+                '• GPS location (including background location while a run is active) is collected solely when you start a Smart Athletics run so we can measure distance, pace, splits, and your route.\n'
+                '• You can pause, discard, or delete any run anytime. We never use location data for advertising or background profiling.',
+          ),
+          const _PolicySection(
+            title: '4. Local Storage & Notifications',
+            body:
+                '• Reminders are scheduled locally on your device without external push notification servers.\n'
+                '• Session tokens are encrypted in device secure storage, and offline caches stay scoped to your account.',
+          ),
+          const _PolicySection(
+            title: '5. Data Sharing & Account Deletion',
+            body:
+                '• We never sell, rent, or trade your personal information or health data to third parties or advertisers.\n'
+                '• Using Settings → Delete Account permanently removes your profile, plans, tasks, runs, nutrition logs, and stored photographs from our servers.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PolicySection extends StatelessWidget {
+  const _PolicySection({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            body,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colors.secondaryText,
+                  height: 1.48,
+                ),
           ),
         ],
       ),

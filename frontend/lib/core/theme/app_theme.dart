@@ -101,7 +101,7 @@ class AppTheme {
         primary: colors.accent,
         onPrimary: colors.accentText,
         secondary: colors.progressCard,
-        onSecondary: EvolioColors.offWhite,
+        onSecondary: colors.progressCardText,
         error: colors.failure,
         onError: Colors.white,
         surface: colors.surface,

@@ -157,6 +157,12 @@ class _AppTourOverlayState extends State<AppTourOverlay>
     final isFirst = widget.stepIndex == 0;
     final isLast = widget.stepIndex == AppTourOverlay.steps.length - 1;
 
+    final cardBg = colors.isDark ? EvolioColors.charcoal : colors.surface;
+    final cardFg = colors.isDark ? EvolioColors.offWhite : colors.primaryText;
+    final cardBorder = colors.isDark
+        ? colors.accent.withValues(alpha: 0.35)
+        : colors.border;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -164,7 +170,9 @@ class _AppTourOverlayState extends State<AppTourOverlay>
           widget.onSkip();
         }
       },
-      child: LayoutBuilder(
+      child: Material(
+        type: MaterialType.transparency,
+        child: LayoutBuilder(
         builder: (context, constraints) {
           final currentSize = Size(constraints.maxWidth, constraints.maxHeight);
           if (_lastSize != currentSize) {
@@ -225,21 +233,21 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                 vertical: 7,
                               ),
                               decoration: BoxDecoration(
-                                color: EvolioColors.matteBlack
-                                    .withValues(alpha: 0.78),
+                                color: cardBg.withValues(alpha: 0.92),
                                 borderRadius:
                                     BorderRadius.circular(AppRadii.capsule),
                                 border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.14),
+                                  color: cardFg.withValues(alpha: 0.14),
                                 ),
                               ),
                               child: Text(
                                 'QUICK TOUR · ${widget.stepIndex + 1}/${AppTourOverlay.steps.length}',
-                                style: const TextStyle(
-                                  color: EvolioColors.offWhite,
+                                style: TextStyle(
+                                  color: cardFg,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 0.8,
+                                  decoration: TextDecoration.none,
                                 ),
                               ),
                             ),
@@ -254,32 +262,31 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                     vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: EvolioColors.matteBlack
-                                        .withValues(alpha: 0.84),
+                                    color: cardBg.withValues(alpha: 0.94),
                                     borderRadius: BorderRadius.circular(
                                       AppRadii.capsule,
                                     ),
                                     border: Border.all(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.2),
+                                      color: cardFg.withValues(alpha: 0.2),
                                     ),
                                   ),
-                                  child: const Row(
+                                  child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
                                         'Skip',
                                         style: TextStyle(
-                                          color: EvolioColors.offWhite,
+                                          color: cardFg,
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
+                                          decoration: TextDecoration.none,
                                         ),
                                       ),
-                                      SizedBox(width: 5),
+                                      const SizedBox(width: 5),
                                       Icon(
                                         LucideIcons.x,
                                         size: 14,
-                                        color: EvolioColors.offWhite,
+                                        color: cardFg,
                                       ),
                                     ],
                                   ),
@@ -310,14 +317,12 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                             width: cardWidth,
                             padding: const EdgeInsets.all(18),
                             decoration: BoxDecoration(
-                              color: EvolioColors.charcoal,
+                              color: cardBg,
                               borderRadius: BorderRadius.circular(22),
-                              border: Border.all(
-                                color: colors.accent.withValues(alpha: 0.35),
-                              ),
+                              border: Border.all(color: cardBorder),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.42),
+                                  color: Colors.black.withValues(alpha: 0.30),
                                   blurRadius: 24,
                                   offset: const Offset(0, 12),
                                 ),
@@ -348,7 +353,7 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                           decoration: BoxDecoration(
                                             color: active
                                                 ? colors.accent
-                                                : Colors.white
+                                                : cardFg
                                                     .withValues(alpha: 0.14),
                                             borderRadius:
                                                 BorderRadius.circular(999),
@@ -371,7 +376,7 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                       child: Icon(
                                         step.icon,
                                         size: 19,
-                                        color: EvolioColors.matteBlack,
+                                        color: colors.accentText,
                                       ),
                                     ),
                                     const SizedBox(width: 11),
@@ -387,6 +392,7 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w800,
                                               letterSpacing: 0.8,
+                                              decoration: TextDecoration.none,
                                             ),
                                           ),
                                           const SizedBox(height: 2),
@@ -394,10 +400,11 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                             step.title,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: EvolioColors.offWhite,
+                                            style: TextStyle(
+                                              color: cardFg,
                                               fontSize: 16.5,
                                               fontWeight: FontWeight.w800,
+                                              decoration: TextDecoration.none,
                                             ),
                                           ),
                                         ],
@@ -409,10 +416,10 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                 Text(
                                   step.description,
                                   style: TextStyle(
-                                    color: EvolioColors.offWhite
-                                        .withValues(alpha: 0.8),
+                                    color: cardFg.withValues(alpha: 0.8),
                                     fontSize: 13.5,
                                     height: 1.45,
+                                    decoration: TextDecoration.none,
                                   ),
                                 ),
                                 const SizedBox(height: 16),
@@ -424,8 +431,8 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                           widget.stepIndex - 1,
                                         ),
                                         style: TextButton.styleFrom(
-                                          foregroundColor: EvolioColors.offWhite
-                                              .withValues(alpha: 0.82),
+                                          foregroundColor:
+                                              cardFg.withValues(alpha: 0.82),
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 10,
                                             vertical: 8,
@@ -441,8 +448,8 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                       TextButton(
                                         onPressed: widget.onSkip,
                                         style: TextButton.styleFrom(
-                                          foregroundColor: EvolioColors.offWhite
-                                              .withValues(alpha: 0.65),
+                                          foregroundColor:
+                                              cardFg.withValues(alpha: 0.65),
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 10,
                                             vertical: 8,
@@ -459,8 +466,7 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                               ),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: colors.accent,
-                                        foregroundColor:
-                                            EvolioColors.matteBlack,
+                                        foregroundColor: colors.accentText,
                                         elevation: 0,
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 18,
@@ -504,8 +510,8 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                           child: CustomPaint(
                             painter: _DownwardPointerPainter(
                               pointerX: pointerX,
-                              fillColor: EvolioColors.charcoal,
-                              borderColor: colors.accent.withValues(alpha: 0.35),
+                              fillColor: cardBg,
+                              borderColor: cardBorder,
                             ),
                           ),
                         ),
@@ -517,6 +523,7 @@ class _AppTourOverlayState extends State<AppTourOverlay>
             },
           );
         },
+        ),
       ),
     );
   }

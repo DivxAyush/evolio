@@ -25,8 +25,11 @@ class ProgressRing extends StatelessWidget {
     final colors = context.evolioColors;
     final clamped = percentage.clamp(0, 100);
     final ringColor = activeColor ?? colors.accent;
-    final bgTrack = trackColor ?? const Color(0xFF2F2F2F);
-    final labelColor = textColor ?? EvolioColors.offWhite;
+    final bgTrack = trackColor ??
+        (colors.isDark
+            ? const Color(0xFF2F2F2F)
+            : colors.progressCardText.withValues(alpha: 0.14));
+    final labelColor = textColor ?? colors.progressCardText;
 
     return SizedBox(
       width: size,

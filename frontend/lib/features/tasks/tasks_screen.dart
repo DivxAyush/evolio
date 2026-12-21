@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../shared/models/task_model.dart';
+import '../../shared/providers/core_providers.dart';
 import '../../shared/providers/daily_provider.dart';
 import '../../shared/providers/plans_provider.dart';
 import '../../shared/widgets/app_buttons.dart';
@@ -14,8 +15,6 @@ import '../../shared/widgets/task_card.dart';
 import 'task_form_sheet.dart';
 import 'task_options_sheet.dart';
 
-enum _TasksFilter { all, food, habit }
-
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
 
@@ -24,8 +23,6 @@ class TasksScreen extends ConsumerStatefulWidget {
 }
 
 class _TasksScreenState extends ConsumerState<TasksScreen> {
-  _TasksFilter _filter = _TasksFilter.all;
-
   Future<void> _openCreateTask() async {
     await TaskFormSheet.show(context);
   }
@@ -33,6 +30,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
+    final filter = ref.watch(tasksFilterProvider);
     final tasksAsync = ref.watch(allTasksProvider);
     final dailyView = ref.watch(todayTasksProvider).valueOrNull;
 
@@ -93,15 +91,16 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    FilterChips<_TasksFilter>(
-                      options: _TasksFilter.values,
-                      selected: _filter,
+                    FilterChips<TasksCategoryFilter>(
+                      options: TasksCategoryFilter.values,
+                      selected: filter,
                       labelBuilder: (f) => switch (f) {
-                        _TasksFilter.all => 'All',
-                        _TasksFilter.food => 'Food',
-                        _TasksFilter.habit => 'Daily Habit',
+                        TasksCategoryFilter.all => 'All',
+                        TasksCategoryFilter.food => 'Food',
+                        TasksCategoryFilter.habit => 'Daily Habit',
                       },
-                      onSelected: (f) => setState(() => _filter = f),
+                      onSelected: (f) =>
+                          ref.read(tasksFilterProvider.notifier).state = f,
                     ),
                     const SizedBox(height: 16),
                     tasksAsync.when(
@@ -115,12 +114,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                         onRetry: () => ref.invalidate(allTasksProvider),
                       ),
                       data: (tasks) {
-                        final filtered = switch (_filter) {
-                          _TasksFilter.all => tasks,
-                          _TasksFilter.food => tasks
+                        final filtered = switch (filter) {
+                          TasksCategoryFilter.all => tasks,
+                          TasksCategoryFilter.food => tasks
                               .where((t) => t.category == TaskCategory.food)
                               .toList(),
-                          _TasksFilter.habit => tasks
+                          TasksCategoryFilter.habit => tasks
                               .where(
                                   (t) => t.category == TaskCategory.dailyHabit)
                               .toList(),
@@ -141,6 +140,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                         }
 
                         return ListView.builder(
+                          padding: EdgeInsets.zero,
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: filtered.length,

@@ -93,12 +93,9 @@ class NutritionCalendarNotifier extends AsyncNotifier<NutritionCalendarModel> {
     final auth = ref.watch(authProvider);
     final monthDate = ref.watch(nutritionCalendarMonthProvider);
     if (auth.status != AuthStatus.authenticated) {
-      return NutritionCalendarModel(
+      return NutritionCalendarModel.skeleton(
         year: monthDate.year,
         month: monthDate.month,
-        todayLocalDate: '',
-        targets: const NutritionTargets(),
-        days: const [],
       );
     }
 
@@ -109,12 +106,19 @@ class NutritionCalendarNotifier extends AsyncNotifier<NutritionCalendarModel> {
           .read(localPreferencesServiceProvider)
           .getCachedScopedJson(userId, key);
       if (cached != null) {
-        unawaited(silentRefresh());
+        unawaited(_refreshForMonth(userId, monthDate));
         return NutritionCalendarModel.fromJson(cached);
       }
     }
 
-    return _fetch(userId, monthDate);
+    // Immediately show the selected month's calendar grid while fetching
+    // live data so month navigation arrows always feel responsive.
+    unawaited(_refreshForMonth(userId, monthDate));
+    return NutritionCalendarModel.skeleton(
+      year: monthDate.year,
+      month: monthDate.month,
+      targets: auth.user?.nutritionTargets ?? const NutritionTargets(),
+    );
   }
 
   Future<NutritionCalendarModel> _fetch(
@@ -137,23 +141,42 @@ class NutritionCalendarNotifier extends AsyncNotifier<NutritionCalendarModel> {
     return NutritionCalendarModel.fromJson(data);
   }
 
+  Future<void> _refreshForMonth(String? userId, DateTime monthDate) async {
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) return;
+    try {
+      final fresh = await _fetch(userId ?? auth.user?.id, monthDate);
+      final currentMonth = ref.read(nutritionCalendarMonthProvider);
+      if (currentMonth.year == monthDate.year &&
+          currentMonth.month == monthDate.month) {
+        state = AsyncValue.data(fresh);
+      }
+    } catch (_) {}
+  }
+
   Future<void> silentRefresh() async {
     final auth = ref.read(authProvider);
     if (auth.status != AuthStatus.authenticated) return;
     final monthDate = ref.read(nutritionCalendarMonthProvider);
-    try {
-      final fresh = await _fetch(auth.user?.id, monthDate);
-      state = AsyncValue.data(fresh);
-    } catch (_) {}
+    await _refreshForMonth(auth.user?.id, monthDate);
   }
 
   Future<void> refresh() async {
-    if (!state.hasValue) {
-      ref.invalidateSelf();
-      await future;
-      return;
+    final monthDate = ref.read(nutritionCalendarMonthProvider);
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) return;
+    try {
+      final fresh = await _fetch(auth.user?.id, monthDate);
+      final currentMonth = ref.read(nutritionCalendarMonthProvider);
+      if (currentMonth.year == monthDate.year &&
+          currentMonth.month == monthDate.month) {
+        state = AsyncValue.data(fresh);
+      }
+    } catch (_) {
+      if (!state.hasValue) {
+        ref.invalidateSelf();
+      }
     }
-    await silentRefresh();
   }
 }
 

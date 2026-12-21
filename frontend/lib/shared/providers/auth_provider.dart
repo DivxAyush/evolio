@@ -116,7 +116,7 @@ class AuthNotifier extends Notifier<AuthState> {
         '/auth/login',
         data: {'email': email.trim(), 'password': password},
       );
-      await _persistAuthResponse(data);
+      await _persistAuthResponse(data, isNewUser: true);
     } catch (e) {
       state = state.copyWith(
         isSubmitting: false,
@@ -151,7 +151,7 @@ class AuthNotifier extends Notifier<AuthState> {
           if (fitnessGoal != null) 'fitnessGoal': fitnessGoal,
         },
       );
-      await _persistAuthResponse(data);
+      await _persistAuthResponse(data, isNewUser: true);
     } catch (e) {
       state = state.copyWith(
         isSubmitting: false,
@@ -161,7 +161,10 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<void> _persistAuthResponse(Map<String, dynamic> data) async {
+  Future<void> _persistAuthResponse(
+    Map<String, dynamic> data, {
+    bool isNewUser = false,
+  }) async {
     final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
     final tokens = data['tokens'] as Map<String, dynamic>;
     await ref.read(secureStorageServiceProvider).saveSession(
@@ -169,6 +172,12 @@ class AuthNotifier extends Notifier<AuthState> {
           refreshToken: tokens['refreshToken'] as String,
           userId: user.id,
         );
+    final prefs = ref.read(localPreferencesServiceProvider);
+    if (isNewUser && !prefs.isAppTourCompleted(user.id)) {
+      await prefs.setAppTourPending(user.id, true);
+    } else if (!isNewUser) {
+      await prefs.setAppTourPending(user.id, false);
+    }
     _syncThemeFromUser(user);
     state = state.copyWith(
       status: AuthStatus.authenticated,
@@ -251,14 +260,12 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> changePassword({
-    required String currentPassword,
     required String newPassword,
     required String confirmPassword,
   }) async {
     await ref.read(dioClientProvider).patch(
       '/users/me/password',
       data: {
-        'currentPassword': currentPassword,
         'newPassword': newPassword,
         'confirmPassword': confirmPassword,
       },

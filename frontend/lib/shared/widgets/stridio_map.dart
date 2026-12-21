@@ -247,15 +247,15 @@ class _StridioRouteMapState extends State<StridioRouteMap> {
                 ),
                 children: [
                   TileLayer(
-                    // Native dark vector-styled raster tiles (no API key, no harsh
-                    // ColorFilter inversion) with @2x retina tiles on high-DPI phones.
+                    // Native dark vector-styled raster tiles via Esri World Dark
+                    // Gray Base (no API key required, no ColorFilter inversion).
+                    // Esri REST tiles use {z}/{y}/{x} order and go up to zoom 16.
                     urlTemplate:
-                        'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-                    subdomains: const ['a', 'b', 'c', 'd'],
+                        'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
                     userAgentPackageName: 'com.trivon.evolio',
-                    retinaMode: RetinaMode.isHighDensity(context),
+                    retinaMode: false,
                     maxZoom: 19,
-                    maxNativeZoom: 19,
+                    maxNativeZoom: 16,
                     keepBuffer: isMini ? 1 : 2,
                     panBuffer: isMini ? 0 : 1,
                     tileDisplay: const TileDisplay.fadeIn(

@@ -31,6 +31,11 @@ final sessionInvalidatedSignalProvider = StateProvider<int>((ref) => 0);
 
 final appTourTriggerProvider = StateProvider<int>((ref) => 0);
 
+enum TasksCategoryFilter { all, food, habit }
+
+final tasksFilterProvider =
+    StateProvider<TasksCategoryFilter>((ref) => TasksCategoryFilter.all);
+
 final dioClientProvider = Provider<DioClient>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);
   return DioClient(

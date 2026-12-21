@@ -30,14 +30,14 @@ class NutritionCard extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: EvolioColors.offWhite.withValues(alpha: 0.72),
+                  color: colors.progressCardText.withValues(alpha: 0.72),
                 ),
           ),
           const SizedBox(height: 4),
           Text(
             '$calories kcal',
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: colors.accent,
+                  color: colors.isDark ? colors.accent : colors.progressCardText,
                   fontWeight: FontWeight.w600,
                 ),
           ),

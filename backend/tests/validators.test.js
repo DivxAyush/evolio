@@ -4,6 +4,7 @@ import { registerSchema, loginSchema } from '../src/validators/auth.validator.js
 import { createPlanSchema } from '../src/validators/plan.validator.js';
 import { createTaskSchema } from '../src/validators/task.validator.js';
 import { setCompletionSchema } from '../src/validators/daily.validator.js';
+import { changePasswordSchema } from '../src/validators/user.validator.js';
 
 describe('Auth Validators', () => {
   it('accepts valid registration with spaces in password without trimming', () => {
@@ -105,5 +106,21 @@ describe('Task and Completion Validators', () => {
     assert.equal(setCompletionSchema.safeParse({ isCompleted: true }).success, true);
     assert.equal(setCompletionSchema.safeParse({ isCompleted: false }).success, true);
     assert.equal(setCompletionSchema.safeParse({}).success, false);
+  });
+});
+
+describe('User Validators', () => {
+  it('accepts changePassword without currentPassword and rejects mismatch', () => {
+    const ok = changePasswordSchema.safeParse({
+      newPassword: 'newSecurePassword1',
+      confirmPassword: 'newSecurePassword1',
+    });
+    assert.equal(ok.success, true);
+
+    const mismatch = changePasswordSchema.safeParse({
+      newPassword: 'newSecurePassword1',
+      confirmPassword: 'differentPassword2',
+    });
+    assert.equal(mismatch.success, false);
   });
 });

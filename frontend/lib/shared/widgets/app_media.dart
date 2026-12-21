@@ -190,10 +190,10 @@ class AppAvatar extends StatelessWidget {
                       ? Container(
                           color: colors.progressCard,
                           alignment: Alignment.center,
-                          child: const Icon(
+                          child: Icon(
                             LucideIcons.userRound,
                             size: 92,
-                            color: EvolioColors.offWhite,
+                            color: colors.progressCardText,
                           ),
                         )
                       : InteractiveViewer(
@@ -233,7 +233,7 @@ class AppAvatar extends StatelessWidget {
             child: Icon(
               LucideIcons.userRound,
               size: size * 0.48,
-              color: EvolioColors.offWhite,
+              color: colors.progressCardText,
             ),
           )
         : ProtectedMediaImage(

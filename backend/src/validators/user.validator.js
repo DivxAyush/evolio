@@ -48,10 +48,6 @@ export const updatePreferencesSchema = z
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z
-      .string({ required_error: 'Current password is required.' })
-      .min(1, 'Current password is required.')
-      .max(128),
     newPassword: z
       .string({ required_error: 'New password is required.' })
       .min(8, 'New password must be at least 8 characters.')
@@ -62,13 +58,6 @@ export const changePasswordSchema = z
   })
   .strict()
   .superRefine((data, ctx) => {
-    if (data.newPassword === data.currentPassword) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['newPassword'],
-        message: 'New password must be different from your current password.',
-      });
-    }
     if (data.newPassword !== data.confirmPassword) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

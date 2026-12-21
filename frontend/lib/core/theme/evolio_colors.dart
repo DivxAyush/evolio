@@ -13,6 +13,7 @@ class EvolioColors extends ThemeExtension<EvolioColors> {
     required this.accent,
     required this.accentText,
     required this.progressCard,
+    required this.progressCardText,
     required this.navigation,
     required this.success,
     required this.failure,
@@ -30,6 +31,7 @@ class EvolioColors extends ThemeExtension<EvolioColors> {
   final Color accent;
   final Color accentText;
   final Color progressCard;
+  final Color progressCardText;
   final Color navigation;
   final Color success;
   final Color failure;
@@ -41,21 +43,23 @@ class EvolioColors extends ThemeExtension<EvolioColors> {
   static const Color charcoal = Color(0xFF202020);
   static const Color offWhite = Color(0xFFF5F5F0);
 
+  // Warm cream, beige & soft light-chocolate Light Mode (no harsh black or glossy neon).
   static const EvolioColors light = EvolioColors(
-    background: Color(0xFFF5F5F0),
-    surface: Color(0xFFFFFFFF),
-    elevatedSurface: Color(0xFFFFFFFF),
-    primaryText: Color(0xFF101010),
-    secondaryText: Color(0xFF707070),
-    mutedText: Color(0xFF858585),
-    border: Color(0xFFE7E7E2),
-    accent: Color(0xFFC5FA78),
-    accentText: Color(0xFF101010),
-    progressCard: Color(0xFF101010),
-    navigation: Color(0xFF101010),
-    success: Color(0xFF348A45),
-    failure: Color(0xFFDC4545),
-    neutralCalendar: Color(0xFFEAEAE5),
+    background: Color(0xFFF6EFE4),
+    surface: Color(0xFFFAF5EC),
+    elevatedSurface: Color(0xFFF0E6D6),
+    primaryText: Color(0xFF2D2118),
+    secondaryText: Color(0xFF6E5B4C),
+    mutedText: Color(0xFF968373),
+    border: Color(0xFFE2D5C1),
+    accent: Color(0xFF567D46),
+    accentText: Color(0xFFFAF6EE),
+    progressCard: Color(0xFFEBDCCB),
+    progressCardText: Color(0xFF2D2118),
+    navigation: Color(0xFFF2E8D8),
+    success: Color(0xFF477840),
+    failure: Color(0xFFC94A4A),
+    neutralCalendar: Color(0xFFE9DEC9),
     isDark: false,
   );
 
@@ -70,6 +74,7 @@ class EvolioColors extends ThemeExtension<EvolioColors> {
     accent: Color(0xFFC5FA78),
     accentText: Color(0xFF101010),
     progressCard: Color(0xFF202020),
+    progressCardText: Color(0xFFF5F5F0),
     navigation: Color(0xFF202020),
     success: Color(0xFFC5FA78),
     failure: Color(0xFFF05D5D),
@@ -89,6 +94,7 @@ class EvolioColors extends ThemeExtension<EvolioColors> {
     Color? accent,
     Color? accentText,
     Color? progressCard,
+    Color? progressCardText,
     Color? navigation,
     Color? success,
     Color? failure,
@@ -106,6 +112,7 @@ class EvolioColors extends ThemeExtension<EvolioColors> {
       accent: accent ?? this.accent,
       accentText: accentText ?? this.accentText,
       progressCard: progressCard ?? this.progressCard,
+      progressCardText: progressCardText ?? this.progressCardText,
       navigation: navigation ?? this.navigation,
       success: success ?? this.success,
       failure: failure ?? this.failure,
@@ -128,6 +135,8 @@ class EvolioColors extends ThemeExtension<EvolioColors> {
       accent: Color.lerp(accent, other.accent, t)!,
       accentText: Color.lerp(accentText, other.accentText, t)!,
       progressCard: Color.lerp(progressCard, other.progressCard, t)!,
+      progressCardText:
+          Color.lerp(progressCardText, other.progressCardText, t)!,
       navigation: Color.lerp(navigation, other.navigation, t)!,
       success: Color.lerp(success, other.success, t)!,
       failure: Color.lerp(failure, other.failure, t)!,

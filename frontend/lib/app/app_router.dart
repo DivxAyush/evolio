@@ -220,10 +220,10 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
     final user = ref.read(userProvider);
     if (user == null || _tourCheckedUserId == user.id) return;
     _tourCheckedUserId = user.id;
-    final seen =
-        ref.read(localPreferencesServiceProvider).isAppTourCompleted(user.id);
+    final shouldStart =
+        ref.read(localPreferencesServiceProvider).shouldAutoStartAppTour(user.id);
     final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-    if (!seen && widget.location == '/home' && isCurrent) {
+    if (shouldStart && widget.location == '/home' && isCurrent) {
       _goToTourStep(0);
     }
   }
@@ -258,9 +258,9 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
       });
     }
     if (user != null) {
-      await ref
-          .read(localPreferencesServiceProvider)
-          .setAppTourCompleted(user.id, true);
+      final prefs = ref.read(localPreferencesServiceProvider);
+      await prefs.setAppTourPending(user.id, false);
+      await prefs.setAppTourCompleted(user.id, true);
     }
     if (mounted && _pageIndex != 0) {
       _animateToPage(0);

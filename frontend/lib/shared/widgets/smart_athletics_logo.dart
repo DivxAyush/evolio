@@ -33,26 +33,26 @@ class _SmartAthleticsLogoPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.082
+      ..strokeWidth = w * 0.052
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    // Upper-left -> Top Peak -> Right-upper hook (A-peak + upper S shoulder gap)
+    // Larger bounding span with sleeker stroke width
     final topArc = Path()
-      ..moveTo(w * 0.67, h * 0.42)
-      ..lineTo(w * 0.54, h * 0.21)
-      ..quadraticBezierTo(w * 0.50, h * 0.145, w * 0.46, h * 0.21)
-      ..lineTo(w * 0.34, h * 0.41)
-      ..quadraticBezierTo(w * 0.305, h * 0.47, w * 0.375, h * 0.475)
-      ..lineTo(w * 0.635, h * 0.495)
-      ..quadraticBezierTo(w * 0.72, h * 0.505, w * 0.76, h * 0.58)
-      ..lineTo(w * 0.835, h * 0.715)
-      ..quadraticBezierTo(w * 0.875, h * 0.785, w * 0.79, h * 0.76)
-      ..lineTo(w * 0.535, h * 0.665)
-      ..quadraticBezierTo(w * 0.50, h * 0.65, w * 0.465, h * 0.665)
-      ..lineTo(w * 0.21, h * 0.76)
-      ..quadraticBezierTo(w * 0.125, h * 0.785, w * 0.165, h * 0.715)
-      ..lineTo(w * 0.245, h * 0.575);
+      ..moveTo(w * 0.71, h * 0.40)
+      ..lineTo(w * 0.55, h * 0.14)
+      ..quadraticBezierTo(w * 0.50, h * 0.06, w * 0.45, h * 0.14)
+      ..lineTo(w * 0.30, h * 0.39)
+      ..quadraticBezierTo(w * 0.255, h * 0.465, w * 0.345, h * 0.475)
+      ..lineTo(w * 0.67, h * 0.50)
+      ..quadraticBezierTo(w * 0.77, h * 0.51, w * 0.82, h * 0.605)
+      ..lineTo(w * 0.91, h * 0.775)
+      ..quadraticBezierTo(w * 0.96, h * 0.865, w * 0.85, h * 0.83)
+      ..lineTo(w * 0.545, h * 0.715)
+      ..quadraticBezierTo(w * 0.50, h * 0.695, w * 0.455, h * 0.715)
+      ..lineTo(w * 0.15, h * 0.83)
+      ..quadraticBezierTo(w * 0.04, h * 0.865, w * 0.09, h * 0.775)
+      ..lineTo(w * 0.19, h * 0.595);
 
     canvas.drawPath(topArc, paint);
   }

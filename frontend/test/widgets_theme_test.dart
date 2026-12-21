@@ -5,6 +5,7 @@ import 'package:evolio/core/theme/app_theme.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
 import 'package:evolio/features/premium/membership_screen.dart';
 import 'package:evolio/shared/models/achievement_model.dart';
+import 'package:evolio/shared/models/nutrition_model.dart';
 import 'package:evolio/shared/models/run_model.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
 import 'package:evolio/shared/widgets/floating_tab_bar.dart';
@@ -123,5 +124,22 @@ void main() {
     final widgetRow = LaunchTarget.fromNativeMap({'widgetTaskId': 't789'});
     expect(widgetRow, isNotNull);
     expect(widgetRow!.buildRoutePath(), '/tasks/t789');
+  });
+
+  test('Light theme uses warm cream/beige surfaces without dark cards or glossy lime', () {
+    expect(EvolioColors.light.background.computeLuminance(), greaterThan(0.75));
+    expect(EvolioColors.light.progressCard.computeLuminance(), greaterThan(0.60));
+    expect(EvolioColors.light.navigation.computeLuminance(), greaterThan(0.65));
+    expect(EvolioColors.light.accent, isNot(EvolioColors.limeGreen));
+  });
+
+  test('NutritionCalendarModel.skeleton generates exact month days for navigation', () {
+    final nov = NutritionCalendarModel.skeleton(year: 2026, month: 11);
+    expect(nov.year, 2026);
+    expect(nov.month, 11);
+    expect(nov.days.length, 30);
+    expect(nov.days.first.localDate, '2026-11-01');
+    expect(nov.days.last.localDate, '2026-11-30');
+    expect(nov.isPlaceholder, isTrue);
   });
 }

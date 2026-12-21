@@ -144,29 +144,6 @@ class ProfileScreen extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                        if (user?.timezone != null &&
-                            user!.timezone.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.isDark
-                                  ? colors.elevatedSurface
-                                  : colors.neutralCalendar,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              user.timezone,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -205,7 +182,9 @@ class ProfileScreen extends ConsumerWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: colors.accent.withValues(alpha: 0.30),
+                      color: colors.isDark
+                          ? colors.accent.withValues(alpha: 0.30)
+                          : colors.border,
                       width: 1,
                     ),
                   ),
@@ -237,7 +216,7 @@ class ProfileScreen extends ConsumerWidget {
                                       .textTheme
                                       .titleMedium
                                       ?.copyWith(
-                                        color: EvolioColors.offWhite,
+                                        color: colors.progressCardText,
                                         fontWeight: FontWeight.w700,
                                       ),
                                 ),
@@ -248,7 +227,7 @@ class ProfileScreen extends ConsumerWidget {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: colors.accent.withValues(alpha: 0.20),
+                                    color: colors.accent.withValues(alpha: 0.18),
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
@@ -272,7 +251,7 @@ class ProfileScreen extends ConsumerWidget {
                                   .textTheme
                                   .bodySmall
                                   ?.copyWith(
-                                    color: EvolioColors.offWhite
+                                    color: colors.progressCardText
                                         .withValues(alpha: 0.72),
                                   ),
                             ),
@@ -369,11 +348,6 @@ class ProfileScreen extends ConsumerWidget {
                   title: 'About Evolio',
                   onTap: () => AboutEvolioSheet.show(context),
                 ),
-                const SettingsRow(
-                  icon: LucideIcons.layers,
-                  title: 'App Version',
-                  trailingText: AppConstants.appVersion,
-                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -391,9 +365,20 @@ class ProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 22),
             Center(
-              child: Text(
-                AppConstants.developerCredit,
-                style: Theme.of(context).textTheme.labelSmall,
+              child: Column(
+                children: [
+                  Text(
+                    AppConstants.developerCredit,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'App Version ${AppConstants.appVersion}',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.mutedText,
+                        ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -426,21 +411,6 @@ class _BodyProfileCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  LucideIcons.scale,
-                  size: 17,
-                  color: colors.isDark ? colors.accent : colors.primaryText,
-                ),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

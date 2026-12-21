@@ -36,11 +36,12 @@ class FloatingTabBar extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.navigation,
             borderRadius: BorderRadius.circular(AppRadii.capsule),
+            border: colors.isDark ? null : Border.all(color: colors.border),
             boxShadow: colors.isDark
                 ? null
                 : [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.14),
+                      color: const Color(0xFF4A3728).withValues(alpha: 0.10),
                       blurRadius: 18,
                       offset: const Offset(0, 8),
                     ),
@@ -78,8 +79,10 @@ class FloatingTabBar extends StatelessWidget {
                           item.icon,
                           size: 21,
                           color: selected
-                              ? EvolioColors.matteBlack
-                              : colors.mutedText,
+                              ? colors.accentText
+                              : (colors.isDark
+                                  ? colors.mutedText
+                                  : colors.secondaryText),
                         ),
                       ),
                     ),

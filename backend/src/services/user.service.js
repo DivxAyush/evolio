@@ -94,14 +94,9 @@ export const userService = {
     };
   },
 
-  async changePassword(userId, { currentPassword, newPassword }) {
-    const user = await userRepository.findById(userId, '+passwordHash');
+  async changePassword(userId, { newPassword }) {
+    const user = await userRepository.findById(userId);
     if (!user) throw new NotFoundError('User not found.');
-
-    const valid = await argon2.verify(user.passwordHash, currentPassword);
-    if (!valid) {
-      throw new UnauthorizedError('Current password is incorrect.', 'INVALID_PASSWORD');
-    }
 
     const newHash = await argon2.hash(newPassword, {
       type: argon2.argon2id,

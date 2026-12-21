@@ -208,6 +208,7 @@ class NutritionCalendarModel {
     required this.todayLocalDate,
     required this.targets,
     required this.days,
+    this.isPlaceholder = false,
   });
 
   final int year;
@@ -215,6 +216,44 @@ class NutritionCalendarModel {
   final String todayLocalDate;
   final NutritionTargets targets;
   final List<NutritionCalendarDay> days;
+  final bool isPlaceholder;
+
+  factory NutritionCalendarModel.skeleton({
+    required int year,
+    required int month,
+    NutritionTargets targets = const NutritionTargets(),
+  }) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    String fmt(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+    final daysInMonth = DateTime(year, month + 1, 0).day;
+    final days = List<NutritionCalendarDay>.generate(daysInMonth, (i) {
+      final date = DateTime(year, month, i + 1);
+      return NutritionCalendarDay(
+        localDate: fmt(date),
+        isToday: date == today,
+        isFuture: date.isAfter(today),
+        calories: 0,
+        proteinGrams: 0,
+        carbsGrams: 0,
+        fatGrams: 0,
+        foodTaskCount: 0,
+        extraLogCount: 0,
+        hasIntake: false,
+      );
+    });
+
+    return NutritionCalendarModel(
+      year: year,
+      month: month,
+      todayLocalDate: fmt(today),
+      targets: targets,
+      days: days,
+      isPlaceholder: true,
+    );
+  }
 
   factory NutritionCalendarModel.fromJson(Map<String, dynamic> json) {
     final targetsRaw = json['targets'];

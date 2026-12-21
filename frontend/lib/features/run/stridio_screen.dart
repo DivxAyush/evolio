@@ -160,9 +160,9 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
           children: [
             Row(
               children: [
-                const SmartAthleticsLogo(
-                  size: 20,
-                  color: EvolioColors.limeGreen,
+                SmartAthleticsLogo(
+                  size: 22,
+                  color: colors.isDark ? EvolioColors.limeGreen : colors.accent,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -258,9 +258,10 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const SmartAthleticsLogo(
-                    size: 20,
-                    color: EvolioColors.limeGreen,
+                  SmartAthleticsLogo(
+                    size: 22,
+                    color:
+                        colors.isDark ? EvolioColors.limeGreen : colors.accent,
                   ),
                   const SizedBox(width: 8),
                   _StatusBadge(
@@ -341,7 +342,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                         Text(
                           'DISTANCE (KM)',
                           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: EvolioColors.offWhite
+                                color: colors.progressCardText
                                     .withValues(alpha: 0.62),
                                 letterSpacing: 1.0,
                               ),
@@ -365,7 +366,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                         const SizedBox(height: 16),
                         Divider(
                           height: 1,
-                          color: Colors.white.withValues(alpha: 0.12),
+                          color: colors.progressCardText.withValues(alpha: 0.12),
                         ),
                         const SizedBox(height: 14),
                         Row(
@@ -661,6 +662,7 @@ class _RunMetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.evolioColors;
     return Column(
       children: [
         Text(
@@ -668,7 +670,7 @@ class _RunMetricTile extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: EvolioColors.offWhite,
+                color: colors.progressCardText,
                 fontWeight: FontWeight.w700,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -677,7 +679,7 @@ class _RunMetricTile extends StatelessWidget {
         Text(
           label,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: EvolioColors.offWhite.withValues(alpha: 0.6),
+                color: colors.progressCardText.withValues(alpha: 0.6),
                 letterSpacing: 0.6,
               ),
         ),

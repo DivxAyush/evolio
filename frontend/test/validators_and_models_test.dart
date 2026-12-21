@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/utils/date_utils.dart';
 import 'package:evolio/core/validators/form_validators.dart';
 import 'package:evolio/shared/models/food_analysis_model.dart';
@@ -63,6 +65,30 @@ void main() {
       expect(scaled.calories, 390);
       expect(scaled.proteinGrams, 31.5);
       expect(scaled.weightGrams, 250);
+    });
+  });
+
+  group('App Tour Auto-Start Gating', () {
+    test('only auto-starts for newly registered users until dismissed', () async {
+      SharedPreferences.setMockInitialValues({});
+      final sp = await SharedPreferences.getInstance();
+      final prefs = LocalPreferencesService(sp);
+
+      // Existing / returning users never have pending flag set.
+      expect(prefs.shouldAutoStartAppTour('existing-user'), isFalse);
+
+      // Newly registered user gets pending flag.
+      await prefs.setAppTourPending('new-user', true);
+      expect(prefs.shouldAutoStartAppTour('new-user'), isTrue);
+
+      // Dismissing clears pending and marks completed.
+      await prefs.setAppTourPending('new-user', false);
+      await prefs.setAppTourCompleted('new-user', true);
+      expect(prefs.shouldAutoStartAppTour('new-user'), isFalse);
+
+      // Even if pending were set again after completion, completed prevents auto-start.
+      await prefs.setAppTourPending('new-user', true);
+      expect(prefs.shouldAutoStartAppTour('new-user'), isFalse);
     });
   });
 }

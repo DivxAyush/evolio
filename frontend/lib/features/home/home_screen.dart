@@ -40,8 +40,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   _HomeCategoryFilter _filter = _HomeCategoryFilter.all;
-  bool _foodExpanded = true;
-  bool _habitExpanded = true;
   bool _checkedNotifPermission = false;
 
   @override
@@ -261,10 +259,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ),
                               alignment: Alignment.center,
                               child: SmartAthleticsLogo(
-                                size: 22,
+                                size: 26,
                                 color: activeRun.isActive
                                     ? colors.accentText
-                                    : EvolioColors.limeGreen,
+                                    : (colors.isDark
+                                        ? EvolioColors.limeGreen
+                                        : colors.accent),
                               ),
                             ),
                           ),
@@ -334,6 +334,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           children: [
                             if (view.isStaleCache) const OfflineBanner(),
 
+                            // Weekly Date Strip directly below tagline & above Today's Routine
+                            if (view.weeklyStrip.isNotEmpty) ...[
+                              GestureDetector(
+                                onTap: () => context.push('/achievements'),
+                                child: _WeeklyDateStrip(days: view.weeklyStrip),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+
                             // Clickable Unread Missed Tasks Red Banner
                             if (view.missedAlerts.hasUnread) ...[
                               _MissedTasksBanner(
@@ -351,6 +360,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               decoration: BoxDecoration(
                                 color: colors.progressCard,
                                 borderRadius: BorderRadius.circular(22),
+                                border: colors.isDark
+                                    ? null
+                                    : Border.all(color: colors.border),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -371,8 +383,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                     .textTheme
                                                     .labelSmall
                                                     ?.copyWith(
-                                                      color: EvolioColors
-                                                          .offWhite
+                                                      color: colors
+                                                          .progressCardText
                                                           .withValues(
                                                               alpha: 0.65),
                                                       letterSpacing: 0.7,
@@ -389,8 +401,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                     .textTheme
                                                     .titleMedium
                                                     ?.copyWith(
-                                                      color:
-                                                          EvolioColors.offWhite,
+                                                      color: colors
+                                                          .progressCardText,
                                                       fontWeight:
                                                           FontWeight.w600,
                                                     ),
@@ -402,8 +414,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                     .textTheme
                                                     .bodySmall
                                                     ?.copyWith(
-                                                      color: EvolioColors
-                                                          .offWhite
+                                                      color: colors
+                                                          .progressCardText
                                                           .withValues(
                                                               alpha: 0.72),
                                                     ),
@@ -424,7 +436,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   const SizedBox(height: 14),
                                   Divider(
                                     height: 1,
-                                    color: Colors.white.withValues(alpha: 0.12),
+                                    color: colors.progressCardText
+                                        .withValues(alpha: 0.12),
                                   ),
                                   const SizedBox(height: 12),
                                   GestureDetector(
@@ -461,8 +474,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                       .textTheme
                                                       .labelMedium
                                                       ?.copyWith(
-                                                        color: EvolioColors
-                                                            .offWhite,
+                                                        color: colors
+                                                            .progressCardText,
                                                         fontWeight:
                                                             FontWeight.w600,
                                                       ),
@@ -491,7 +504,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 child: ProgressBar(
                                                   progress: calRatio,
                                                   height: 5,
-                                                  trackColor: Colors.white
+                                                  trackColor: colors
+                                                      .progressCardText
                                                       .withValues(alpha: 0.14),
                                                   activeColor: colors.accent,
                                                 ),
@@ -501,10 +515,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 child: ProgressBar(
                                                   progress: proRatio,
                                                   height: 5,
-                                                  trackColor: Colors.white
+                                                  trackColor: colors
+                                                      .progressCardText
                                                       .withValues(alpha: 0.14),
-                                                  activeColor:
-                                                      const Color(0xFF4ADE80),
+                                                  activeColor: colors.isDark
+                                                      ? const Color(0xFF4ADE80)
+                                                      : colors.success,
                                                 ),
                                               ),
                                             ],
@@ -517,15 +533,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ),
                             ),
                             const SizedBox(height: 18),
-
-                            // 4. Weekly Date Strip
-                            if (view.weeklyStrip.isNotEmpty) ...[
-                              GestureDetector(
-                                onTap: () => context.push('/achievements'),
-                                child: _WeeklyDateStrip(days: view.weeklyStrip),
-                              ),
-                              const SizedBox(height: 18),
-                            ],
 
                             // 4b. Stridio Running Summary Card (Shown ONLY when active or run recorded TODAY)
                             Builder(
@@ -631,15 +638,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     title: 'Food Tasks',
                                     completedCount: progress.foodCompleted,
                                     totalCount: progress.foodTotal,
-                                    expanded: _filter !=
-                                            _HomeCategoryFilter.all ||
-                                        _foodExpanded,
                                     showHeader:
                                         _filter == _HomeCategoryFilter.all,
-                                    onToggleExpand: () => setState(
-                                      () => _foodExpanded = !_foodExpanded,
-                                    ),
                                     tasks: foodTasks,
+                                    onSeeMore: () {
+                                      ref
+                                          .read(tasksFilterProvider.notifier)
+                                          .state = TasksCategoryFilter.food;
+                                      context.go('/tasks');
+                                    },
                                     onToggleTask: _toggleTask,
                                     onTapTask: (t) => context.push(
                                       '/tasks/${t.taskId}?planId=${t.planId}&completed=${t.isCompleted}&date=${view.localDate}',
@@ -661,15 +668,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     title: 'Daily Habits',
                                     completedCount: progress.habitCompleted,
                                     totalCount: progress.habitTotal,
-                                    expanded: _filter !=
-                                            _HomeCategoryFilter.all ||
-                                        _habitExpanded,
                                     showHeader:
                                         _filter == _HomeCategoryFilter.all,
-                                    onToggleExpand: () => setState(
-                                      () => _habitExpanded = !_habitExpanded,
-                                    ),
                                     tasks: habitTasks,
+                                    onSeeMore: () {
+                                      ref
+                                          .read(tasksFilterProvider.notifier)
+                                          .state = TasksCategoryFilter.habit;
+                                      context.go('/tasks');
+                                    },
                                     onToggleTask: _toggleTask,
                                     onTapTask: (t) => context.push(
                                       '/tasks/${t.taskId}?planId=${t.planId}&completed=${t.isCompleted}&date=${view.localDate}',
@@ -803,7 +810,7 @@ class _WeeklyDateStrip extends StatelessWidget {
 
         if (isAchieved) {
           circleBg = colors.accent;
-          textColor = EvolioColors.matteBlack;
+          textColor = colors.accentText;
         } else if (isMissed) {
           circleBg = colors.failure;
           textColor = Colors.white;
@@ -862,10 +869,9 @@ class _TaskCategoryGroup extends StatelessWidget {
     required this.title,
     required this.completedCount,
     required this.totalCount,
-    required this.expanded,
     required this.showHeader,
-    required this.onToggleExpand,
     required this.tasks,
+    required this.onSeeMore,
     required this.onToggleTask,
     required this.onTapTask,
     required this.onLongPressTask,
@@ -874,10 +880,9 @@ class _TaskCategoryGroup extends StatelessWidget {
   final String title;
   final int completedCount;
   final int totalCount;
-  final bool expanded;
   final bool showHeader;
-  final VoidCallback onToggleExpand;
   final List<DailyTaskItem> tasks;
+  final VoidCallback onSeeMore;
   final ValueChanged<DailyTaskItem> onToggleTask;
   final ValueChanged<DailyTaskItem> onTapTask;
   final ValueChanged<DailyTaskItem> onLongPressTask;
@@ -885,68 +890,98 @@ class _TaskCategoryGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
+    final visibleTasks = tasks.take(2).toList();
+    final hasMore = tasks.length > 2;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (showHeader) ...[
-          InkWell(
-            onTap: onToggleExpand,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: colors.secondaryText,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: colors.secondaryText,
+                          fontWeight: FontWeight.w600,
+                        ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '$completedCount/$totalCount',
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  const Spacer(),
-                  Icon(
-                    expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                    size: 16,
-                    color: colors.mutedText,
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '$completedCount/$totalCount',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 4),
         ],
-        if (expanded)
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: tasks.length,
-            itemBuilder: (context, index) {
-              final task = tasks[index];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: TaskCard(
-                  name: task.name,
-                  subtitle: task.description,
-                  tag: task.tag,
-                  category: task.category,
-                  mediaContentPath: task.mediaContentPath,
-                  reminderTime: task.reminderEnabled ? task.reminderTime : null,
-                  isCompleted: task.isCompleted,
-                  onTap: () => onTapTask(task),
-                  onLongPress: () => onLongPressTask(task),
-                  onToggleCompletion: () => onToggleTask(task),
+        for (final task in visibleTasks)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: TaskCard(
+              name: task.name,
+              subtitle: task.description,
+              tag: task.tag,
+              category: task.category,
+              mediaContentPath: task.mediaContentPath,
+              reminderTime: task.reminderEnabled ? task.reminderTime : null,
+              isCompleted: task.isCompleted,
+              onTap: () => onTapTask(task),
+              onLongPress: () => onLongPressTask(task),
+              onToggleCompletion: () => onToggleTask(task),
+            ),
+          ),
+        if (hasMore)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: colors.elevatedSurface,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                onTap: onSeeMore,
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'See more (${tasks.length - 2} more)',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: colors.isDark
+                                  ? colors.accent
+                                  : colors.primaryText,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        LucideIcons.arrowRight,
+                        size: 15,
+                        color: colors.isDark
+                            ? colors.accent
+                            : colors.primaryText,
+                      ),
+                    ],
+                  ),
                 ),
-              );
-            },
+              ),
+            ),
           ),
         const SizedBox(height: 6),
       ],
@@ -1014,10 +1049,10 @@ class _DashboardStridioCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SmartAthleticsLogo(
-                        size: 14,
+                        size: 17,
                         color: colors.isDark
                             ? EvolioColors.limeGreen
-                            : colors.primaryText,
+                            : colors.accent,
                       ),
                       const SizedBox(width: 5),
                       Text(

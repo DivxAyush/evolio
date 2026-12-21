@@ -58,9 +58,10 @@ class StridioCalendarScreen extends ConsumerWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const SmartAthleticsLogo(
-                    size: 20,
-                    color: EvolioColors.limeGreen,
+                  SmartAthleticsLogo(
+                    size: 22,
+                    color:
+                        colors.isDark ? EvolioColors.limeGreen : colors.accent,
                   ),
                   const SizedBox(width: 10),
                   AppIconButton(
@@ -116,7 +117,7 @@ class StridioCalendarScreen extends ConsumerWidget {
                                         .textTheme
                                         .labelSmall
                                         ?.copyWith(
-                                          color: EvolioColors.offWhite
+                                          color: colors.progressCardText
                                               .withValues(alpha: 0.65),
                                           letterSpacing: 0.8,
                                         ),
@@ -145,7 +146,7 @@ class StridioCalendarScreen extends ConsumerWidget {
                                             .textTheme
                                             .bodyMedium
                                             ?.copyWith(
-                                              color: EvolioColors.offWhite,
+                                              color: colors.progressCardText,
                                             ),
                                       ),
                                     ],
@@ -367,6 +368,7 @@ class _CalStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.evolioColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -375,14 +377,14 @@ class _CalStat extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: EvolioColors.offWhite,
+                color: colors.progressCardText,
                 fontWeight: FontWeight.w700,
               ),
         ),
         Text(
           label,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: EvolioColors.offWhite.withValues(alpha: 0.6),
+                color: colors.progressCardText.withValues(alpha: 0.6),
               ),
         ),
       ],

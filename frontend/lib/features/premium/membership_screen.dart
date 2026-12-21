@@ -113,7 +113,7 @@ class MembershipScreen extends StatelessWidget {
                                   .textTheme
                                   .displaySmall
                                   ?.copyWith(
-                                    color: EvolioColors.offWhite,
+                                    color: colors.progressCardText,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 44,
                                   ),
@@ -125,7 +125,7 @@ class MembershipScreen extends StatelessWidget {
                                   .textTheme
                                   .titleMedium
                                   ?.copyWith(
-                                    color: EvolioColors.offWhite
+                                    color: colors.progressCardText
                                         .withValues(alpha: 0.7),
                                   ),
                             ),
@@ -138,7 +138,7 @@ class MembershipScreen extends StatelessWidget {
                               .textTheme
                               .bodyMedium
                               ?.copyWith(
-                                color: EvolioColors.offWhite
+                                color: colors.progressCardText
                                     .withValues(alpha: 0.8),
                               ),
                         ),
@@ -161,9 +161,11 @@ class MembershipScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   _ProFeatureTile(
-                    customIcon: const SmartAthleticsLogo(
-                      size: 22,
-                      color: EvolioColors.limeGreen,
+                    customIcon: SmartAthleticsLogo(
+                      size: 24,
+                      color: colors.isDark
+                          ? EvolioColors.limeGreen
+                          : colors.accent,
                     ),
                     title: 'Smart Athletics',
                     subtitle:
