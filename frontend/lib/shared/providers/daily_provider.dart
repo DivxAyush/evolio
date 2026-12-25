@@ -15,6 +15,7 @@ final dailySyncingProvider = StateProvider<bool>((ref) => false);
 
 class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
   final Set<String> _inFlightTaskIds = {};
+  String? _lastSyncedSignature;
 
   @override
   Future<DailyViewModel> build() async {
@@ -38,8 +39,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         final cachedView = DailyViewModel.fromJson(cached);
         final todayIso = EvolioDateUtils.toIsoDate(DateTime.now());
         if (cachedView.localDate == todayIso) {
-          unawaited(HomeWidgetService.syncDailyTasks(cachedView));
-          unawaited(_reconcileLocalReminders(cachedView));
+          _syncSideEffectsIfChanged(cachedView);
           unawaited(silentRefresh());
           return cachedView;
         }
@@ -47,6 +47,25 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     }
 
     return _fetchAndPersist(auth.user?.id);
+  }
+
+  String _sideEffectSignature(DailyViewModel view) {
+    final prefs = ref.read(preferencesProvider);
+    final taskSig = view.tasks
+        .map(
+          (t) =>
+              '${t.taskId}:${t.isCompleted}:${t.reminderEnabled}:${t.reminderTime ?? ''}:${t.name}',
+        )
+        .join('|');
+    return '${view.localDate}#${view.plan?.startDate ?? ''}#${view.plan?.endDate ?? ''}#${prefs.notificationsEnabled}#${prefs.taskRemindersEnabled}#${prefs.dailyReminderEnabled}#${prefs.dailyReminderTime}#${prefs.notificationPrivacy}#$taskSig';
+  }
+
+  Future<void> _syncSideEffectsIfChanged(DailyViewModel view) async {
+    final sig = _sideEffectSignature(view);
+    if (sig == _lastSyncedSignature) return;
+    _lastSyncedSignature = sig;
+    unawaited(HomeWidgetService.syncDailyTasks(view));
+    await _reconcileLocalReminders(view);
   }
 
   Future<DailyViewModel> _fetchAndPersist(String? userId) async {
@@ -57,8 +76,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         await prefs.cacheDailySnapshot(userId, data);
       }
       final view = DailyViewModel.fromJson(data);
-      unawaited(HomeWidgetService.syncDailyTasks(view));
-      await _reconcileLocalReminders(view);
+      await _syncSideEffectsIfChanged(view);
       return view;
     } catch (e) {
       if ((e is NetworkOfflineException || e is TimeoutAppException) &&
@@ -66,8 +84,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         final cached = prefs.getCachedDailySnapshot(userId);
         if (cached != null) {
           final cachedView = DailyViewModel.fromJson(cached, isStaleCache: true);
-          unawaited(HomeWidgetService.syncDailyTasks(cachedView));
-          await _reconcileLocalReminders(cachedView);
+          await _syncSideEffectsIfChanged(cachedView);
           return cachedView;
         }
       }

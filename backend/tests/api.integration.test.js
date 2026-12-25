@@ -171,6 +171,22 @@ describe('Express REST API Integration', () => {
     assert.equal(res.body.code, 'VALIDATION_ERROR');
   });
 
+  it('GET / serves JSON to API clients and Vercel Analytics + Speed Insights HTML to browsers', async () => {
+    const jsonRes = await request(app)
+      .get('/')
+      .set('Accept', 'application/json');
+    assert.equal(jsonRes.status, 200);
+    assert.equal(jsonRes.body.success, true);
+
+    const htmlRes = await request(app)
+      .get('/')
+      .set('Accept', 'text/html');
+    assert.equal(htmlRes.status, 200);
+    assert.match(htmlRes.headers['content-type'], /text\/html/);
+    assert.match(htmlRes.text, /\/_vercel\/insights\/script\.js/);
+    assert.match(htmlRes.text, /\/_vercel\/speed-insights\/script\.js/);
+  });
+
   it('dispatches Express routes through Vercel serverless handler', async () => {
     const prevMongo = env.MONGODB_URI;
     env.MONGODB_URI = 'mongodb://127.0.0.1:27017/evolio_test';

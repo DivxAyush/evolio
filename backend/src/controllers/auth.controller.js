@@ -1,16 +1,20 @@
 import { authService } from '../services/auth.service.js';
 import { sendSuccess } from '../utils/response.js';
+import { recordMetric, trackServerEvent } from '../utils/telemetry.js';
 
 export const authController = {
   async register(req, res, next) {
     try {
       const result = await authService.register(req.body);
+      recordMetric('auth.register', 1, { outcome: 'success' });
+      trackServerEvent('user_registered', { role: result?.user?.role || 'USER' }, req);
       return sendSuccess(res, {
         statusCode: 201,
         message: 'Account created successfully.',
         data: result,
       });
     } catch (err) {
+      recordMetric('auth.register', 1, { outcome: 'error' });
       return next(err);
     }
   },
@@ -18,12 +22,16 @@ export const authController = {
   async login(req, res, next) {
     try {
       const result = await authService.login(req.body);
+      const role = result?.user?.isAdmin ? 'admin' : 'user';
+      recordMetric('auth.login', 1, { outcome: 'success', role });
+      trackServerEvent('user_login', { role }, req);
       return sendSuccess(res, {
         statusCode: 200,
         message: 'Signed in successfully.',
         data: result,
       });
     } catch (err) {
+      recordMetric('auth.login', 1, { outcome: 'error' });
       return next(err);
     }
   },

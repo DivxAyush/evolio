@@ -50,10 +50,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ensureNotificationPermission();
       ref.read(allTasksProvider);
-      ref.read(nutritionTodayProvider);
-      ref.read(nutritionCalendarProvider);
+      if (ref.read(userProvider)?.isProActive == true) {
+        ref.read(nutritionTodayProvider);
+        ref.read(nutritionCalendarProvider);
+      }
       ref.read(runSummaryProvider);
-      ref.read(runCalendarProvider);
       ref.read(activeRunProvider);
       unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
     });

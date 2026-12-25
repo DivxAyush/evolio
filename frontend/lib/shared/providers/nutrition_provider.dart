@@ -179,7 +179,10 @@ class NutritionCalendarNotifier extends AsyncNotifier<NutritionCalendarModel> {
 
   Future<void> _refreshForMonth(String? userId, DateTime monthDate) async {
     final auth = ref.read(authProvider);
-    if (auth.status != AuthStatus.authenticated) return;
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user?.isProActive != true) {
+      return;
+    }
     try {
       final fresh = await _fetch(userId ?? auth.user?.id, monthDate);
       final currentMonth = ref.read(nutritionCalendarMonthProvider);
@@ -200,7 +203,10 @@ class NutritionCalendarNotifier extends AsyncNotifier<NutritionCalendarModel> {
   Future<void> refresh() async {
     final monthDate = ref.read(nutritionCalendarMonthProvider);
     final auth = ref.read(authProvider);
-    if (auth.status != AuthStatus.authenticated) return;
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user?.isProActive != true) {
+      return;
+    }
     try {
       final fresh = await _fetch(auth.user?.id, monthDate);
       final currentMonth = ref.read(nutritionCalendarMonthProvider);

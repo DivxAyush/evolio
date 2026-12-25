@@ -22,6 +22,8 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/functions": "^4.0.8",
     "argon2": "^0.41.1",
     "cloudinary": "^2.5.1",
     "cors": "^2.8.5",

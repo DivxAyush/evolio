@@ -28,6 +28,7 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
   Timer? _proSyncTimer;
   Duration? _currentPollInterval;
   bool _proSyncInFlight = false;
+  DateTime? _lastResumeSyncAt;
   bool _welcomeDialogOpen = false;
   bool _routerListenerAttached = false;
 
@@ -91,8 +92,8 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     final paymentStatus = ref.read(paymentStatusProvider).valueOrNull;
     final isPendingPayment = paymentStatus?.latestRequest?.isPending == true;
     final desiredInterval = isPendingPayment
-        ? const Duration(seconds: 5)
-        : const Duration(seconds: 30);
+        ? const Duration(seconds: 6)
+        : const Duration(seconds: 60);
 
     if (_proSyncTimer != null && _currentPollInterval == desiredInterval) {
       return;
@@ -185,16 +186,33 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
       final auth = ref.read(authProvider);
       if (auth.status == AuthStatus.authenticated) {
         if (auth.user?.isAdmin != true) {
-          unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
-          unawaited(ref.read(allTasksProvider.notifier).silentRefresh());
-          unawaited(ref.read(calendarProvider.notifier).silentRefresh());
-          if (auth.user?.isProActive == true) {
-            unawaited(ref.read(nutritionTodayProvider.notifier).silentRefresh());
-            unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
+          final now = DateTime.now();
+          final shouldRunFullSync = _lastResumeSyncAt == null ||
+              now.difference(_lastResumeSyncAt!) >=
+                  const Duration(seconds: 20);
+          final isPendingPayment =
+              ref.read(paymentStatusProvider).valueOrNull?.latestRequest
+                      ?.isPending ==
+                  true;
+
+          if (shouldRunFullSync) {
+            _lastResumeSyncAt = now;
+            unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
+            unawaited(ref.read(allTasksProvider.notifier).silentRefresh());
+            unawaited(ref.read(calendarProvider.notifier).silentRefresh());
+            if (auth.user?.isProActive == true) {
+              unawaited(
+                  ref.read(nutritionTodayProvider.notifier).silentRefresh());
+              unawaited(
+                  ref.read(nutritionCalendarProvider.notifier).silentRefresh());
+            }
+            unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
+            unawaited(_syncProStatusSilently());
+          } else if (isPendingPayment) {
+            unawaited(_syncProStatusSilently());
           }
+
           unawaited(ref.read(activeRunProvider.notifier).hydrateFromNative());
-          unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
-          unawaited(_syncProStatusSilently());
         }
         _reconfigureProPolling();
       }

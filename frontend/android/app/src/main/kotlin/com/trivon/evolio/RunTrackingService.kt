@@ -58,6 +58,8 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
 
         // Accuracy & Running-only thresholds
         private const val MAX_ACCURACY_METERS = 15.0f // Strict satellite fix only
+        private const val GPS_UPDATE_INTERVAL_MS = 1500L // Matches 5m step threshold cleanly
+        private const val PERSIST_INTERVAL_MS = 5000L // Throttle flash disk writes during active runs
         private const val MIN_STEP_METERS = 5.0 // Suppress static circle wander
         private const val BREAKAWAY_METERS = 12.0 // Must travel 12m away from anchor to start counting
         private const val MIN_RUNNING_SPEED_MS = 1.15 // ~4.1 km/h slow jog minimum
@@ -85,11 +87,14 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     }
 
     private lateinit var locationManager: LocationManager
+    private var notificationManager: NotificationManager? = null
     private var sensorManager: SensorManager? = null
     private var accelSensor: Sensor? = null
     private var hasAccelerometer: Boolean = false
     private var wakeLock: PowerManager.WakeLock? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var lastPersistAtMs: Long = 0L
+    private var lastNotifKey: String = ""
 
     private var status: String = "idle" // idle, running, paused
     private var clientRunId: String = ""
@@ -146,6 +151,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     override fun onCreate() {
         super.onCreate()
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         hasAccelerometer = accelSensor != null
@@ -171,7 +177,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         if (status == "running" || status == "paused") {
-            persistAndBuildSnapshot(System.currentTimeMillis())
+            persistAndBuildSnapshot(System.currentTimeMillis(), forcePersist = true)
             if (status == "running") {
                 scheduleRestartPing()
             }
@@ -262,7 +268,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         promoteToForeground()
         acquireWakeLock()
         startSensorsAndLocation()
-        val snap = persistAndBuildSnapshot(now)
+        val snap = persistAndBuildSnapshot(now, forcePersist = true)
         broadcastSnapshot(snap)
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 1000L)
@@ -365,7 +371,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         lastAcceptedLocation = null
         recentSpeeds.clear()
         vehicleDetected = false
-        val snap = persistAndBuildSnapshot(now)
+        val snap = persistAndBuildSnapshot(now, forcePersist = true)
         updateNotification()
         broadcastSnapshot(snap)
         releaseWakeLock()
@@ -384,7 +390,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         vehicleDetected = false
         acquireWakeLock()
         startSensorsAndLocation()
-        val snap = persistAndBuildSnapshot(now)
+        val snap = persistAndBuildSnapshot(now, forcePersist = true)
         updateNotification()
         broadcastSnapshot(snap)
         handler.removeCallbacks(ticker)
@@ -439,7 +445,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
                 if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                     locationManager.requestLocationUpdates(
                         LocationManager.GPS_PROVIDER,
-                        1000L,
+                        GPS_UPDATE_INTERVAL_MS,
                         0.0f,
                         this,
                         Looper.getMainLooper()
@@ -449,7 +455,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         }
 
         if (hasAccelerometer && accelSensor != null) {
-            sensorManager?.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI)
+            sensorManager?.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_NORMAL)
         }
     }
 
@@ -587,7 +593,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             lastAcceptedLocation = null
             stationaryAnchor = location
             breakawayConfirmed = false
-            val snap = persistAndBuildSnapshot(now)
+            val snap = persistAndBuildSnapshot(now, forcePersist = true)
             updateNotification()
             broadcastSnapshot(snap)
             return
@@ -629,6 +635,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             bestPaceSecondsPerKm = paceSecPerKm
         }
 
+        var completedSplit = false
         if (distanceMeters >= nextSplitKm * 1000.0) {
             val splitDur = max(60, movingSeconds - lastSplitElapsedSec)
             splits.put(
@@ -640,10 +647,11 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             )
             lastSplitElapsedSec = movingSeconds
             nextSplitKm += 1
+            completedSplit = true
         }
 
         appendRoutePoint(location, effectiveSpeed)
-        val snap = persistAndBuildSnapshot(now)
+        val snap = persistAndBuildSnapshot(now, forcePersist = completedSplit)
         updateNotification()
         broadcastSnapshot(snap)
     }
@@ -682,7 +690,11 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         }
     }
 
-    private fun persistAndBuildSnapshot(nowMs: Long, overrideStatus: String? = null): String {
+    private fun persistAndBuildSnapshot(
+        nowMs: Long,
+        overrideStatus: String? = null,
+        forcePersist: Boolean = false
+    ): String {
         val effectiveDuration = if (status == "running" && overrideStatus == null) {
             ((accumulatedDurationMs + max(0L, nowMs - segmentStartedAtMs)) / 1000L).toInt()
         } else {
@@ -723,7 +735,8 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         }
 
         val serialized = json.toString()
-        if (overrideStatus == null) {
+        if (overrideStatus == null && (forcePersist || nowMs - lastPersistAtMs >= PERSIST_INTERVAL_MS)) {
+            lastPersistAtMs = nowMs
             getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_ACTIVE_SNAPSHOT, serialized)
@@ -768,7 +781,13 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     }
 
     private fun updateNotification() {
-        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val key = "$status|$gpsLocked|$vehicleDetected|${distanceMeters.roundToInt()}|$durationSeconds|$currentPaceSecondsPerKm"
+        if (key == lastNotifKey) return
+        lastNotifKey = key
+        val mgr = notificationManager
+            ?: (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).also {
+                notificationManager = it
+            }
         mgr.notify(NOTIF_ID, buildNotification())
     }
 
@@ -817,7 +836,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Evolio:SmartAthleticsWakeLock").apply {
-            acquire(6 * 60 * 60 * 1000L)
+            acquire(4 * 60 * 60 * 1000L)
         }
     }
 

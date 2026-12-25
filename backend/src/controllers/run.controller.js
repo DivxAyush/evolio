@@ -1,5 +1,6 @@
 import { runService } from '../services/run.service.js';
 import { sendSuccess } from '../utils/response.js';
+import { recordMetric, trackServerEvent } from '../utils/telemetry.js';
 
 export const runController = {
   async createRun(req, res, next) {
@@ -9,12 +10,19 @@ export const runController = {
         req.user.timezone,
         req.body
       );
+      recordMetric('runs.synced', 1, { outcome: 'success' });
+      trackServerEvent(
+        'run_synced',
+        { distanceMeters: run?.distanceMeters || 0 },
+        req
+      );
       return sendSuccess(res, {
         statusCode: 201,
         message: 'Run activity saved.',
         data: { run },
       });
     } catch (err) {
+      recordMetric('runs.synced', 1, { outcome: 'error' });
       return next(err);
     }
   },

@@ -1,5 +1,6 @@
 import { adminService } from '../services/admin.service.js';
 import { sendSuccess } from '../utils/response.js';
+import { recordMetric, trackServerEvent } from '../utils/telemetry.js';
 
 export const adminController = {
   async getDashboard(_req, res, next) {
@@ -41,6 +42,9 @@ export const adminController = {
   async toggleUserPro(req, res, next) {
     try {
       const user = await adminService.toggleUserPro(req.params.userId, req.body);
+      const action = req.body.grant ? 'grant' : 'revoke';
+      recordMetric('pro.admin_toggle', 1, { action });
+      trackServerEvent('admin_pro_toggled', { action }, req);
       return sendSuccess(res, {
         message: req.body.grant
           ? 'Evolio Pro activated for user.'
@@ -71,6 +75,9 @@ export const adminController = {
         req.user.id,
         req.body
       );
+      const decision = req.body.action === 'APPROVE' ? 'approved' : 'rejected';
+      recordMetric('payment.reviewed', 1, { decision });
+      trackServerEvent('payment_reviewed', { decision }, req);
       return sendSuccess(res, {
         message:
           req.body.action === 'APPROVE'
