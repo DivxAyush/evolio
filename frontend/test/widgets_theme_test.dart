@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:evolio/core/services/launch_navigation_service.dart';
+import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
+import 'package:evolio/shared/widgets/state_widgets.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
 import 'package:evolio/features/premium/membership_screen.dart';
 import 'package:evolio/features/splash/splash_screen.dart';
@@ -469,5 +471,48 @@ void main() {
       ),
     );
     expect(find.byIcon(LucideIcons.crown), findsOneWidget);
+  });
+
+  testWidgets('Shimmer skeletons, SyncingStrip & cached user profile work cleanly',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    final prefs = LocalPreferencesService(sp);
+
+    expect(prefs.getCachedUserProfile(), isNull);
+    await prefs.cacheUserProfile({
+      'id': 'u100',
+      'fullName': 'Ayush Kumar',
+      'email': 'ayush@example.com',
+      'timezone': 'Asia/Kolkata',
+    });
+    expect(prefs.getCachedUserProfile()?['email'], 'ayush@example.com');
+    await prefs.clearUserScopedData('u100');
+    expect(prefs.getCachedUserProfile(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                SyncingStrip(visible: true),
+                HomeDashboardShimmer(),
+                SizedBox(height: 12),
+                NutritionDashboardShimmer(),
+                SizedBox(height: 12),
+                LoadingSkeleton(itemCount: 2),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(HomeDashboardShimmer), findsOneWidget);
+    expect(find.byType(NutritionDashboardShimmer), findsOneWidget);
+    expect(find.byType(SyncingStrip), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 }

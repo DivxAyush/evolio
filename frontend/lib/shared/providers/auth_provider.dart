@@ -74,9 +74,29 @@ class AuthNotifier extends Notifier<AuthState> {
       return;
     }
 
+    // Fast-path: hydrate immediately from cached user profile so the Splash
+    // screen never stalls on Render cold starts or notification cold opens,
+    // while silently validating & syncing fresh profile data in background.
+    final cachedJson = prefs.getCachedUserProfile();
+    if (cachedJson != null) {
+      try {
+        final cachedUser = UserModel.fromJson(cachedJson);
+        _syncThemeFromUser(cachedUser);
+        _syncPlatformStateForUser(cachedUser);
+        state = state.copyWith(
+          status: AuthStatus.authenticated,
+          user: cachedUser,
+          onboardingCompleted: onboardingCompleted,
+        );
+        unawaited(_validateSessionInBackground());
+        return;
+      } catch (_) {}
+    }
+
     try {
       final data = await ref.read(dioClientProvider).get('/users/me');
       final userJson = data['user'] as Map<String, dynamic>;
+      await prefs.cacheUserProfile(userJson);
       final user = UserModel.fromJson(userJson);
       _syncThemeFromUser(user);
       _syncPlatformStateForUser(user);
@@ -87,19 +107,35 @@ class AuthNotifier extends Notifier<AuthState> {
       );
     } on UnauthorizedAppException {
       await storage.clearSession();
+      await prefs.clearUserScopedData(null);
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         onboardingCompleted: onboardingCompleted,
         clearUser: true,
       );
     } catch (_) {
-      // Allow user into app with minimal offline awareness if refresh token exists,
-      // or stay unauthenticated if no cached profile.
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         onboardingCompleted: onboardingCompleted,
         clearUser: true,
       );
+    }
+  }
+
+  Future<void> _validateSessionInBackground() async {
+    try {
+      final data = await ref.read(dioClientProvider).get('/users/me');
+      if (state.status != AuthStatus.authenticated) return;
+      final userJson = data['user'] as Map<String, dynamic>;
+      await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
+      final freshUser = UserModel.fromJson(userJson);
+      _syncThemeFromUser(freshUser);
+      _syncPlatformStateForUser(freshUser);
+      state = state.copyWith(user: freshUser);
+    } on UnauthorizedAppException {
+      await _cleanupOnSignOut();
+    } catch (_) {
+      // Offline or cold-starting; remain signed in with cached user profile.
     }
   }
 
@@ -167,7 +203,8 @@ class AuthNotifier extends Notifier<AuthState> {
     Map<String, dynamic> data, {
     bool isNewUser = false,
   }) async {
-    final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+    final userJson = data['user'] as Map<String, dynamic>;
+    final user = UserModel.fromJson(userJson);
     final tokens = data['tokens'] as Map<String, dynamic>;
     await ref.read(secureStorageServiceProvider).saveSession(
           accessToken: tokens['accessToken'] as String,
@@ -175,6 +212,7 @@ class AuthNotifier extends Notifier<AuthState> {
           userId: user.id,
         );
     final prefs = ref.read(localPreferencesServiceProvider);
+    await prefs.cacheUserProfile(userJson);
     if (isNewUser && !prefs.isAppTourCompleted(user.id)) {
       await prefs.setAppTourPending(user.id, true);
     } else if (!isNewUser) {
@@ -215,7 +253,9 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> refreshProfile() async {
     final data = await ref.read(dioClientProvider).get('/users/me');
-    final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+    final userJson = data['user'] as Map<String, dynamic>;
+    await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
+    final user = UserModel.fromJson(userJson);
     _syncPlatformStateForUser(user);
     state = state.copyWith(user: user);
   }
@@ -231,7 +271,9 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final prevUser = state.user!;
       final data = await ref.read(dioClientProvider).get('/users/me');
-      final nextUser = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+      final userJson = data['user'] as Map<String, dynamic>;
+      await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
+      final nextUser = UserModel.fromJson(userJson);
       if (state.status != AuthStatus.authenticated) return false;
       final changed = nextUser.isPro != prevUser.isPro ||
           nextUser.proExpiresAt != prevUser.proExpiresAt ||
@@ -285,7 +327,9 @@ class AuthNotifier extends Notifier<AuthState> {
       body['profileMediaId'] = profileMediaId;
     }
     final data = await ref.read(dioClientProvider).patch('/users/me', data: body);
-    final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+    final userJson = data['user'] as Map<String, dynamic>;
+    await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
+    final user = UserModel.fromJson(userJson);
     state = state.copyWith(user: user);
   }
 
@@ -294,7 +338,9 @@ class AuthNotifier extends Notifier<AuthState> {
       '/users/me/preferences',
       data: patch,
     );
-    final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+    final userJson = data['user'] as Map<String, dynamic>;
+    await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
+    final user = UserModel.fromJson(userJson);
     state = state.copyWith(user: user);
   }
 

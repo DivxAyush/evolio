@@ -33,7 +33,10 @@ final achievementPlanIdProvider = StateProvider<String?>((ref) {
   return ref.watch(selectedPlanIdProvider);
 });
 
-final achievementSummaryProvider = FutureProvider<AchievementSummary>((ref) async {
+final achievementsSyncingProvider = StateProvider<bool>((ref) => false);
+
+final achievementSummaryProvider =
+    FutureProvider<AchievementSummary>((ref) async {
   final auth = ref.watch(authProvider);
   if (auth.status != AuthStatus.authenticated) return AchievementSummary.empty;
   final planId = ref.watch(achievementPlanIdProvider);
@@ -42,29 +45,49 @@ final achievementSummaryProvider = FutureProvider<AchievementSummary>((ref) asyn
     queryParameters: {if (planId != null) 'planId': planId},
   );
   final raw = data['summary'] as Map<String, dynamic>?;
-  return raw != null ? AchievementSummary.fromJson(raw) : AchievementSummary.empty;
+  return raw != null
+      ? AchievementSummary.fromJson(raw)
+      : AchievementSummary.empty;
 });
 
-final calendarProvider = FutureProvider<AchievementCalendarModel>((ref) async {
-  final auth = ref.watch(authProvider);
-  final monthDt = ref.watch(achievementSelectedMonthProvider);
-  final planId = ref.watch(achievementPlanIdProvider);
+class AchievementsCalendarNotifier
+    extends AsyncNotifier<AchievementCalendarModel> {
+  @override
+  Future<AchievementCalendarModel> build() async {
+    final auth = ref.watch(authProvider);
+    final monthDt = ref.watch(achievementSelectedMonthProvider);
+    final planId = ref.watch(achievementPlanIdProvider);
 
-  if (auth.status != AuthStatus.authenticated) {
-    return AchievementCalendarModel(
-      year: monthDt.year,
-      month: monthDt.month,
-      summary: AchievementSummary.empty,
-      days: const [],
-    );
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user?.isAdmin == true) {
+      return AchievementCalendarModel(
+        year: monthDt.year,
+        month: monthDt.month,
+        summary: AchievementSummary.empty,
+        days: const [],
+      );
+    }
+
+    final userId = auth.user?.id;
+    final cacheKey =
+        'ach_cal_${monthDt.year}_${monthDt.month}_${planId ?? 'default'}';
+    final prefs = ref.read(localPreferencesServiceProvider);
+    final cached =
+        userId != null ? prefs.getCachedScopedJson(userId, cacheKey) : null;
+
+    if (cached != null) {
+      unawaited(_syncRemoteAndUpdateState(userId, monthDt, planId));
+      return AchievementCalendarModel.fromJson(cached);
+    }
+
+    return _fetchRemote(userId, monthDt, planId);
   }
 
-  final userId = auth.user?.id;
-  final cacheKey = 'ach_cal_${monthDt.year}_${monthDt.month}_${planId ?? 'default'}';
-  final prefs = ref.read(localPreferencesServiceProvider);
-  final cached = userId != null ? prefs.getCachedScopedJson(userId, cacheKey) : null;
-
-  Future<AchievementCalendarModel> fetchRemote() async {
+  Future<AchievementCalendarModel> _fetchRemote(
+    String? userId,
+    DateTime monthDt,
+    String? planId,
+  ) async {
     final data = await ref.read(dioClientProvider).get(
       '/achievements/calendar',
       queryParameters: {
@@ -74,18 +97,56 @@ final calendarProvider = FutureProvider<AchievementCalendarModel>((ref) async {
       },
     );
     if (userId != null) {
-      await prefs.cacheScopedJson(userId, cacheKey, data);
+      final cacheKey =
+          'ach_cal_${monthDt.year}_${monthDt.month}_${planId ?? 'default'}';
+      await ref
+          .read(localPreferencesServiceProvider)
+          .cacheScopedJson(userId, cacheKey, data);
     }
     return AchievementCalendarModel.fromJson(data);
   }
 
-  if (cached != null) {
-    unawaited(fetchRemote().then((_) => null).catchError((_) => null));
-    return AchievementCalendarModel.fromJson(cached);
+  Future<void> _syncRemoteAndUpdateState(
+    String? userId,
+    DateTime monthDt,
+    String? planId,
+  ) async {
+    Future<void>.microtask(() {
+      ref.read(achievementsSyncingProvider.notifier).state = true;
+    });
+    try {
+      final fresh = await _fetchRemote(userId, monthDt, planId);
+      final curMonth = ref.read(achievementSelectedMonthProvider);
+      final curPlan = ref.read(achievementPlanIdProvider);
+      if (curMonth.year == monthDt.year &&
+          curMonth.month == monthDt.month &&
+          curPlan == planId) {
+        state = AsyncValue.data(fresh);
+      }
+    } catch (_) {
+    } finally {
+      Future<void>.microtask(() {
+        ref.read(achievementsSyncingProvider.notifier).state = false;
+      });
+    }
   }
 
-  return fetchRemote();
-});
+  Future<void> silentRefresh() async {
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user?.isAdmin == true) {
+      return;
+    }
+    final monthDt = ref.read(achievementSelectedMonthProvider);
+    final planId = ref.read(achievementPlanIdProvider);
+    await _syncRemoteAndUpdateState(auth.user?.id, monthDt, planId);
+  }
+}
+
+final calendarProvider = AsyncNotifierProvider<AchievementsCalendarNotifier,
+    AchievementCalendarModel>(
+  AchievementsCalendarNotifier.new,
+);
 
 final achievementSuccessRateProvider = Provider<int>((ref) {
   return ref.watch(calendarProvider).valueOrNull?.summary.successRate ?? 0;

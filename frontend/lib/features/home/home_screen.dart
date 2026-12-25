@@ -328,7 +328,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     dailyAsync.when(
                       skipLoadingOnReload: true,
                       skipLoadingOnRefresh: true,
-                      loading: () => const LoadingSkeleton(itemCount: 4),
+                      loading: () => const HomeDashboardShimmer(),
                       error: (err, _) => ErrorState(
                         message: err is AppException
                             ? err.message
@@ -336,6 +336,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         onRetry: _onRefresh,
                       ),
                       data: (view) {
+                        final isSyncing = ref.watch(dailySyncingProvider);
                         final progress = view.progress;
                         final nutrition = view.nutritionSummary;
                         final foodTasks = view.tasks
@@ -358,6 +359,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            SyncingStrip(visible: isSyncing && !view.isStaleCache),
                             if (view.isStaleCache) const OfflineBanner(),
 
                             // Weekly Date Strip directly below tagline & above Today's Routine

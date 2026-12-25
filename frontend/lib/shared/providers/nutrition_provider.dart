@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/utils/date_utils.dart';
 import '../models/nutrition_model.dart';
 import '../models/user_model.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
 import 'daily_provider.dart';
+
+final nutritionSyncingProvider = StateProvider<bool>((ref) => false);
 
 final nutritionCalendarMonthProvider = StateProvider<DateTime>((ref) {
   final now = DateTime.now();
@@ -40,8 +44,12 @@ class NutritionTodayNotifier extends AsyncNotifier<NutritionDailyView> {
           .read(localPreferencesServiceProvider)
           .getCachedScopedJson(userId, _cacheKey);
       if (cached != null) {
-        unawaited(silentRefresh());
-        return NutritionDailyView.fromJson(cached);
+        final cachedView = NutritionDailyView.fromJson(cached);
+        final todayIso = EvolioDateUtils.toIsoDate(DateTime.now());
+        if (cachedView.todayLocalDate == todayIso) {
+          unawaited(silentRefresh());
+          return cachedView;
+        }
       }
     }
 
@@ -49,22 +57,46 @@ class NutritionTodayNotifier extends AsyncNotifier<NutritionDailyView> {
   }
 
   Future<NutritionDailyView> _fetch(String? userId) async {
-    final data = await ref.read(dioClientProvider).get('/nutrition/today');
-    if (userId != null) {
-      await ref
-          .read(localPreferencesServiceProvider)
-          .cacheScopedJson(userId, _cacheKey, data);
+    try {
+      final data = await ref.read(dioClientProvider).get('/nutrition/today');
+      if (userId != null) {
+        await ref
+            .read(localPreferencesServiceProvider)
+            .cacheScopedJson(userId, _cacheKey, data);
+      }
+      return NutritionDailyView.fromJson(data);
+    } catch (e) {
+      if ((e is NetworkOfflineException || e is TimeoutAppException) &&
+          userId != null) {
+        final cached = ref
+            .read(localPreferencesServiceProvider)
+            .getCachedScopedJson(userId, _cacheKey);
+        if (cached != null) {
+          return NutritionDailyView.fromJson(cached);
+        }
+      }
+      rethrow;
     }
-    return NutritionDailyView.fromJson(data);
   }
 
   Future<void> silentRefresh() async {
     final auth = ref.read(authProvider);
-    if (auth.status != AuthStatus.authenticated) return;
+    if (auth.status != AuthStatus.authenticated ||
+        auth.user?.isProActive != true) {
+      return;
+    }
+    Future<void>.microtask(() {
+      ref.read(nutritionSyncingProvider.notifier).state = true;
+    });
     try {
       final fresh = await _fetch(auth.user?.id);
       state = AsyncValue.data(fresh);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      Future<void>.microtask(() {
+        ref.read(nutritionSyncingProvider.notifier).state = false;
+      });
+    }
   }
 
   Future<void> refresh() async {

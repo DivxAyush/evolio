@@ -102,7 +102,7 @@ class NutritionScreen extends ConsumerWidget {
                     nutritionAsync.when(
                       skipLoadingOnReload: true,
                       skipLoadingOnRefresh: true,
-                      loading: () => const LoadingSkeleton(itemCount: 4),
+                      loading: () => const NutritionDashboardShimmer(),
                       error: (err, _) => ErrorState(
                         message: err is AppException
                             ? err.message
@@ -112,6 +112,9 @@ class NutritionScreen extends ConsumerWidget {
                       data: (view) => Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          SyncingStrip(
+                            visible: ref.watch(nutritionSyncingProvider),
+                          ),
                           _CalorieDashboardCard(
                             view: view,
                             onConfigureGoal: () =>

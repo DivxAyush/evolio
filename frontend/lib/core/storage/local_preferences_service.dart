@@ -10,6 +10,7 @@ class LocalPreferencesService {
   static const _themeKey = 'evolio_theme_mode';
   static const _onboardingKey = 'evolio_onboarding_completed';
   static const _selectedPlanIdKey = 'evolio_selected_plan_id';
+  static const _cachedUserKey = 'evolio_cached_user_profile';
   static const _cachedDailyPrefix = 'evolio_cached_daily_';
   static const _appTourPrefix = 'evolio_app_tour_seen_';
   static const _appTourPendingPrefix = 'evolio_app_tour_pending_';
@@ -164,8 +165,23 @@ class LocalPreferencesService {
     }
   }
 
+  Future<void> cacheUserProfile(Map<String, dynamic> userJson) async {
+    await _prefs.setString(_cachedUserKey, jsonEncode(userJson));
+  }
+
+  Map<String, dynamic>? getCachedUserProfile() {
+    final raw = _prefs.getString(_cachedUserKey);
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> clearUserScopedData(String? userId) async {
     await _prefs.remove(_selectedPlanIdKey);
+    await _prefs.remove(_cachedUserKey);
     if (userId != null) {
       await _prefs.remove('$_cachedDailyPrefix$userId');
       final prefix = 'evolio_cache_${userId}_';

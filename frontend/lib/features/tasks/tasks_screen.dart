@@ -103,6 +103,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                           ref.read(tasksFilterProvider.notifier).state = f,
                     ),
                     const SizedBox(height: 16),
+                    SyncingStrip(visible: ref.watch(tasksSyncingProvider)),
                     tasksAsync.when(
                       skipLoadingOnReload: true,
                       skipLoadingOnRefresh: true,

@@ -4,11 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/notifications/local_notification_service.dart';
 import '../../core/services/home_widget_service.dart';
+import '../../core/utils/date_utils.dart';
 import '../models/daily_model.dart';
 import '../models/task_model.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
 import 'nutrition_provider.dart';
+
+final dailySyncingProvider = StateProvider<bool>((ref) => false);
 
 class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
   final Set<String> _inFlightTaskIds = {};
@@ -33,10 +36,13 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       final cached = prefs.getCachedDailySnapshot(auth.user!.id);
       if (cached != null) {
         final cachedView = DailyViewModel.fromJson(cached);
-        unawaited(HomeWidgetService.syncDailyTasks(cachedView));
-        unawaited(_reconcileLocalReminders(cachedView));
-        unawaited(silentRefresh());
-        return cachedView;
+        final todayIso = EvolioDateUtils.toIsoDate(DateTime.now());
+        if (cachedView.localDate == todayIso) {
+          unawaited(HomeWidgetService.syncDailyTasks(cachedView));
+          unawaited(_reconcileLocalReminders(cachedView));
+          unawaited(silentRefresh());
+          return cachedView;
+        }
       }
     }
 
@@ -71,11 +77,21 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
 
   Future<void> silentRefresh() async {
     final auth = ref.read(authProvider);
-    if (auth.status != AuthStatus.authenticated) return;
+    if (auth.status != AuthStatus.authenticated || auth.user?.isAdmin == true) {
+      return;
+    }
+    Future<void>.microtask(() {
+      ref.read(dailySyncingProvider.notifier).state = true;
+    });
     try {
       final fresh = await _fetchAndPersist(auth.user?.id);
       state = AsyncValue.data(fresh);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      Future<void>.microtask(() {
+        ref.read(dailySyncingProvider.notifier).state = false;
+      });
+    }
   }
 
   Future<void> refresh() async {

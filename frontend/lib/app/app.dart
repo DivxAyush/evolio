@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../core/services/launch_navigation_service.dart';
 import '../core/theme/app_theme.dart';
+import '../shared/providers/achievements_provider.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
 import '../shared/providers/daily_provider.dart';
 import '../shared/providers/membership_provider.dart';
 import '../shared/providers/nutrition_provider.dart';
+import '../shared/providers/plans_provider.dart';
 import '../shared/providers/pro_unlock_provider.dart';
 import '../shared/providers/run_provider.dart';
 import '../shared/widgets/pro_welcome_modal.dart';
@@ -182,10 +184,18 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     if (state == AppLifecycleState.resumed) {
       final auth = ref.read(authProvider);
       if (auth.status == AuthStatus.authenticated) {
-        unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
-        unawaited(ref.read(activeRunProvider.notifier).hydrateFromNative());
-        unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
-        unawaited(_syncProStatusSilently());
+        if (auth.user?.isAdmin != true) {
+          unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
+          unawaited(ref.read(allTasksProvider.notifier).silentRefresh());
+          unawaited(ref.read(calendarProvider.notifier).silentRefresh());
+          if (auth.user?.isProActive == true) {
+            unawaited(ref.read(nutritionTodayProvider.notifier).silentRefresh());
+            unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
+          }
+          unawaited(ref.read(activeRunProvider.notifier).hydrateFromNative());
+          unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
+          unawaited(_syncProStatusSilently());
+        }
         _reconfigureProPolling();
       }
     } else if (state == AppLifecycleState.paused ||

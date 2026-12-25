@@ -79,6 +79,9 @@ class AchievementsScreen extends ConsumerWidget {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      SyncingStrip(
+                        visible: ref.watch(achievementsSyncingProvider),
+                      ),
                       AchievementSummaryCard(
                         planName: calendar.planName ?? 'Active Plan',
                         summary: calendar.summary,

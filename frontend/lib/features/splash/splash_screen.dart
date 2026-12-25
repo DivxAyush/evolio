@@ -111,8 +111,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     });
 
     try {
-      await ref.read(localNotificationServiceProvider).initialize();
-      await ref.read(authProvider.notifier).bootstrap();
+      await Future.wait([
+        ref.read(localNotificationServiceProvider).initialize(),
+        ref.read(authProvider.notifier).bootstrap(),
+      ]);
 
       if (!mounted) return;
       final notifLaunch =
@@ -174,6 +176,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (authState.status == AuthStatus.authenticated) {
       if (pendingTarget != null) {
         navigateToLaunchTarget(GoRouter.of(context), pendingTarget);
+      } else if (authState.user?.isAdmin == true) {
+        context.go('/admin');
       } else {
         context.go('/home');
       }

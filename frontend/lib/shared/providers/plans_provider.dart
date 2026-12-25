@@ -8,6 +8,7 @@ import 'daily_provider.dart';
 import 'nutrition_provider.dart';
 
 final planFilterStatusProvider = StateProvider<String>((ref) => 'ACTIVE');
+final tasksSyncingProvider = StateProvider<bool>((ref) => false);
 
 final plansProvider =
     AsyncNotifierProvider<PlansNotifier, List<PlanModel>>(PlansNotifier.new);
@@ -156,11 +157,21 @@ class AllTasksNotifier extends AsyncNotifier<List<TaskModel>> {
 
   Future<void> silentRefresh() async {
     final auth = ref.read(authProvider);
-    if (auth.status != AuthStatus.authenticated) return;
+    if (auth.status != AuthStatus.authenticated || auth.user?.isAdmin == true) {
+      return;
+    }
+    Future<void>.microtask(() {
+      ref.read(tasksSyncingProvider.notifier).state = true;
+    });
     try {
       final fresh = await _fetch(auth.user?.id);
       state = AsyncValue.data(fresh);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      Future<void>.microtask(() {
+        ref.read(tasksSyncingProvider.notifier).state = false;
+      });
+    }
   }
 
   Future<void> refresh() async {
