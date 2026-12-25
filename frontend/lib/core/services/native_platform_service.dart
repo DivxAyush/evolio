@@ -3,10 +3,28 @@ import 'package:flutter/services.dart';
 class NativePlatformService {
   NativePlatformService._();
 
+  static const MethodChannel _stridioChannel =
+      MethodChannel('com.trivon.evolio/stridio');
   static const MethodChannel _iconChannel =
       MethodChannel('com.trivon.evolio/app_icon');
   static const MethodChannel _paymentsChannel =
       MethodChannel('com.trivon.evolio/payments');
+
+  static Future<bool> checkCameraPermission() async {
+    try {
+      final granted =
+          await _stridioChannel.invokeMethod<bool>('checkCameraPermission');
+      return granted ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> openAppSettings() async {
+    try {
+      await _stridioChannel.invokeMethod<void>('openAppSettings');
+    } catch (_) {}
+  }
 
   static Future<void> syncProLauncherIcon(bool isPro) async {
     try {

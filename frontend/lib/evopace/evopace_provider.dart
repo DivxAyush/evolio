@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/services/stridio_native_service.dart';
-import '../models/run_model.dart';
-import 'auth_provider.dart';
-import 'core_providers.dart';
-import 'daily_provider.dart';
+import '../shared/providers/auth_provider.dart';
+import '../shared/providers/core_providers.dart';
+import '../shared/providers/daily_provider.dart';
+import 'evopace_model.dart';
+import 'evopace_native_service.dart';
 
 final stridioNativeServiceProvider = Provider<StridioNativeService>((ref) {
   return StridioNativeService();

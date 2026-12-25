@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/errors/app_exception.dart';
 import '../models/plan_model.dart';
 import '../models/task_model.dart';
 import 'auth_provider.dart';
@@ -23,17 +24,37 @@ class PlansNotifier extends AsyncNotifier<List<PlanModel>> {
   }
 
   Future<List<PlanModel>> fetchPlans({String? status}) async {
-    final data = await ref.read(dioClientProvider).get(
-      '/plans',
-      queryParameters: {
-        if (status != null && status.isNotEmpty) 'status': status,
-      },
-    );
-    final rawList = (data['plans'] as List?) ?? [];
-    return rawList
-        .whereType<Map<String, dynamic>>()
-        .map(PlanModel.fromJson)
-        .toList();
+    final userId = ref.read(userProvider)?.id;
+    final cacheKey = 'plans_${status ?? 'ALL'}';
+    final prefs = ref.read(localPreferencesServiceProvider);
+    try {
+      final data = await ref.read(dioClientProvider).get(
+        '/plans',
+        queryParameters: {
+          if (status != null && status.isNotEmpty) 'status': status,
+        },
+      );
+      final rawList = (data['plans'] as List?) ?? [];
+      if (userId != null) {
+        await prefs.cacheScopedList(userId, cacheKey, rawList);
+      }
+      return rawList
+          .whereType<Map<String, dynamic>>()
+          .map(PlanModel.fromJson)
+          .toList();
+    } catch (e) {
+      if ((e is NetworkOfflineException || e is TimeoutAppException) &&
+          userId != null) {
+        final cached = prefs.getCachedScopedList(userId, cacheKey);
+        if (cached != null) {
+          return cached
+              .whereType<Map<String, dynamic>>()
+              .map(PlanModel.fromJson)
+              .toList();
+        }
+      }
+      rethrow;
+    }
   }
 
   Future<PlanModel> createPlan({
@@ -94,7 +115,9 @@ class PlansNotifier extends AsyncNotifier<List<PlanModel>> {
   Future<void> archivePlan(String planId) async {
     await ref.read(dioClientProvider).delete('/plans/$planId');
     final userId = ref.read(userProvider)?.id;
-    await ref.read(localPreferencesServiceProvider).clearUserScopedData(userId);
+    await ref
+        .read(localPreferencesServiceProvider)
+        .clearPlanScopedCaches(userId);
     ref.invalidateSelf();
     ref.invalidate(planDetailsProvider(planId));
     ref.invalidate(todayTasksProvider);
@@ -145,14 +168,30 @@ class AllTasksNotifier extends AsyncNotifier<List<TaskModel>> {
   }
 
   Future<List<TaskModel>> _fetch(String? userId) async {
-    final data = await ref.read(dioClientProvider).get('/tasks');
-    final raw = (data['tasks'] as List?) ?? [];
-    if (userId != null) {
-      await ref
-          .read(localPreferencesServiceProvider)
-          .cacheScopedList(userId, _cacheKey, raw);
+    final prefs = ref.read(localPreferencesServiceProvider);
+    try {
+      final data = await ref.read(dioClientProvider).get('/tasks');
+      final raw = (data['tasks'] as List?) ?? [];
+      if (userId != null) {
+        await prefs.cacheScopedList(userId, _cacheKey, raw);
+      }
+      return raw
+          .whereType<Map<String, dynamic>>()
+          .map(TaskModel.fromJson)
+          .toList();
+    } catch (e) {
+      if ((e is NetworkOfflineException || e is TimeoutAppException) &&
+          userId != null) {
+        final cached = prefs.getCachedScopedList(userId, _cacheKey);
+        if (cached != null) {
+          return cached
+              .whereType<Map<String, dynamic>>()
+              .map(TaskModel.fromJson)
+              .toList();
+        }
+      }
+      rethrow;
     }
-    return raw.whereType<Map<String, dynamic>>().map(TaskModel.fromJson).toList();
   }
 
   Future<void> silentRefresh() async {

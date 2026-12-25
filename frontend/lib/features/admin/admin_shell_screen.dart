@@ -14,6 +14,7 @@ import '../../shared/providers/core_providers.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/state_widgets.dart';
 import 'admin_user_detail_screen.dart';
@@ -396,7 +397,7 @@ class _AdminDashboardTab extends ConsumerWidget {
                     child: _AdminStatTile(
                       label: 'Pending Payments',
                       value: '${s.pendingPayments}',
-                      subtitle: 'Tap to Go Pro / Reject',
+                      subtitle: 'Tap to Approve / Reject',
                       icon: LucideIcons.clock,
                       onTap: () => onJumpTab(2),
                     ),
@@ -592,20 +593,20 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
     final confirmed = await confirmAdminProAction(
       context,
       title: !grant
-          ? 'Revoke Evolio Pro?'
+          ? 'Revoke Evo Pass?'
           : user.isPro
-              ? 'Extend Evolio Pro (+30 days)?'
-              : 'Give Free Pro (30 days)?',
+              ? 'Extend Evo Pass (+30 days)?'
+              : 'Give Free Evo Pass (30 days)?',
       message: !grant
-          ? 'Remove Pro membership from ${user.fullName} (${user.email})?'
+          ? 'Remove Evo Pass from ${user.fullName} (${user.email})?'
           : user.isPro
-              ? 'Extend Pro membership for ${user.fullName} by 30 more days?'
-              : 'Grant 30 days free Evolio Pro to ${user.fullName} (${user.email})?',
+              ? 'Extend Evo Pass for ${user.fullName} by 30 more days?'
+              : 'Grant 30 days free Evo Pass to ${user.fullName} (${user.email})?',
       confirmLabel: !grant
-          ? 'Revoke Pro'
+          ? 'Revoke Pass'
           : user.isPro
               ? 'Confirm Extend'
-              : 'Give Free Pro',
+              : 'Give Free Pass',
       destructive: !grant,
     );
     if (!confirmed || !mounted) return;
@@ -616,22 +617,17 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
             grant: grant,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            !grant
-                ? 'Revoked Pro for ${user.fullName}'
-                : user.isPro
-                    ? 'Extended Pro by 30 days for ${user.fullName}'
-                    : 'Granted 30-day free Pro to ${user.fullName}',
-          ),
-        ),
+      EvolioToast.show(
+        context,
+        !grant
+            ? 'Revoked Pro for ${user.fullName}'
+            : user.isPro
+                ? 'Extended Pro by 30 days for ${user.fullName}'
+                : 'Granted 30-day free Pro to ${user.fullName}',
       );
     } on AppException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      EvolioToast.error(context, e.message);
     }
   }
 
@@ -815,11 +811,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                                     ClipboardData(text: u.password),
                                   );
                                   if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Password copied'),
-                                      ),
-                                    );
+                                    EvolioToast.show(context, 'Password copied');
                                   }
                                 },
                               ),
@@ -985,10 +977,10 @@ class _PaymentRequestCardState extends ConsumerState<_PaymentRequestCard> {
     final p = widget.payment;
     final confirmed = await confirmAdminProAction(
       context,
-      title: 'Approve Payment & Activate Pro?',
+      title: 'Approve Payment & Activate Evo Pass?',
       message:
-          'Confirm UTR ${p.utr} (₹${p.amountInr}) and activate 1-month Evolio Pro for ${p.user?.fullName ?? 'this user'}?',
-      confirmLabel: 'Go Pro',
+          'Confirm UTR ${p.utr} (₹${p.amountInr}) and activate 1-month Evo Pass for ${p.user?.fullName ?? 'this user'}?',
+      confirmLabel: 'Evo Pass',
     );
     if (!confirmed || !mounted) return;
 
@@ -1000,17 +992,13 @@ class _PaymentRequestCardState extends ConsumerState<_PaymentRequestCard> {
             userId: p.userId,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Pro activated (1 month) for ${p.user?.fullName ?? 'user'}!',
-          ),
-        ),
+      EvolioToast.show(
+        context,
+        'Pro activated (1 month) for ${p.user?.fullName ?? 'user'}!',
       );
     } on AppException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        EvolioToast.error(context, e.message);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1051,13 +1039,10 @@ class _PaymentRequestCardState extends ConsumerState<_PaymentRequestCard> {
             rejectionReason: reasonCtrl.text,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Payment request rejected.')),
-      );
+      EvolioToast.show(context, 'Payment request rejected.');
     } on AppException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        EvolioToast.error(context, e.message);
       }
     } finally {
       reasonCtrl.dispose();
@@ -1159,9 +1144,7 @@ class _PaymentRequestCardState extends ConsumerState<_PaymentRequestCard> {
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: p.utr));
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('UTR copied: ${p.utr}')),
-                      );
+                      EvolioToast.show(context, 'UTR copied: ${p.utr}');
                     }
                   },
                 ),
@@ -1185,7 +1168,7 @@ class _PaymentRequestCardState extends ConsumerState<_PaymentRequestCard> {
                 Expanded(
                   flex: 2,
                   child: PrimaryButton(
-                    label: 'Go Pro',
+                    label: 'Evo Pass',
                     icon: LucideIcons.crown,
                     height: 44,
                     isLoading: _busy,
@@ -1353,19 +1336,24 @@ class _SupportMessageAdminCard extends ConsumerWidget {
       ),
     );
 
-    if (ok == true && replyCtrl.text.trim().isNotEmpty) {
-      await ref.read(adminActionsProvider).replySupportMessage(
-            messageId: message.id,
-            adminReply: replyCtrl.text,
-            status: status,
-          );
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Reply sent to user.')),
-        );
+    try {
+      if (ok == true && replyCtrl.text.trim().isNotEmpty) {
+        await ref.read(adminActionsProvider).replySupportMessage(
+              messageId: message.id,
+              adminReply: replyCtrl.text,
+              status: status,
+            );
+        if (context.mounted) {
+          EvolioToast.show(context, 'Reply sent to user.');
+        }
       }
+    } on AppException catch (e) {
+      if (context.mounted) {
+        EvolioToast.error(context, e.message);
+      }
+    } finally {
+      replyCtrl.dispose();
     }
-    replyCtrl.dispose();
   }
 
   @override

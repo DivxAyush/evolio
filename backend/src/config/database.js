@@ -1,10 +1,13 @@
 import mongoose from 'mongoose';
+import { AiUsage } from '../models/AiUsage.js';
+import { RefreshToken } from '../models/RefreshToken.js';
 import { env } from './env.js';
 import { logger } from '../utils/logger.js';
 
 const globalCache = (globalThis.__evolioMongoose ??= {
   promise: null,
   uri: null,
+  indexesEnsured: false,
 });
 
 export async function connectDatabase(uri = env.MONGODB_URI) {
@@ -29,6 +32,17 @@ export async function connectDatabase(uri = env.MONGODB_URI) {
       maxPoolSize: 10,
     })
     .then(() => {
+      if (
+        env.NODE_ENV !== 'test' &&
+        mongoose.connection.readyState === 1 &&
+        !globalCache.indexesEnsured
+      ) {
+        globalCache.indexesEnsured = true;
+        void Promise.all([
+          AiUsage.createIndexes().catch(() => {}),
+          RefreshToken.createIndexes().catch(() => {}),
+        ]);
+      }
       logger.info('MongoDB connected', { host: mongoose.connection.host });
       return mongoose.connection;
     })

@@ -16,6 +16,6 @@ class AppConfig {
     defaultValue: 'http://10.0.2.2:5000/api/v1',
   );
 
-  static const Duration connectTimeout = Duration(seconds: 65);
-  static const Duration receiveTimeout = Duration(seconds: 75);
+  static const Duration connectTimeout = Duration(seconds: 12);
+  static const Duration receiveTimeout = Duration(seconds: 22);
 }

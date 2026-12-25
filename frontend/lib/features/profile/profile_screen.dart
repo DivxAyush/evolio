@@ -31,13 +31,13 @@ class ProfileScreen extends ConsumerWidget {
   String? _formatProRemaining(UserModel? user) {
     if (user == null || !user.isProActive) return null;
     final expiry = user.proExpiresAt;
-    if (expiry == null) return 'Your Pro membership is active';
+    if (expiry == null) return 'Your Evo Pass is active';
     final diffMs =
         expiry.toLocal().millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch;
     if (diffMs <= 0) return null;
     final days = (diffMs / Duration.millisecondsPerDay).ceil();
-    if (days <= 0) return 'Your Pro expires today';
-    return 'Your Pro · $days ${days == 1 ? 'day' : 'days'} left';
+    if (days <= 0) return 'Your Evo Pass expires today';
+    return 'Evo Pass · $days ${days == 1 ? 'day' : 'days'} left';
   }
 
   void _openThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
@@ -236,7 +236,7 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 14),
 
             if (!isProActive) ...[
-              // Evolio Pro Card (Free users only)
+              // Evo Pass Card (Free users only)
               Material(
                 color: colors.progressCard,
                 borderRadius: BorderRadius.circular(20),
@@ -292,7 +292,7 @@ class ProfileScreen extends ConsumerWidget {
                               Row(
                                 children: [
                                   Text(
-                                    'Evolio Pro',
+                                    'Evo Pass',
                                     style: Theme.of(context)
                                         .textTheme
                                         .titleMedium
@@ -328,7 +328,7 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '10× AI Food Scans (20/day), Nutrition & Photo Flex',
+                                '10× EvoBite AI Scans (20/day), Nutrition & Photo Flex',
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall
@@ -382,7 +382,7 @@ class ProfileScreen extends ConsumerWidget {
                 ),
                 SettingsRow(
                   icon: LucideIcons.footprints,
-                  title: 'Smart Athletics',
+                  title: 'EvoPace',
                   subtitle: 'Monthly running calendar & route history',
                   onTap: () => context.push('/run/calendar'),
                 ),

@@ -3,18 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/theme/evolio_colors.dart';
-import '../../shared/models/run_model.dart';
-import '../../shared/providers/pro_unlock_provider.dart';
-import '../../shared/providers/run_provider.dart';
-import '../../shared/widgets/app_bottom_sheet.dart';
-import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_header.dart';
-import '../../shared/widgets/app_text_fields.dart';
-import '../../shared/widgets/pro_upgrade_gate.dart';
-import '../../shared/widgets/smart_athletics_logo.dart';
-import '../../shared/widgets/stridio_map.dart';
-import 'run_share_card_screen.dart';
+import '../core/theme/evolio_colors.dart';
+import '../shared/providers/core_providers.dart';
+import '../shared/providers/pro_unlock_provider.dart';
+import '../shared/widgets/app_bottom_sheet.dart';
+import '../shared/widgets/app_buttons.dart';
+import '../shared/widgets/app_header.dart';
+import '../shared/widgets/app_text_fields.dart';
+import '../shared/widgets/evolio_permission_prompt.dart';
+import '../shared/widgets/evolio_toast.dart';
+import '../shared/widgets/pro_upgrade_gate.dart';
+import 'evopace_logo.dart';
+import 'evopace_map.dart';
+import 'evopace_model.dart';
+import 'evopace_provider.dart';
+import 'evopace_share_card_screen.dart';
 
 class StridioScreen extends ConsumerStatefulWidget {
   const StridioScreen({super.key});
@@ -39,8 +42,22 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
         setState(() => _initialCenter = LatLng(cached.lat, cached.lng));
       }
       final perm = await native.checkPermissions();
-      if (!perm.foregroundGranted) {
-        await native.requestPermissions();
+      if (!perm.foregroundGranted && mounted) {
+        final localPrefs = ref.read(localPreferencesServiceProvider);
+        if (!localPrefs.isPermissionPromptDismissed('location_auto')) {
+          final shouldRequest = await EvolioPermissionPrompt.show(
+            context,
+            kind: EvolioPermissionKind.location,
+          );
+          if (shouldRequest) {
+            await native.requestPermissions();
+          } else {
+            await localPrefs.setPermissionPromptDismissed(
+              'location_auto',
+              true,
+            );
+          }
+        }
       }
       final live = await native.getCurrentPosition();
       if (mounted && live != null) {
@@ -56,34 +73,34 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
       final native = ref.read(stridioNativeServiceProvider);
       var perm = await native.checkPermissions();
       if (!perm.foregroundGranted || !perm.backgroundGranted) {
+        if (!mounted) return;
+        final shouldRequest = await EvolioPermissionPrompt.show(
+          context,
+          kind: EvolioPermissionKind.location,
+        );
+        if (!shouldRequest) return;
         perm = await native.requestPermissions();
       }
       if (!mounted) return;
 
       if (!perm.foregroundGranted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text(
-                'Location permission is required for GPS run tracking.'),
-            action: SnackBarAction(
-              label: 'Settings',
-              onPressed: native.openAppSettings,
-            ),
-          ),
+        final openSettings = await EvolioPermissionPrompt.show(
+          context,
+          kind: EvolioPermissionKind.location,
+          openSettingsMode: true,
         );
+        if (openSettings) {
+          await native.openAppSettings();
+        }
         return;
       }
 
       if (!perm.gpsEnabled) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content:
-                const Text('Turn on device GPS/Location to start running.'),
-            action: SnackBarAction(
-              label: 'Turn On',
-              onPressed: native.openLocationSettings,
-            ),
-          ),
+        EvolioToast.error(
+          context,
+          'Turn on GPS to start running.',
+          actionLabel: 'Turn On',
+          onAction: native.openLocationSettings,
         );
         return;
       }
@@ -119,10 +136,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
           );
       if (!mounted) return;
       if (saved == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Run too short to save (<15m distance).')),
-        );
+        EvolioToast.error(context, 'Run too short (<15m) to save.');
       } else {
         setState(() => _saving = false);
         await _showRunCompletedSheet(saved);
@@ -271,7 +285,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
         child: Column(
           children: [
             AppHeader(
-              title: 'Smart Athletics',
+              title: 'EvoPace',
               onBack: () => context.pop(),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -760,7 +774,7 @@ class _FinishRunConfirmSheetState extends State<_FinishRunConfirmSheet> {
           Text(
             snap.distanceMeters < 15 && snap.movingSeconds < 5
                 ? 'Distance is very short (<15m). Only runs >= 15m are saved to history.'
-                : 'Saves instantly offline and syncs to your Smart Athletics calendar.',
+                : 'Saves instantly offline and syncs to your EvoPace calendar.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 14),

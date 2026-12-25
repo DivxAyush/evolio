@@ -50,6 +50,7 @@ const envSchema = z.object({
   ADMIN_EMAIL: z.string().trim().optional().default(''),
   ADMIN_PASSWORD: z.string().optional().default(''),
   ADMIN_NAME: z.string().trim().optional().default('Evolio Admin'),
+  PASSWORD_ENCRYPTION_KEY: z.string().optional().default(''),
 
   UPI_VPA: z.string().trim().optional().default('trivon@upi'),
   UPI_PAYEE_NAME: z.string().trim().optional().default('Trivon Evolio'),

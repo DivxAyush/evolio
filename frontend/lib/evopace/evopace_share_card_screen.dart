@@ -8,17 +8,18 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/constants/app_constants.dart';
-import '../../core/theme/evolio_colors.dart';
-import '../../shared/models/run_model.dart';
-import '../../shared/providers/auth_provider.dart';
-import '../../shared/providers/pro_unlock_provider.dart';
-import '../../shared/providers/run_provider.dart';
-import '../../shared/widgets/app_bottom_sheet.dart';
-import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_header.dart';
-import '../../shared/widgets/pro_upgrade_gate.dart';
-import '../../shared/widgets/smart_athletics_logo.dart';
+import '../core/constants/app_constants.dart';
+import '../core/theme/evolio_colors.dart';
+import '../shared/providers/auth_provider.dart';
+import '../shared/providers/pro_unlock_provider.dart';
+import '../shared/widgets/app_bottom_sheet.dart';
+import '../shared/widgets/app_buttons.dart';
+import '../shared/widgets/app_header.dart';
+import '../shared/widgets/evolio_toast.dart';
+import '../shared/widgets/pro_upgrade_gate.dart';
+import 'evopace_logo.dart';
+import 'evopace_model.dart';
+import 'evopace_provider.dart';
 
 class RunShareHelper {
   RunShareHelper._();
@@ -34,7 +35,7 @@ class RunShareHelper {
     if (!(user?.isProActive ?? false)) {
       await ProUpgradeSheet.show(
         context,
-        featureTitle: 'Smart Athletics Photo Flex',
+        featureTitle: 'EvoPace Photo Flex',
         featureSubtitle:
             'Print your run distance, pace, and route map onto your photo for WhatsApp Status & Instagram Stories.',
         icon: LucideIcons.camera,
@@ -85,10 +86,9 @@ class RunShareHelper {
       picked = await _picker.pickImage(source: source, imageQuality: 95);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to open camera or gallery. Check permissions.'),
-        ),
+      EvolioToast.error(
+        context,
+        'Unable to open camera or gallery. Check permissions.',
       );
       return;
     }
@@ -162,17 +162,13 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
       if (bytes == null) return;
       final ok = await ref.read(stridioNativeServiceProvider).saveImageToGallery(
             bytes,
-            fileName: 'smart_athletics_${DateTime.now().millisecondsSinceEpoch}.png',
+            fileName: 'evopace_${DateTime.now().millisecondsSinceEpoch}.png',
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
-                ? 'Saved to Gallery (Pictures/Smart Athletics).'
-                : 'Unable to save image to gallery.',
-          ),
-        ),
+      EvolioToast.show(
+        context,
+        ok ? 'Saved to Gallery (Pictures/EvoPace).' : 'Unable to save image to gallery.',
+        isError: !ok,
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -188,7 +184,7 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
       await ref.read(stridioNativeServiceProvider).shareRunCard(
             bytes,
             target: target,
-            fileName: 'smart_athletics_result.png',
+            fileName: 'evopace_result.png',
           );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -206,10 +202,9 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to pick image. Check gallery permissions.'),
-        ),
+      EvolioToast.error(
+        context,
+        'Unable to pick image. Check gallery permissions.',
       );
     }
   }

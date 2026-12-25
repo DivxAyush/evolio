@@ -74,7 +74,7 @@ export function requirePro(req, _res, next) {
   }
   return next(
     new ForbiddenError(
-      'Evolio Pro subscription required for this feature.',
+      'Evo Pass subscription required for this feature.',
       'PRO_REQUIRED'
     )
   );

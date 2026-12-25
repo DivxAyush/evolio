@@ -16,9 +16,9 @@ import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/app_text_fields.dart';
 import '../../shared/widgets/progress_indicators.dart';
-import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/state_widgets.dart';
 import '../profile/body_profile_sheet.dart';
+import 'nutrition_locked_view.dart';
 
 class NutritionScreen extends ConsumerWidget {
   const NutritionScreen({super.key});
@@ -48,30 +48,12 @@ class NutritionScreen extends ConsumerWidget {
     final isProActive = user?.isProActive ?? false;
 
     if (!isProActive) {
-      return Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
-                child: _DashboardTopBar(
-                  hasProfile: user?.hasBodyProfile == true,
-                  goalLabel: user?.nutritionTargets.goalLabel ?? 'Set Goal',
-                  onOpenGoalSheet: () => context.push('/premium'),
-                ),
-              ),
-              const Expanded(
-                child: ProUpgradeGate(
-                  featureTitle: 'Unlock Nutrition Dashboard',
-                  featureSubtitle:
-                      'Track daily calories, protein/carbs/fat macros, manual meals, and Monthly Insights with Evolio Pro.',
-                  icon: LucideIcons.flame,
-                ),
-              ),
-            ],
-          ),
-        ),
+      final goalLabel = user?.hasBodyProfile == true
+          ? (user?.nutritionTargets.goalLabel ?? 'Weight Gain')
+          : 'Weight Gain';
+      return NutritionLockedView(
+        goalLabel: goalLabel,
+        onUnlock: () => context.push('/premium'),
       );
     }
 
@@ -917,7 +899,7 @@ class _QuickLogGrid extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'AI Scan',
+                          'EvoBite AI',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1102,7 +1084,7 @@ class _TodayMealsPanelState extends State<_TodayMealsPanel> {
                 title: log.name,
                 subtitle:
                     '${log.calories} kcal · P ${log.proteinGrams.toStringAsFixed(0)}g · C ${log.carbsGrams.toStringAsFixed(0)}g · F ${log.fatGrams.toStringAsFixed(0)}g',
-                badge: log.source == 'AI_GROQ' ? 'AI Scan' : 'Manual',
+                badge: log.source == 'AI_GROQ' ? 'EvoBite AI' : 'Manual',
                 mediaPath: log.mediaContentPath,
                 onDelete: () => widget.onDeleteExtraLog(log),
               ),
@@ -1216,7 +1198,7 @@ class _IntakeRowTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: badge == 'AI Scan'
+              color: badge == 'EvoBite AI'
                   ? colors.accent.withValues(alpha: 0.18)
                   : colors.neutralCalendar,
               borderRadius: BorderRadius.circular(999),
@@ -1224,7 +1206,7 @@ class _IntakeRowTile extends StatelessWidget {
             child: Text(
               badge,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: badge == 'AI Scan' && colors.isDark
+                    color: badge == 'EvoBite AI' && colors.isDark
                         ? colors.accent
                         : colors.primaryText,
                     fontWeight: FontWeight.w600,
@@ -1732,7 +1714,7 @@ class _NutritionDaySheet extends ConsumerWidget {
                     title: l.name,
                     subtitle:
                         '${l.calories} kcal · ${l.proteinGrams.toStringAsFixed(1)}g protein',
-                    badge: l.source == 'AI_GROQ' ? 'AI Scan' : 'Manual',
+                    badge: l.source == 'AI_GROQ' ? 'EvoBite AI' : 'Manual',
                     mediaPath: l.mediaContentPath,
                   ),
                 ),

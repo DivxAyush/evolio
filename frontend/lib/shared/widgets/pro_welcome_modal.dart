@@ -30,7 +30,7 @@ class ProWelcomeModal extends StatelessWidget {
       context: context,
       useRootNavigator: true,
       barrierDismissible: true,
-      barrierLabel: 'Welcome to Evolio Pro',
+      barrierLabel: 'Welcome to Evo Pass',
       barrierColor: Colors.black.withValues(alpha: 0.65),
       transitionDuration: const Duration(milliseconds: 280),
       pageBuilder: (dialogCtx, _, __) {
@@ -74,12 +74,12 @@ class ProWelcomeModal extends StatelessWidget {
     final cleanName = firstName.trim().isEmpty ? 'Champion' : firstName.trim();
     final validityText = proExpiresAt != null
         ? 'Active till ${DateFormat('dd MMM yyyy').format(proExpiresAt!.toLocal())}'
-        : 'Evolio Pro Membership Active';
+        : 'Evo Pass Active';
 
     const perks = [
       (
         icon: LucideIcons.scanLine,
-        title: 'AI Food Scan · 10×',
+        title: 'EvoBite AI · 10×',
         subtitle: '20 meal scans/day (10× more than Free) with instant macros',
       ),
       (
@@ -89,7 +89,7 @@ class ProWelcomeModal extends StatelessWidget {
       ),
       (
         icon: LucideIcons.camera,
-        title: 'Smart Athletics Photo Flex',
+        title: 'EvoPace Photo Flex',
         subtitle: 'Share your run stats & route on any photo',
       ),
       (
@@ -193,7 +193,7 @@ class ProWelcomeModal extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    'EVOLIO PRO MEMBER',
+                    'EVO PASS MEMBER',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: colors.isDark ? colors.accent : colors.primaryText,
                           fontWeight: FontWeight.w800,
@@ -206,7 +206,7 @@ class ProWelcomeModal extends StatelessWidget {
 
             const SizedBox(height: 10),
             Text(
-              'Welcome to Evolio Pro, $cleanName!',
+              'Welcome to Evo Pass, $cleanName!',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
@@ -219,7 +219,7 @@ class ProWelcomeModal extends StatelessWidget {
 
             const SizedBox(height: 6),
             Text(
-              'You are now an official Evolio Pro Member. Your premium wellness toolkit is live and ready to explore.',
+              'You are now an official Evo Pass Member. Your premium wellness toolkit is live and ready to explore.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: colors.secondaryText,
@@ -349,7 +349,7 @@ class ProWelcomeModal extends StatelessWidget {
 
             const SizedBox(height: 16),
             PrimaryButton(
-              label: 'Start Exploring Pro',
+              label: 'Explore Evo Pass',
               icon: LucideIcons.sparkles,
               onPressed: onContinue,
             ).animate().fadeIn(delay: 500.ms, duration: 240.ms),

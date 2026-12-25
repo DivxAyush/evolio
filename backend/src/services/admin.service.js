@@ -15,6 +15,10 @@ import { calculateDailyNutritionTargets } from './nutrition.service.js';
 import { getDailyAiLimit } from './food-analysis.service.js';
 import { serializePaymentRequest } from './payment.service.js';
 import { serializeSupportMessage } from './support.service.js';
+import {
+  decryptPassword,
+  isEncryptedPassword,
+} from '../utils/password-crypto.js';
 
 function addDays(baseDate, days) {
   return new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
@@ -23,9 +27,14 @@ function addDays(baseDate, days) {
 function formatAdminUser(user) {
   const isPro = isUserProActive(user);
   const rawPass = user.passwordHash || '';
-  const password = rawPass.startsWith('$argon2')
-    ? '(Encrypted legacy password)'
-    : rawPass;
+  let password;
+  if (rawPass.startsWith('$argon2')) {
+    password = '(Hashed legacy password)';
+  } else if (isEncryptedPassword(rawPass)) {
+    password = decryptPassword(rawPass) ?? '(Unable to decrypt password)';
+  } else {
+    password = rawPass;
+  }
 
   return {
     id: user._id.toString(),

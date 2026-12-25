@@ -8,6 +8,23 @@ import {
 } from '../utils/date.js';
 import { NotFoundError, ValidationError } from '../utils/errors.js';
 
+const MAX_STORED_ROUTE_POINTS = 280;
+
+export function downsampleRoutePoints(points, maxPoints = MAX_STORED_ROUTE_POINTS) {
+  if (!Array.isArray(points) || points.length <= maxPoints) {
+    return Array.isArray(points) ? points : [];
+  }
+  const result = [points[0]];
+  const innerTarget = maxPoints - 2;
+  const span = points.length - 2;
+  for (let i = 1; i <= innerTarget; i += 1) {
+    const idx = Math.round((i * span) / (innerTarget + 1));
+    result.push(points[idx]);
+  }
+  result.push(points[points.length - 1]);
+  return result;
+}
+
 function serializeRun(run, { includeRoute = true } = {}) {
   return {
     id: run._id.toString(),
@@ -88,7 +105,7 @@ export const runService = {
       caloriesBurned: calories,
       ignoredVehicleSeconds: payload.ignoredVehicleSeconds || 0,
       splits: payload.splits || [],
-      routePoints: payload.routePoints || [],
+      routePoints: downsampleRoutePoints(payload.routePoints),
     });
 
     return serializeRun(created.toObject());

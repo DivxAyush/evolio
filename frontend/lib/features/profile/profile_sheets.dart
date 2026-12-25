@@ -532,9 +532,9 @@ class PrivacyPolicySheet extends StatelessWidget {
                 '• Only when you explicitly scan a meal photo is the image sent securely to Groq Vision AI to estimate calories and macros. Unsaved scan images are discarded and not permanently stored.',
           ),
           const _PolicySection(
-            title: '3. Location & Smart Athletics Runs',
+            title: '3. Location & EvoPace Runs',
             body:
-                '• GPS location (including background location while a run is active) is collected solely when you start a Smart Athletics run so we can measure distance, pace, splits, and your route.\n'
+                '• GPS location (including background location while a run is active) is collected solely when you start an EvoPace run so we can measure distance, pace, splits, and your route.\n'
                 '• You can pause, discard, or delete any run anytime. We never use location data for advertising or background profiling.',
           ),
           const _PolicySection(

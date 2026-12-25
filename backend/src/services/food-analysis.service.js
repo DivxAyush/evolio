@@ -210,8 +210,8 @@ export const foodAnalysisService = {
 
     if (!userReservation) {
       const message = isPro
-        ? `Daily Pro AI scan limit (${dailyLimit}/day) reached. Please try again tomorrow.`
-        : `Daily free AI scan limit (${freeDailyLimit}/day) reached. Upgrade to Evolio Pro for ${proDailyLimit} scans/day (10x more)!`;
+        ? `Daily Evo Pass AI scan limit (${dailyLimit}/day) reached. Please try again tomorrow.`
+        : `Daily free AI scan limit (${freeDailyLimit}/day) reached. Upgrade to Evo Pass for ${proDailyLimit} scans/day (10x more)!`;
       throw new RateLimitError(message, 'USER_AI_QUOTA_EXCEEDED');
     }
 

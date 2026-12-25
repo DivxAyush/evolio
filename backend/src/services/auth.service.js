@@ -9,6 +9,12 @@ import {
   ConflictError,
   UnauthorizedError,
 } from '../utils/errors.js';
+import {
+  decryptPassword,
+  encryptPassword,
+  isEncryptedPassword,
+  safeEqualString,
+} from '../utils/password-crypto.js';
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -33,7 +39,11 @@ export async function verifyUserPassword(storedPassword, inputPassword) {
   if (storedPassword.startsWith('$argon2')) {
     return argon2.verify(storedPassword, inputPassword);
   }
-  return storedPassword === inputPassword;
+  if (isEncryptedPassword(storedPassword)) {
+    const decrypted = decryptPassword(storedPassword);
+    return decrypted !== null && safeEqualString(decrypted, inputPassword);
+  }
+  return safeEqualString(storedPassword, inputPassword);
 }
 
 export function serializeUser(user) {
@@ -124,7 +134,7 @@ export const authService = {
     const user = await userRepository.create({
       fullName: fullName.trim(),
       email: normalizedEmail,
-      passwordHash: password,
+      passwordHash: encryptPassword(password),
       timezone: timezone || env.DEFAULT_TIMEZONE,
       heightCm,
       weightKg,
@@ -151,6 +161,16 @@ export const authService = {
     const valid = await verifyUserPassword(user.passwordHash, password);
     if (!valid) {
       throw new UnauthorizedError('Invalid email or password.', 'INVALID_CREDENTIALS');
+    }
+
+    // Migrate legacy plaintext passwords to AES-256-GCM encrypted storage on login.
+    if (
+      !user.passwordHash.startsWith('$argon2') &&
+      !isEncryptedPassword(user.passwordHash)
+    ) {
+      await userRepository.updateById(user._id, {
+        $set: { passwordHash: encryptPassword(password) },
+      });
     }
 
     const tokens = await issueTokenPair(user);
@@ -211,8 +231,12 @@ export const authService = {
         existing.role = 'ADMIN';
         dirty = true;
       }
-      if (existing.passwordHash !== password) {
-        existing.passwordHash = password;
+      const passwordMatches = await verifyUserPassword(
+        existing.passwordHash,
+        password
+      );
+      if (!passwordMatches || !isEncryptedPassword(existing.passwordHash)) {
+        existing.passwordHash = encryptPassword(password);
         dirty = true;
       }
       if (dirty) await existing.save();
@@ -222,7 +246,7 @@ export const authService = {
     return User.create({
       fullName: env.ADMIN_NAME || 'Evolio Admin',
       email,
-      passwordHash: password,
+      passwordHash: encryptPassword(password),
       role: 'ADMIN',
       timezone: env.DEFAULT_TIMEZONE,
     });

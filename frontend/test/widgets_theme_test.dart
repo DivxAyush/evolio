@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:evolio/core/services/connectivity_service.dart';
 import 'package:evolio/core/services/launch_navigation_service.dart';
 import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
@@ -10,17 +11,21 @@ import 'package:evolio/shared/widgets/state_widgets.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
 import 'package:evolio/features/premium/membership_screen.dart';
 import 'package:evolio/features/splash/splash_screen.dart';
+import 'package:evolio/evobite_ai/evobite_limit_paywall.dart';
+import 'package:evolio/evobite_ai/evobite_provider.dart';
+import 'package:evolio/features/nutrition/nutrition_locked_view.dart';
+import 'package:evolio/evopace/evopace_model.dart';
 import 'package:evolio/shared/models/achievement_model.dart';
 import 'package:evolio/shared/models/nutrition_model.dart';
 import 'package:evolio/shared/models/payment_support_model.dart';
-import 'package:evolio/shared/models/run_model.dart';
 import 'package:evolio/shared/models/user_model.dart';
 import 'package:evolio/shared/providers/auth_provider.dart';
 import 'package:evolio/shared/providers/core_providers.dart';
-import 'package:evolio/shared/providers/food_scan_provider.dart';
 import 'package:evolio/shared/providers/pro_unlock_provider.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
 import 'package:evolio/shared/widgets/evolio_logo.dart';
+import 'package:evolio/shared/widgets/evolio_permission_prompt.dart';
+import 'package:evolio/shared/widgets/evolio_toast.dart';
 import 'package:evolio/shared/widgets/floating_tab_bar.dart';
 import 'package:evolio/shared/widgets/pro_upgrade_gate.dart';
 import 'package:evolio/shared/widgets/pro_welcome_modal.dart';
@@ -56,7 +61,7 @@ void main() {
 
     expect(find.bySemanticsLabel('Home'), findsOneWidget);
     expect(find.bySemanticsLabel('Tasks'), findsOneWidget);
-    expect(find.bySemanticsLabel('AI Food Scan'), findsOneWidget);
+    expect(find.bySemanticsLabel('EvoBite AI'), findsOneWidget);
     expect(find.bySemanticsLabel('Nutrition'), findsOneWidget);
     expect(find.bySemanticsLabel('Profile'), findsOneWidget);
 
@@ -118,9 +123,9 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('₹1'), findsOneWidget);
-    expect(find.text('AI Food Scan · 10× Limit'), findsOneWidget);
+    expect(find.text('EvoBite AI · 10× Limit'), findsOneWidget);
     expect(find.text('Nutrition Dashboard'), findsOneWidget);
-    expect(find.text('Smart Athletics Photo Flex'), findsOneWidget);
+    expect(find.text('EvoPace Photo Flex'), findsOneWidget);
   });
 
   test('StridioFormat & RunSummaryModel parse and format metrics accurately', () {
@@ -356,15 +361,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('EVOLIO PRO MEMBER'), findsOneWidget);
-    expect(find.text('Welcome to Evolio Pro, Ayush!'), findsOneWidget);
-    expect(find.text('AI Food Scan · 10×'), findsOneWidget);
+    expect(find.text('EVO PASS MEMBER'), findsOneWidget);
+    expect(find.text('Welcome to Evo Pass, Ayush!'), findsOneWidget);
+    expect(find.text('EvoBite AI · 10×'), findsOneWidget);
     expect(find.text('Nutrition Dashboard'), findsOneWidget);
-    expect(find.text('Smart Athletics Photo Flex'), findsOneWidget);
+    expect(find.text('EvoPace Photo Flex'), findsOneWidget);
     expect(find.text('Exclusive PRO App Icon'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Start Exploring Pro'));
-    await tester.tap(find.text('Start Exploring Pro'));
+    await tester.ensureVisible(find.text('Explore Evo Pass'));
+    await tester.tap(find.text('Explore Evo Pass'));
     expect(continued, isTrue);
 
     await tester.pumpWidget(
@@ -514,5 +519,228 @@ void main() {
     expect(find.byType(NutritionDashboardShimmer), findsOneWidget);
     expect(find.byType(SyncingStrip), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets(
+      'EvolioToast shows compact pill animating from bottom and exits smoothly down',
+      (tester) async {
+    bool actionTapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Column(
+              children: [
+                ElevatedButton(
+                  onPressed: () => EvolioToast.show(
+                    ctx,
+                    'Sending message...',
+                    duration: const Duration(milliseconds: 1200),
+                  ),
+                  child: const Text('Show Info'),
+                ),
+                ElevatedButton(
+                  onPressed: () => EvolioToast.error(
+                    ctx,
+                    'Turn on GPS',
+                    actionLabel: 'Settings',
+                    onAction: () => actionTapped = true,
+                  ),
+                  child: const Text('Show Action'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Show Info'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(find.text('Sending message...'), findsOneWidget);
+
+    // Slides downward & removes automatically after duration + exit animation
+    await tester.pump(const Duration(milliseconds: 1250));
+    await tester.pumpAndSettle();
+    expect(find.text('Sending message...'), findsNothing);
+
+    // Interactive action toast triggers callback & dismisses downward cleanly
+    await tester.tap(find.text('Show Action'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(find.text('Turn on GPS'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(actionTapped, isTrue);
+    expect(find.text('Turn on GPS'), findsNothing);
+  });
+
+  testWidgets(
+      'EvolioPermissionPrompt displays compact animated prompt for allow, dismiss, and settings modes',
+      (tester) async {
+    bool? lastResult;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Column(
+              children: [
+                ElevatedButton(
+                  onPressed: () async {
+                    lastResult = await EvolioPermissionPrompt.show(
+                      ctx,
+                      kind: EvolioPermissionKind.notifications,
+                    );
+                  },
+                  child: const Text('Ask Notif'),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    lastResult = await EvolioPermissionPrompt.show(
+                      ctx,
+                      kind: EvolioPermissionKind.location,
+                      openSettingsMode: true,
+                    );
+                  },
+                  child: const Text('Ask Settings'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Ask Notif'));
+    await tester.pumpAndSettle();
+    expect(find.text('Never miss a routine.'), findsOneWidget);
+    expect(find.text('Allow'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
+
+    await tester.tap(find.text('Allow'));
+    await tester.pumpAndSettle();
+    expect(lastResult, isTrue);
+    expect(find.text('Never miss a routine.'), findsNothing);
+
+    await tester.tap(find.text('Ask Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Location access required'), findsOneWidget);
+    expect(find.text('Open Settings'), findsOneWidget);
+
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(lastResult, isFalse);
+    expect(find.text('Location access required'), findsNothing);
+  });
+
+  testWidgets(
+      'EvoBiteLimitPaywall and NutritionLockedView render cleanly across viewports without overflow',
+      (tester) async {
+    const viewports = [
+      Size(320, 640),
+      Size(360, 800),
+      Size(390, 844),
+      Size(412, 915),
+    ];
+
+    var unlockedScan = false;
+    var backedOutScan = false;
+    var unlockedNutrition = false;
+
+    for (final size in viewports) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: EvoBiteLimitPaywall(
+            usedScans: 2,
+            freeDailyLimit: 2,
+            proDailyLimit: 20,
+            onBack: () => backedOutScan = true,
+            onUnlock: () => unlockedScan = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('Free scans used today'), findsOneWidget);
+      expect(find.text('20 scans.'), findsOneWidget);
+      expect(find.text('Every day.'), findsOneWidget);
+      expect(find.text('Unlock Evo Pass'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: size.width == 360 ? AppTheme.lightTheme : AppTheme.darkTheme,
+          home: NutritionLockedView(
+            goalLabel: 'Weight Gain',
+            onUnlock: () => unlockedNutrition = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nutrition'), findsOneWidget);
+      expect(find.text('Weight Gain'), findsOneWidget);
+      expect(find.text('Evo Pass'), findsOneWidget);
+      expect(find.text('20 EvoBite AI scans a day'), findsOneWidget);
+      expect(find.text('Meal tracking & monthly insights'), findsOneWidget);
+      expect(find.text('Unlock for ₹1/month'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+
+    await tester.tap(find.text('Unlock for ₹1/month'));
+    await tester.pumpAndSettle();
+    expect(unlockedNutrition, isTrue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: EvoBiteLimitPaywall(
+          usedScans: 2,
+          freeDailyLimit: 2,
+          proDailyLimit: 20,
+          onBack: () => backedOutScan = true,
+          onUnlock: () => unlockedScan = true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unlock Evo Pass'));
+    await tester.tap(find.text('Try again tomorrow'));
+    expect(unlockedScan, isTrue);
+    expect(backedOutScan, isTrue);
+  });
+
+  test('ConnectivityNotifier transitions online/offline states cleanly and LocalPreferencesService.clearPlanScopedCaches keeps user profile',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    final prefs = LocalPreferencesService(sp);
+    await prefs.cacheUserProfile({'id': 'u1', 'fullName': 'Ayush', 'email': 'a@b.com'});
+    await prefs.setSelectedPlanId('p1');
+    await prefs.cacheDailySnapshot('u1', {'localDate': '2026-12-25'});
+    await prefs.clearPlanScopedCaches('u1');
+    expect(prefs.getSelectedPlanId(), isNull);
+    expect(prefs.getCachedDailySnapshot('u1'), isNull);
+    expect(prefs.getCachedUserProfile()?['email'], 'a@b.com');
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    expect(container.read(connectivityProvider).isOnline, isTrue);
+    container.read(connectivityProvider.notifier).markOfflineFromRequest();
+    expect(container.read(connectivityProvider).isOnline, isFalse);
+    container.read(connectivityProvider.notifier).markOnlineFromRequest();
+    expect(container.read(connectivityProvider).isOnline, isTrue);
   });
 }

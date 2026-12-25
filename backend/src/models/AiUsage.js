@@ -44,5 +44,9 @@ aiUsageSchema.index(
     partialFilterExpression: { scope: 'GLOBAL' },
   }
 );
+aiUsageSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: 30 * 24 * 60 * 60 }
+);
 
 export const AiUsage = mongoose.model('AiUsage', aiUsageSchema);

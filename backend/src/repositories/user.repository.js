@@ -41,21 +41,32 @@ export const refreshTokenRepository = {
   },
 
   revokeAtomically(tokenHash) {
+    const now = new Date();
+    const pruneAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     return RefreshToken.findOneAndUpdate(
       {
         tokenHash,
         revokedAt: null,
-        expiresAt: { $gt: new Date() },
+        expiresAt: { $gt: now },
       },
-      { $set: { revokedAt: new Date() } },
+      [
+        {
+          $set: {
+            revokedAt: now,
+            expiresAt: { $min: ['$expiresAt', pruneAt] },
+          },
+        },
+      ],
       { new: true }
     ).exec();
   },
 
   revokeAllForUser(userId) {
+    const now = new Date();
+    const pruneAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     return RefreshToken.updateMany(
       { userId, revokedAt: null },
-      { $set: { revokedAt: new Date() } }
+      { $set: { revokedAt: now, expiresAt: pruneAt } }
     ).exec();
   },
 

@@ -41,7 +41,7 @@ class AppTourOverlay extends StatefulWidget {
       tag: 'TODAY',
       title: 'Your Daily Command Center',
       description:
-          'Check off daily tasks, follow streak momentum, and start Smart Athletics runs straight from Home.',
+          'Check off daily tasks, follow streak momentum, and start EvoPace runs straight from Home.',
       icon: LucideIcons.house,
     ),
     AppTourStep(
@@ -54,10 +54,10 @@ class AppTourOverlay extends StatefulWidget {
     ),
     AppTourStep(
       tabIndex: 2,
-      tag: 'AI SCANNER',
+      tag: 'EVOBITE AI',
       title: 'Snap & Analyze Meals',
       description:
-          'Tap the center scanner button anytime to photograph your food and estimate calories and macros.',
+          'Tap the center EvoBite AI button anytime to photograph your food and estimate calories and macros.',
       icon: LucideIcons.scanLine,
     ),
     AppTourStep(
@@ -73,7 +73,7 @@ class AppTourOverlay extends StatefulWidget {
       tag: 'PROFILE & RUNS',
       title: 'Goals, Runs & Preferences',
       description:
-          'Update body targets, view Smart Athletics route history, tune notifications, or replay this guide anytime.',
+          'Update body targets, view EvoPace route history, tune notifications, or replay this guide anytime.',
       icon: LucideIcons.userRound,
     ),
   ];

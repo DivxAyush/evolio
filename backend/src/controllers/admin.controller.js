@@ -47,8 +47,8 @@ export const adminController = {
       trackServerEvent('admin_pro_toggled', { action }, req);
       return sendSuccess(res, {
         message: req.body.grant
-          ? 'Evolio Pro activated for user.'
-          : 'Evolio Pro revoked for user.',
+          ? 'Evo Pass activated for user.'
+          : 'Evo Pass revoked for user.',
         data: { user },
       });
     } catch (err) {

@@ -8,7 +8,7 @@ import { env } from '../src/config/env.js';
 import { User } from '../src/models/User.js';
 import { userRepository } from '../src/repositories/user.repository.js';
 import { calculateDailyNutritionTargets } from '../src/services/nutrition.service.js';
-import { runService } from '../src/services/run.service.js';
+import { downsampleRoutePoints, runService } from '../src/services/run.service.js';
 
 env.JWT_ACCESS_SECRET = 'test_access_secret_at_least_32_characters_long';
 env.JWT_REFRESH_SECRET = 'test_refresh_secret_at_least_32_characters_long';
@@ -195,5 +195,18 @@ describe('Custom nutrition targets & Stridio running endpoints', () => {
       .set('Authorization', makeAuthHeader(userId));
     assert.equal(delRes.status, 200);
     assert.equal(delRes.body.data.deletedId, runId);
+  });
+
+  it('downsamples dense GPS routePoints safely while keeping start & end coordinates', () => {
+    const dense = Array.from({ length: 1200 }, (_, i) => ({
+      lat: 28.6 + i * 0.0001,
+      lng: 77.2 + i * 0.0001,
+      ts: 1700000000000 + i * 1000,
+      speed: 3.0,
+    }));
+    const compact = downsampleRoutePoints(dense, 280);
+    assert.equal(compact.length, 280);
+    assert.deepEqual(compact[0], dense[0]);
+    assert.deepEqual(compact[compact.length - 1], dense[dense.length - 1]);
   });
 });

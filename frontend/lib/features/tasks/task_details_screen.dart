@@ -13,6 +13,7 @@ import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_media.dart';
+import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/nutrition_widgets.dart';
 import '../../shared/widgets/state_widgets.dart';
 import 'task_form_sheet.dart';
@@ -62,9 +63,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
       }
     } on AppException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      EvolioToast.error(context, e.message);
     } finally {
       if (mounted) setState(() => _toggling = false);
     }
@@ -89,9 +88,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           } on AppException catch (e) {
             if (ctx.mounted) Navigator.of(ctx).pop();
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(e.message)),
-              );
+              EvolioToast.error(context, e.message);
             }
           }
         },

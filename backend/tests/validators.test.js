@@ -6,6 +6,11 @@ import { createTaskSchema } from '../src/validators/task.validator.js';
 import { setCompletionSchema } from '../src/validators/daily.validator.js';
 import { changePasswordSchema } from '../src/validators/user.validator.js';
 import { verifyUserPassword } from '../src/services/auth.service.js';
+import {
+  decryptPassword,
+  encryptPassword,
+  isEncryptedPassword,
+} from '../src/utils/password-crypto.js';
 
 describe('Auth Validators', () => {
   it('accepts valid registration with spaces in password without trimming', () => {
@@ -142,5 +147,18 @@ describe('User Validators', () => {
   it('verifies plain alphanumeric passwords and legacy argon2 hashes', async () => {
     assert.equal(await verifyUserPassword('Pass1234', 'Pass1234'), true);
     assert.equal(await verifyUserPassword('Pass1234', 'Wrong123'), false);
+  });
+
+  it('encrypts passwords with randomized AES-256-GCM and decrypts cleanly for admin verification', async () => {
+    const encA = encryptPassword('MySecret99');
+    const encB = encryptPassword('MySecret99');
+    assert.equal(isEncryptedPassword(encA), true);
+    assert.equal(isEncryptedPassword(encB), true);
+    assert.notEqual(encA, encB);
+    assert.equal(encA.includes('MySecret99'), false);
+    assert.equal(decryptPassword(encA), 'MySecret99');
+    assert.equal(decryptPassword(encB), 'MySecret99');
+    assert.equal(await verifyUserPassword(encA, 'MySecret99'), true);
+    assert.equal(await verifyUserPassword(encA, 'WrongPass1'), false);
   });
 });

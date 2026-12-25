@@ -41,7 +41,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/branding/
+    - assets/login/
+    - assets/paywall/
     - assets/payments/
   fonts:
     - family: Manrope

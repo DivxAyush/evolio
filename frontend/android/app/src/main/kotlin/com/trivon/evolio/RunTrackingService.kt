@@ -760,7 +760,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             if (existing == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Smart Athletics Live Run",
+                    "EvoPace Live Run",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
                     description = "Tracks GPS distance & pace continuously when screen is off or app is closed."
@@ -814,10 +814,10 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         }
 
         val title = when {
-            vehicleDetected -> "Smart Athletics · Vehicle speed paused"
-            status == "paused" -> "Smart Athletics · Paused"
-            !gpsLocked -> "Smart Athletics · Locking GPS..."
-            else -> "Smart Athletics · Running"
+            vehicleDetected -> "EvoPace · Vehicle speed paused"
+            status == "paused" -> "EvoPace · Paused"
+            !gpsLocked -> "EvoPace · Locking GPS..."
+            else -> "EvoPace · Running"
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)

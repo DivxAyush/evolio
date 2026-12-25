@@ -2,22 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/constants/app_constants.dart';
-import '../../core/errors/app_exception.dart';
-import '../../core/theme/evolio_colors.dart';
-import '../../core/validators/form_validators.dart';
-import '../../shared/models/food_analysis_model.dart';
-import '../../shared/models/task_model.dart';
-import '../../shared/providers/auth_provider.dart';
-import '../../shared/providers/food_scan_provider.dart';
-import '../../shared/providers/nutrition_provider.dart';
-import '../../shared/widgets/app_bottom_sheet.dart';
-import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_header.dart';
-import '../../shared/widgets/app_text_fields.dart';
-import '../../shared/widgets/nutrition_widgets.dart';
-import '../../shared/widgets/pro_upgrade_gate.dart';
-import '../tasks/task_form_sheet.dart';
+import '../core/constants/app_constants.dart';
+import '../core/errors/app_exception.dart';
+import '../core/theme/evolio_colors.dart';
+import '../core/validators/form_validators.dart';
+import '../features/tasks/task_form_sheet.dart';
+import '../shared/models/task_model.dart';
+import '../shared/providers/auth_provider.dart';
+import '../shared/providers/nutrition_provider.dart';
+import '../shared/widgets/app_bottom_sheet.dart';
+import '../shared/widgets/app_buttons.dart';
+import '../shared/widgets/app_header.dart';
+import '../shared/widgets/app_text_fields.dart';
+import '../shared/widgets/evolio_toast.dart';
+import '../shared/widgets/nutrition_widgets.dart';
+import '../shared/widgets/pro_upgrade_gate.dart';
+import 'evobite_model.dart';
+import 'evobite_provider.dart';
 
 class FoodResultScreen extends ConsumerStatefulWidget {
   const FoodResultScreen({super.key});
@@ -53,7 +54,7 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
         context,
         featureTitle: 'Log to Nutrition Dashboard',
         featureSubtitle:
-            'Free users can scan 2 meals/day & create Food Tasks. Unlock Evolio Pro for Nutrition Dashboard logging & 20 AI scans/day (10×)!',
+            'Free users can scan 2 meals/day & create Food Tasks. Unlock Evo Pass for Nutrition Dashboard logging & 20 EvoBite AI scans/day (10×)!',
         icon: LucideIcons.flame,
       );
       return;
@@ -81,20 +82,14 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
 
       if (!mounted) return;
       ref.read(foodScanProvider.notifier).reset();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Added to today\'s nutrition intake.')),
-      );
+      EvolioToast.show(context, 'Added to today\'s nutrition intake.');
       context.go('/nutrition');
     } on AppException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      EvolioToast.error(context, e.message);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to log nutrition intake.')),
-      );
+      EvolioToast.error(context, 'Unable to log nutrition intake.');
     } finally {
       if (mounted) setState(() => _loggingToNutrition = false);
     }
@@ -114,7 +109,7 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
 
     final prefill = TaskFormPrefill(
       name: result.mealName,
-      tag: 'AI Scanned',
+      tag: 'EvoBite AI',
       description: summaryDesc,
       category: TaskCategory.food,
       nutrition: TaskNutrition(

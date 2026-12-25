@@ -34,8 +34,7 @@ export async function cleanupOrphanedMedia() {
         resource_type: media.resourceType,
         type: media.deliveryType,
       });
-      media.lifecycleStatus = MEDIA_LIFECYCLE.DELETED;
-      await media.save();
+      await Media.deleteOne({ _id: media._id }).exec();
       cleaned += 1;
     } catch (err) {
       logger.warn('Orphaned media cleanup retry failed', {
@@ -44,5 +43,7 @@ export async function cleanupOrphanedMedia() {
       });
     }
   }
+  // Remove any leftover tombstone metadata rows to keep MongoDB compact.
+  await Media.deleteMany({ lifecycleStatus: MEDIA_LIFECYCLE.DELETED }).exec();
   return { cleaned };
 }

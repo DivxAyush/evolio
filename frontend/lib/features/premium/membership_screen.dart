@@ -17,7 +17,8 @@ import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
-import '../../shared/widgets/smart_athletics_logo.dart';
+import '../../shared/widgets/evolio_toast.dart';
+import '../../evopace/evopace_logo.dart';
 
 class MembershipScreen extends ConsumerWidget {
   const MembershipScreen({super.key});
@@ -68,7 +69,7 @@ class MembershipScreen extends ConsumerWidget {
         child: Column(
           children: [
             AppHeader(
-              title: 'Evolio Pro',
+              title: 'Evo Pass',
               onBack: () => context.pop(),
             ),
             Expanded(
@@ -121,7 +122,7 @@ class MembershipScreen extends ConsumerWidget {
                                     ),
                                     const SizedBox(width: 5),
                                     Text(
-                                      isProActive ? 'PRO ACTIVE' : 'PRO PASS',
+                                      isProActive ? 'EVO PASS ACTIVE' : 'EVO PASS',
                                       style: Theme.of(context)
                                           .textTheme
                                           .labelSmall
@@ -182,8 +183,8 @@ class MembershipScreen extends ConsumerWidget {
                           const SizedBox(height: 6),
                           Text(
                             isProActive
-                                ? 'All Pro features, 20 AI scans/day (10×), and your PRO badge are unlocked.'
-                                : 'Unlock 10× AI Food Scans (20/day vs 2/day), Nutrition Dashboard & Photo Flex.',
+                                ? 'All Pro features, 20 EvoBite AI scans/day (10×), and your PRO badge are unlocked.'
+                                : 'Unlock 10× EvoBite AI Scans (20/day vs 2/day), Nutrition Dashboard & Photo Flex.',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium
@@ -210,16 +211,16 @@ class MembershipScreen extends ConsumerWidget {
 
                     const SizedBox(height: 20),
                     Text(
-                      'Included in Evolio Pro',
+                      'Included in Evo Pass',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 10),
 
                     const _ProFeatureTile(
                       icon: LucideIcons.scanLine,
-                      title: 'AI Food Scan · 10× Limit',
+                      title: 'EvoBite AI · 10× Limit',
                       subtitle:
-                          '20 AI meal scans/day (10× more than Free\'s 2/day) for instant calorie & macro estimates.',
+                          '20 EvoBite AI meal scans/day (10× more than Free\'s 2/day) for instant calorie & macro estimates.',
                     ),
                     const SizedBox(height: 10),
                     const _ProFeatureTile(
@@ -236,7 +237,7 @@ class MembershipScreen extends ConsumerWidget {
                             ? EvolioColors.limeGreen
                             : colors.accent,
                       ),
-                      title: 'Smart Athletics Photo Flex',
+                      title: 'EvoPace Photo Flex',
                       subtitle:
                           'Print your run stats and route over your photo for WhatsApp Status & Instagram Stories.',
                     ),
@@ -272,8 +273,8 @@ class MembershipScreen extends ConsumerWidget {
                             Expanded(
                               child: Text(
                                 expiry != null
-                                    ? 'Your Evolio Pro membership is active until ${_formatDate(expiry)}.'
-                                    : 'Your Evolio Pro membership is active.',
+                                    ? 'Your Evo Pass is active until ${_formatDate(expiry)}.'
+                                    : 'Your Evo Pass is active.',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ),
@@ -283,7 +284,7 @@ class MembershipScreen extends ConsumerWidget {
                     ] else if (!isPending) ...[
                       PrimaryButton(
                         label:
-                            'Pay ₹${config.amountInr} via UPI · Activate Pro',
+                            'Pay ₹${config.amountInr} via UPI · Unlock Evo Pass',
                         icon: LucideIcons.zap,
                         onPressed: () => _openUpiPaymentSheet(
                           context,
@@ -575,13 +576,7 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
           );
       if (!mounted) return;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'UTR submitted! Your Pro membership will activate once verified.',
-          ),
-        ),
-      );
+      EvolioToast.show(context, 'UTR submitted for verification');
     } on AppException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -715,10 +710,9 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
                         ClipboardData(text: widget.config.upiVpa),
                       );
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Copied: ${widget.config.upiVpa}'),
-                          ),
+                        EvolioToast.show(
+                          context,
+                          'Copied: ${widget.config.upiVpa}',
                         );
                       }
                     },

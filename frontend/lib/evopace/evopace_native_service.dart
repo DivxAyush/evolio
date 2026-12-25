@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import '../../shared/models/run_model.dart';
+import 'evopace_model.dart';
 
 class StridioPermissionStatus {
   const StridioPermissionStatus({

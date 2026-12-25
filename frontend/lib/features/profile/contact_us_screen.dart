@@ -9,6 +9,7 @@ import '../../shared/providers/membership_provider.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/state_widgets.dart';
 
 class ContactUsScreen extends ConsumerStatefulWidget {
@@ -49,11 +50,7 @@ class _ContactUsScreenState extends ConsumerState<ContactUsScreen> {
       _subjectCtrl.clear();
       _messageCtrl.clear();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Message sent! Admin will review it shortly.'),
-        ),
-      );
+      EvolioToast.show(context, 'Message sent to Evolio team');
     } on AppException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {

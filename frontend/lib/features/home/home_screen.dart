@@ -7,8 +7,11 @@ import '../../core/constants/app_constants.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
 import '../../core/utils/date_utils.dart';
+import '../../evopace/evopace_logo.dart';
+import '../../evopace/evopace_map.dart';
+import '../../evopace/evopace_model.dart';
+import '../../evopace/evopace_provider.dart';
 import '../../shared/models/daily_model.dart';
-import '../../shared/models/run_model.dart';
 import '../../shared/models/task_model.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/core_providers.dart';
@@ -16,16 +19,15 @@ import '../../shared/providers/daily_provider.dart';
 import '../../shared/providers/nutrition_provider.dart';
 import '../../shared/providers/plans_provider.dart';
 import '../../shared/providers/pro_unlock_provider.dart';
-import '../../shared/providers/run_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
+import '../../shared/widgets/evolio_permission_prompt.dart';
+import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/progress_indicators.dart';
 import '../../shared/widgets/selectors.dart';
-import '../../shared/widgets/smart_athletics_logo.dart';
 import '../../shared/widgets/state_widgets.dart';
-import '../../shared/widgets/stridio_map.dart';
 import '../../shared/widgets/task_card.dart';
 import '../profile/body_profile_sheet.dart';
 import '../tasks/task_form_sheet.dart';
@@ -65,13 +67,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     _checkedNotifPermission = true;
     final prefs = ref.read(preferencesProvider);
     if (!prefs.notificationsEnabled) return;
+    final localPrefs = ref.read(localPreferencesServiceProvider);
     final svc = ref.read(localNotificationServiceProvider);
     final enabled = await svc.arePermissionsEnabled();
-    if (!enabled) {
-      final granted = await svc.requestPermissions();
-      if (granted && mounted) {
-        ref.invalidate(todayTasksProvider);
-      }
+    if (enabled || !mounted) return;
+    if (localPrefs.isPermissionPromptDismissed('notifications_auto')) return;
+    final shouldRequest = await EvolioPermissionPrompt.show(
+      context,
+      kind: EvolioPermissionKind.notifications,
+    );
+    if (!mounted) return;
+    if (!shouldRequest) {
+      await localPrefs.setPermissionPromptDismissed('notifications_auto', true);
+      return;
+    }
+    final granted = await svc.requestPermissions();
+    if (granted && mounted) {
+      ref.invalidate(todayTasksProvider);
     }
   }
 
@@ -87,9 +99,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           );
     } on AppException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      EvolioToast.error(context, e.message);
     }
   }
 
@@ -249,7 +259,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                         Tooltip(
-                          message: 'Smart Athletics',
+                          message: 'EvoPace',
                           child: InkWell(
                             onTap: () {
                               unawaited(
@@ -1137,9 +1147,7 @@ class _DashboardStridioCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        isLive
-                            ? 'SMART ATHLETICS · LIVE'
-                            : 'SMART ATHLETICS',
+                        isLive ? 'EVOPACE · LIVE' : 'EVOPACE',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
                               color: colors.isDark
                                   ? colors.accent

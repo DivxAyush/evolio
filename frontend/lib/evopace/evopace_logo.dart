@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/evolio_colors.dart';
+import '../core/theme/evolio_colors.dart';
 
 class SmartAthleticsLogo extends StatelessWidget {
   const SmartAthleticsLogo({
@@ -84,7 +84,7 @@ class SmartAthleticsLockup extends StatelessWidget {
         SmartAthleticsLogo(size: iconSize, color: iconColor),
         SizedBox(width: iconSize * 0.32),
         Text(
-          'Smart Athletics',
+          'EvoPace',
           style: TextStyle(
             color: textColor,
             fontSize: fontSize,

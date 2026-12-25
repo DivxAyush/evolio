@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/theme/evolio_colors.dart';
-import '../../shared/providers/food_scan_provider.dart';
-import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_header.dart';
-import '../../shared/widgets/app_text_fields.dart';
+import '../core/theme/evolio_colors.dart';
+import '../shared/widgets/app_buttons.dart';
+import '../shared/widgets/app_header.dart';
+import '../shared/widgets/app_text_fields.dart';
+import 'evobite_provider.dart';
 
 class FoodPreviewScreen extends ConsumerStatefulWidget {
   const FoodPreviewScreen({super.key});
@@ -24,7 +24,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
 
   static const _aiSteps = [
     (
-      title: 'Vision AI detecting food items',
+      title: 'EvoBite AI detecting food items',
       subtitle: 'Scanning plate & ingredients',
     ),
     (
@@ -87,7 +87,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
         body: SafeArea(
           child: Center(
             child: PrimaryButton(
-              label: 'Return to Food Scan',
+              label: 'Return to EvoBite AI',
               expand: false,
               padding: const EdgeInsets.symmetric(horizontal: 24),
               onPressed: () => context.pop(),
@@ -102,7 +102,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
         child: Column(
           children: [
             AppHeader(
-              title: isAnalyzing ? 'AI Food Analysis' : 'Preview Photo',
+              title: isAnalyzing ? 'EvoBite AI Analysis' : 'Preview Photo',
               onBack: () {
                 if (isAnalyzing) {
                   ref.read(foodScanProvider.notifier).cancelAnalysis();
@@ -215,7 +215,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                                               ),
                                               const SizedBox(width: 6),
                                               Text(
-                                                'VISION AI SCANNING',
+                                                'EVOBITE AI SCANNING',
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .labelSmall
@@ -341,7 +341,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                                 .contains('limit')) ...[
                           const SizedBox(height: 8),
                           SecondaryButton(
-                            label: 'Upgrade to Pro · 20 Scans/Day (10×)',
+                            label: 'Get Evo Pass · 20 Scans/Day (10×)',
                             icon: LucideIcons.crown,
                             onPressed: () => context.push('/premium'),
                           ),
@@ -358,7 +358,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Analyzed by Vision AI for calorie & macro estimation.',
+                              'Analyzed by EvoBite AI for calorie & macro estimation.',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ),
@@ -366,7 +366,7 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                       ),
                       const SizedBox(height: 14),
                       PrimaryButton(
-                        label: 'Analyze with AI',
+                        label: 'Analyze with EvoBite AI',
                         icon: LucideIcons.sparkles,
                         onPressed: _analyze,
                       ),

@@ -9,8 +9,12 @@ class DioClient {
   DioClient({
     required SecureStorageService secureStorage,
     required void Function() onSessionInvalidated,
+    void Function()? onNetworkOffline,
+    void Function()? onNetworkOnline,
   })  : _secureStorage = secureStorage,
-        _onSessionInvalidated = onSessionInvalidated {
+        _onSessionInvalidated = onSessionInvalidated,
+        _onNetworkOffline = onNetworkOffline,
+        _onNetworkOnline = onNetworkOnline {
     _dio = Dio(
       BaseOptions(
         baseUrl: AppConfig.apiBaseUrl,
@@ -42,7 +46,15 @@ class DioClient {
           }
           handler.next(options);
         },
+        onResponse: (response, handler) {
+          _onNetworkOnline?.call();
+          handler.next(response);
+        },
         onError: (error, handler) async {
+          if (error.type == DioExceptionType.connectionError ||
+              error.error is SocketException) {
+            _onNetworkOffline?.call();
+          }
           final statusCode = error.response?.statusCode;
           final requestOptions = error.requestOptions;
           final path = requestOptions.path;
@@ -79,6 +91,8 @@ class DioClient {
 
   final SecureStorageService _secureStorage;
   final void Function() _onSessionInvalidated;
+  final void Function()? _onNetworkOffline;
+  final void Function()? _onNetworkOnline;
   late final Dio _dio;
   late final Dio _refreshDio;
   Completer<bool>? _refreshCompleter;

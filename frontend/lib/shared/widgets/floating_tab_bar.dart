@@ -21,7 +21,7 @@ class FloatingTabBar extends StatelessWidget {
   static const _items = [
     (icon: LucideIcons.house, label: 'Home'),
     (icon: LucideIcons.listChecks, label: 'Tasks'),
-    (icon: LucideIcons.scanLine, label: 'AI Food Scan'),
+    (icon: LucideIcons.scanLine, label: 'EvoBite AI'),
     (icon: LucideIcons.flame, label: 'Nutrition'),
     (icon: LucideIcons.userRound, label: 'Profile'),
   ];

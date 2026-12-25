@@ -101,7 +101,7 @@ class PaymentConfigStatus {
   final PaymentRequestModel? latestRequest;
 
   String buildUpiUri({required String userEmail}) {
-    final note = Uri.encodeComponent('Evolio Pro 1 Month ($userEmail)');
+    final note = Uri.encodeComponent('Evo Pass 1 Month ($userEmail)');
     final pn = Uri.encodeComponent(payeeName);
     final pa = Uri.encodeComponent(upiVpa);
     return 'upi://pay?pa=$pa&pn=$pn&am=$amountInr&cu=INR&tn=$note';

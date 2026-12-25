@@ -17,6 +17,7 @@ class LocalPreferencesService {
   static const _proCelebratedKeyPrefix = 'evolio_pro_celebrated_key_';
   static const _proActivationKeyPrefix = 'evolio_pro_activation_key_';
   static const _proSeenFeaturesPrefix = 'evolio_pro_seen_features_';
+  static const _permPromptDismissedPrefix = 'evolio_perm_prompt_dismissed_';
 
   ThemeMode getThemeMode() {
     final value = _prefs.getString(_themeKey);
@@ -62,6 +63,13 @@ class LocalPreferencesService {
 
   bool shouldAutoStartAppTour(String userId) =>
       isAppTourPending(userId) && !isAppTourCompleted(userId);
+
+  bool isPermissionPromptDismissed(String key) =>
+      _prefs.getBool('$_permPromptDismissedPrefix$key') ?? false;
+
+  Future<void> setPermissionPromptDismissed(String key, bool dismissed) async {
+    await _prefs.setBool('$_permPromptDismissedPrefix$key', dismissed);
+  }
 
   String? getProCelebratedKey(String userId) =>
       _prefs.getString('$_proCelebratedKeyPrefix$userId');
@@ -176,6 +184,21 @@ class LocalPreferencesService {
       return jsonDecode(raw) as Map<String, dynamic>;
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<void> clearPlanScopedCaches(String? userId) async {
+    await _prefs.remove(_selectedPlanIdKey);
+    if (userId != null) {
+      await _prefs.remove('$_cachedDailyPrefix$userId');
+      await _prefs.remove('evolio_cache_${userId}_all_tasks');
+      final planCacheKeys = _prefs
+          .getKeys()
+          .where((k) => k.startsWith('evolio_cache_${userId}_plans_'))
+          .toList();
+      for (final k in planCacheKeys) {
+        await _prefs.remove(k);
+      }
     }
   }
 

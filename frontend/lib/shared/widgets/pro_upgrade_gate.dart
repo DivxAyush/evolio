@@ -6,161 +6,6 @@ import '../../core/theme/evolio_colors.dart';
 import 'app_bottom_sheet.dart';
 import 'app_buttons.dart';
 
-class ProUpgradeGate extends StatelessWidget {
-  const ProUpgradeGate({
-    super.key,
-    required this.featureTitle,
-    required this.featureSubtitle,
-    required this.icon,
-    this.highlights = const [
-      '10× AI Food Scans (20/day vs 2/day Free)',
-      'Full Nutrition Dashboard & Monthly Insights',
-      'Smart Athletics Photo Flex share cards',
-      'Exclusive PRO crown & app icon badge',
-    ],
-  });
-
-  final String featureTitle;
-  final String featureSubtitle;
-  final IconData icon;
-  final List<String> highlights;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.evolioColors;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: colors.isDark
-                  ? colors.accent.withValues(alpha: 0.28)
-                  : colors.border,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 62,
-                height: 62,
-                decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.16),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: colors.accent.withValues(alpha: 0.45),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  icon,
-                  size: 28,
-                  color: colors.isDark ? colors.accent : colors.primaryText,
-                ),
-              )
-                  .animate()
-                  .scale(
-                    begin: const Offset(0.85, 0.85),
-                    duration: 380.ms,
-                    curve: Curves.easeOutBack,
-                  )
-                  .fadeIn(duration: 280.ms),
-              const SizedBox(height: 14),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colors.accent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(LucideIcons.crown, size: 12, color: colors.accentText),
-                    const SizedBox(width: 5),
-                    Text(
-                      'EVOLIO PRO · ₹1/MO',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: colors.accentText,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                featureTitle,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                featureSubtitle,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: colors.secondaryText,
-                    ),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.elevatedSurface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: colors.border),
-                ),
-                child: Column(
-                  children: highlights
-                      .map(
-                        (item) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              Icon(
-                                LucideIcons.circleCheck,
-                                size: 15,
-                                color: colors.isDark
-                                    ? colors.accent
-                                    : colors.success,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-              const SizedBox(height: 18),
-              PrimaryButton(
-                label: 'Unlock Evolio Pro · ₹1 / month',
-                icon: LucideIcons.crown,
-                onPressed: () => context.push('/premium'),
-              ),
-            ],
-          ),
-        ).animate().fadeIn(duration: 280.ms).slideY(begin: 0.04, end: 0),
-      ),
-    );
-  }
-}
-
 class ProUpgradeSheet {
   ProUpgradeSheet._();
 
@@ -174,10 +19,10 @@ class ProUpgradeSheet {
     return AppBottomSheet.show<void>(
       context: context,
       builder: (ctx) => AppBottomSheet(
-        title: 'Evolio Pro Feature',
+        title: 'Evo Pass Feature',
         maxHeightFactor: 0.54,
         stickyFooter: PrimaryButton(
-          label: 'Activate Pro · ₹1 / month',
+          label: 'Unlock Evo Pass · ₹1 / month',
           icon: LucideIcons.crown,
           onPressed: () {
             Navigator.of(ctx).pop();
@@ -213,7 +58,7 @@ class ProUpgradeSheet {
                         style: Theme.of(ctx).textTheme.titleMedium,
                       ),
                       Text(
-                        'Included with ₹1/month Pro Pass',
+                        'Included with ₹1/month Evo Pass',
                         style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
                               color: colors.secondaryText,
                             ),
@@ -240,7 +85,7 @@ class ProUpgradeSheet {
                 border: Border.all(color: colors.border),
               ),
               child: Text(
-                'Includes 10× AI Food Scans (20/day vs 2/day Free), full Nutrition Dashboard, Smart Athletics Photo Flex cards, and the exclusive PRO crown & app icon.',
+                'Includes 10× EvoBite AI Scans (20/day vs 2/day Free), full Nutrition Dashboard, EvoPace Photo Flex cards, and the exclusive PRO crown & app icon.',
                 style: Theme.of(ctx).textTheme.bodySmall,
               ),
             ),

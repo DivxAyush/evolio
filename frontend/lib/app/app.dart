@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../core/config/app_config.dart';
+import '../core/services/connectivity_service.dart';
 import '../core/services/launch_navigation_service.dart';
 import '../core/theme/app_theme.dart';
 import '../shared/providers/achievements_provider.dart';
@@ -11,8 +13,9 @@ import '../shared/providers/daily_provider.dart';
 import '../shared/providers/membership_provider.dart';
 import '../shared/providers/nutrition_provider.dart';
 import '../shared/providers/plans_provider.dart';
+import '../evopace/evopace_provider.dart';
 import '../shared/providers/pro_unlock_provider.dart';
-import '../shared/providers/run_provider.dart';
+import '../shared/widgets/evolio_toast.dart';
 import '../shared/widgets/pro_welcome_modal.dart';
 import 'app_router.dart';
 
@@ -30,13 +33,17 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
   bool _proSyncInFlight = false;
   DateTime? _lastResumeSyncAt;
   bool _welcomeDialogOpen = false;
-  bool _routerListenerAttached = false;
+  GoRouter? _listeningRouter;
+  VoidCallback? _routerListener;
+  bool _shownInitialOfflineToast = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(connectivityProvider);
       unawaited(
         ref.read(launchNavigationServiceProvider).initializeNativeListener(
               _handleLaunchTarget,
@@ -53,7 +60,73 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
       );
       _reconfigureProPolling();
       _maybeShowProWelcome();
+      _maybeShowInitialOfflineToast();
     });
+  }
+
+  String _currentRoutePath() {
+    final router = _listeningRouter;
+    if (router != null) {
+      return router.routerDelegate.currentConfiguration.uri.path;
+    }
+    return ref.read(appRouterProvider).routerDelegate.currentConfiguration.uri.path;
+  }
+
+  bool _isSplashRoute(String loc) =>
+      loc.isEmpty || loc == '/' || loc == '/splash';
+
+  void _maybeShowInitialOfflineToast() {
+    if (!mounted || _shownInitialOfflineToast) return;
+    final conn = ref.read(connectivityProvider);
+    if (!conn.hasInitialized || conn.isOnline) return;
+    if (_isSplashRoute(_currentRoutePath())) return;
+    final navCtx = rootNavigatorKey.currentContext;
+    if (navCtx == null || !navCtx.mounted) return;
+    _shownInitialOfflineToast = true;
+    EvolioToast.error(navCtx, 'No internet connection');
+  }
+
+  void _onConnectivityTransition(ConnectivityState? prev, ConnectivityState next) {
+    if (!mounted) return;
+    final loc = _currentRoutePath();
+    final navCtx = rootNavigatorKey.currentContext;
+
+    if (!next.isOnline) {
+      if (prev != null && prev.isOnline) {
+        if (!_isSplashRoute(loc) && navCtx != null && navCtx.mounted) {
+          _shownInitialOfflineToast = true;
+          EvolioToast.error(navCtx, 'No internet connection');
+        } else {
+          _shownInitialOfflineToast = false;
+        }
+      } else {
+        _maybeShowInitialOfflineToast();
+      }
+      return;
+    }
+
+    _shownInitialOfflineToast = false;
+    if (prev != null && !prev.isOnline) {
+      if (!_isSplashRoute(loc) && navCtx != null && navCtx.mounted) {
+        EvolioToast.show(navCtx, 'Back online');
+      }
+      _syncAfterReconnect();
+    }
+  }
+
+  void _syncAfterReconnect() {
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) return;
+    if (auth.user?.isAdmin == true) return;
+    unawaited(ref.read(todayTasksProvider.notifier).silentRefresh());
+    unawaited(ref.read(allTasksProvider.notifier).silentRefresh());
+    unawaited(ref.read(calendarProvider.notifier).silentRefresh());
+    if (auth.user?.isProActive == true) {
+      unawaited(ref.read(nutritionTodayProvider.notifier).silentRefresh());
+      unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
+    }
+    unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
+    unawaited(_syncProStatusSilently());
   }
 
   void _handleLaunchTarget(LaunchTarget? target) {
@@ -108,6 +181,7 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
 
   Future<void> _syncProStatusSilently() async {
     if (!mounted || _proSyncInFlight) return;
+    if (!ref.read(connectivityProvider).isOnline) return;
     final auth = ref.read(authProvider);
     if (auth.status != AuthStatus.authenticated ||
         auth.user == null ||
@@ -176,6 +250,11 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
   @override
   void dispose() {
     _stopProPolling();
+    if (_listeningRouter != null && _routerListener != null) {
+      _listeningRouter!.routerDelegate.removeListener(_routerListener!);
+    }
+    _routerListener = null;
+    _listeningRouter = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -228,14 +307,26 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     final themeMode = ref.watch(themeProvider);
     final router = ref.watch(appRouterProvider);
 
-    if (!_routerListenerAttached) {
-      _routerListenerAttached = true;
-      router.routerDelegate.addListener(() {
+    if (_listeningRouter != router) {
+      if (_listeningRouter != null && _routerListener != null) {
+        _listeningRouter!.routerDelegate.removeListener(_routerListener!);
+      }
+      _listeningRouter = router;
+      _routerListener = () {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _maybeShowProWelcome();
+          if (!mounted) return;
+          _maybeShowProWelcome();
+          _maybeShowInitialOfflineToast();
         });
-      });
+      };
+      router.routerDelegate.addListener(_routerListener!);
     }
+
+    ref.listen<ConnectivityState>(connectivityProvider, (prev, next) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _onConnectivityTransition(prev, next);
+      });
+    });
 
     ref.listen<AuthState>(authProvider, (prev, next) {
       _reconfigureProPolling();

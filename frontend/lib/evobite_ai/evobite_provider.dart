@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/errors/app_exception.dart';
-import '../../core/utils/image_utils.dart';
-import '../models/food_analysis_model.dart';
-import 'auth_provider.dart';
-import 'core_providers.dart';
+import '../core/errors/app_exception.dart';
+import '../core/utils/image_utils.dart';
+import '../shared/providers/auth_provider.dart';
+import '../shared/providers/core_providers.dart';
+import 'evobite_model.dart';
 
 class AiQuotaStatus {
   const AiQuotaStatus({
@@ -129,7 +129,7 @@ class FoodScanNotifier extends Notifier<FoodScanState> {
         '/food/analyze',
         file: compressed,
         cancelToken: _cancelToken,
-        receiveTimeout: const Duration(seconds: 75),
+        receiveTimeout: const Duration(seconds: 40),
       );
       final result = FoodAnalysisResult.fromJson(data);
       ref.invalidate(aiQuotaProvider);

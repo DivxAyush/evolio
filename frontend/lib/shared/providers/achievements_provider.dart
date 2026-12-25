@@ -5,25 +5,6 @@ import 'auth_provider.dart';
 import 'core_providers.dart';
 import 'plans_provider.dart';
 
-class CalendarQuery {
-  const CalendarQuery({required this.year, required this.month, this.planId});
-
-  final int year;
-  final int month;
-  final String? planId;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is CalendarQuery &&
-          year == other.year &&
-          month == other.month &&
-          planId == other.planId;
-
-  @override
-  int get hashCode => Object.hash(year, month, planId);
-}
-
 final achievementSelectedMonthProvider = StateProvider<DateTime>((ref) {
   final now = DateTime.now();
   return DateTime(now.year, now.month, 1);

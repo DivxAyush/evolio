@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import '../../core/theme/evolio_colors.dart';
-import '../models/run_model.dart';
+import '../core/theme/evolio_colors.dart';
+import 'evopace_model.dart';
 
 class StridioRouteMap extends StatefulWidget {
   const StridioRouteMap({

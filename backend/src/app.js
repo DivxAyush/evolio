@@ -53,7 +53,7 @@ function renderBrowserStatusHtml({ dbReady, uptimeSeconds }) {
   <main class="card">
     <span class="pill"><span class="dot"></span>Operational</span>
     <h1>Evolio by Trivon</h1>
-    <p>Production REST API for daily routines, AI nutrition scans, Smart Athletics tracking, and Evolio Pro.</p>
+    <p>Production REST API for daily routines, EvoBite AI scans, EvoPace run tracking, and Evo Pass.</p>
     <div class="meta">
       <div class="row"><span class="label">Database</span><span class="val">${dbBadge}</span></div>
       <div class="row"><span class="label">Uptime</span><span class="val">${uptimeSeconds}s</span></div>

@@ -12,6 +12,8 @@ import '../../shared/providers/plans_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evolio_permission_prompt.dart';
+import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/reminder_widgets.dart';
 import '../../shared/widgets/selectors.dart';
 
@@ -168,6 +170,18 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
     );
   }
 
+  Future<bool> _ensureReminderPermission() async {
+    final svc = ref.read(localNotificationServiceProvider);
+    if (await svc.arePermissionsEnabled()) return true;
+    if (!mounted) return false;
+    final shouldRequest = await EvolioPermissionPrompt.show(
+      context,
+      kind: EvolioPermissionKind.notifications,
+    );
+    if (!shouldRequest || !mounted) return false;
+    return svc.requestPermissions();
+  }
+
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     setState(() {
@@ -226,7 +240,7 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
       if (_reminderEnabled && _reminderTime != null) {
         try {
           final svc = ref.read(localNotificationServiceProvider);
-          await svc.requestPermissions();
+          await _ensureReminderPermission();
           final prefs = ref.read(preferencesProvider);
           if (prefs.notificationsEnabled && prefs.taskRemindersEnabled) {
             final now = DateTime.now();
@@ -248,11 +262,7 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
 
       if (!mounted) return;
       if (takesEffectTomorrow) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Task updated. Content changes take effect tomorrow.'),
-          ),
-        );
+        EvolioToast.show(context, 'Updated — changes start tomorrow');
       }
       Navigator.of(context).pop(savedTask);
     } on ValidationAppException catch (e) {
@@ -461,9 +471,7 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
               onChanged: (v) async {
                 setState(() => _reminderEnabled = v);
                 if (v) {
-                  await ref
-                      .read(localNotificationServiceProvider)
-                      .requestPermissions();
+                  await _ensureReminderPermission();
                 }
               },
             ),

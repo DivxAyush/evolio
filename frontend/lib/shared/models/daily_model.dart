@@ -1,4 +1,4 @@
-import 'run_model.dart';
+import '../../evopace/evopace_model.dart';
 import 'task_model.dart';
 
 class WeeklyStripDay {

@@ -11,9 +11,14 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
@@ -36,6 +41,8 @@ class MainActivity : FlutterActivity() {
         private const val NAV_CHANNEL = "com.trivon.evolio/navigation"
         private const val ICON_CHANNEL = "com.trivon.evolio/app_icon"
         private const val PAYMENTS_CHANNEL = "com.trivon.evolio/payments"
+        private const val CONNECTIVITY_CHANNEL = "com.trivon.evolio/connectivity"
+        private const val CONNECTIVITY_EVENT_CHANNEL = "com.trivon.evolio/connectivity_events"
         private const val REQ_LOCATION_PERM = 9031
         private const val REQ_BG_LOCATION_PERM = 9032
     }
@@ -46,6 +53,11 @@ class MainActivity : FlutterActivity() {
     private var navChannel: MethodChannel? = null
     private var pendingProIconState: Boolean? = null
     private var bypassNextStopIconSwap: Boolean = false
+    private var connectivitySink: EventChannel.EventSink? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val connectivityHandler = Handler(Looper.getMainLooper())
+    private var offlineDebounceRunnable: Runnable? = null
+    private var lastReportedOnline: Boolean? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -73,6 +85,9 @@ class MainActivity : FlutterActivity() {
                     }
                     "requestLocationPermissions" -> {
                         requestForegroundThenBackground(result)
+                    }
+                    "checkCameraPermission" -> {
+                        result.success(hasPermission(Manifest.permission.CAMERA))
                     }
                     "requestIgnoreBatteryOptimization" -> {
                         requestBatteryExemption()
@@ -143,7 +158,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "saveImageToGallery" -> {
                         val bytes = call.argument<ByteArray>("bytes")
-                        val fileName = call.argument<String>("fileName") ?: "smart_athletics_${System.currentTimeMillis()}.png"
+                        val fileName = call.argument<String>("fileName") ?: "evopace_${System.currentTimeMillis()}.png"
                         if (bytes == null) {
                             result.error("INVALID_ARGS", "Missing image bytes", null)
                         } else {
@@ -154,7 +169,7 @@ class MainActivity : FlutterActivity() {
                     "shareRunCard" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         val target = call.argument<String>("target") ?: "system"
-                        val fileName = call.argument<String>("fileName") ?: "smart_athletics_flex.png"
+                        val fileName = call.argument<String>("fileName") ?: "evopace_flex.png"
                         if (bytes == null) {
                             result.error("INVALID_ARGS", "Missing image bytes", null)
                         } else {
@@ -242,6 +257,28 @@ class MainActivity : FlutterActivity() {
                 override fun onCancel(arguments: Any?) {
                     eventSink = null
                     unregisterReceiverIfNeeded()
+                }
+            })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONNECTIVITY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isOnline" -> result.success(isNetworkOnline())
+                    else -> result.notImplemented()
+                }
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, CONNECTIVITY_EVENT_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    connectivitySink = events
+                    registerConnectivityCallback()
+                    dispatchConnectivity(isNetworkOnline(), immediate = true)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    unregisterConnectivityCallback()
+                    connectivitySink = null
                 }
             })
     }
@@ -501,7 +538,7 @@ class MainActivity : FlutterActivity() {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Smart Athletics")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/EvoPace")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -515,7 +552,7 @@ class MainActivity : FlutterActivity() {
                 true
             } else {
                 val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-                val folder = File(pictures, "Smart Athletics").apply { mkdirs() }
+                val folder = File(pictures, "EvoPace").apply { mkdirs() }
                 val file = File(folder, fileName)
                 FileOutputStream(file).use { it.write(bytes) }
                 MediaStore.Images.Media.insertImage(contentResolver, file.absolutePath, fileName, null)
@@ -563,7 +600,7 @@ class MainActivity : FlutterActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(shareIntent, "Share Smart Athletics Result"))
+        startActivity(Intent.createChooser(shareIntent, "Share EvoPace Result"))
         return "chooser"
     }
 
@@ -692,7 +729,87 @@ class MainActivity : FlutterActivity() {
         snapshotReceiver = null
     }
 
+    private fun isNetworkOnline(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            val validated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            } else {
+                true
+            }
+            hasInternet && validated
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun dispatchConnectivity(online: Boolean, immediate: Boolean = false) {
+        connectivityHandler.post {
+            offlineDebounceRunnable?.let { connectivityHandler.removeCallbacks(it) }
+            offlineDebounceRunnable = null
+
+            if (online || immediate) {
+                if (lastReportedOnline != online) {
+                    lastReportedOnline = online
+                    connectivitySink?.success(online)
+                }
+                return@post
+            }
+
+            val runnable = Runnable {
+                offlineDebounceRunnable = null
+                val stillOffline = !isNetworkOnline()
+                if (stillOffline && lastReportedOnline != false) {
+                    lastReportedOnline = false
+                    connectivitySink?.success(false)
+                }
+            }
+            offlineDebounceRunnable = runnable
+            connectivityHandler.postDelayed(runnable, 700L)
+        }
+    }
+
+    private fun registerConnectivityCallback() {
+        if (networkCallback != null) return
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                dispatchConnectivity(isNetworkOnline())
+            }
+
+            override fun onLost(network: Network) {
+                dispatchConnectivity(isNetworkOnline())
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                dispatchConnectivity(isNetworkOnline())
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        } catch (_: Exception) {}
+    }
+
+    private fun unregisterConnectivityCallback() {
+        connectivityHandler.removeCallbacksAndMessages(null)
+        offlineDebounceRunnable = null
+        val cb = networkCallback ?: return
+        networkCallback = null
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            cm?.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {}
+    }
+
     override fun onDestroy() {
+        unregisterConnectivityCallback()
         unregisterReceiverIfNeeded()
         super.onDestroy()
     }

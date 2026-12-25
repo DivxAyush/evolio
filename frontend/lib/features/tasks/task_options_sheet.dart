@@ -7,6 +7,7 @@ import '../../shared/models/task_model.dart';
 import '../../shared/providers/daily_provider.dart';
 import '../../shared/providers/plans_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
+import '../../shared/widgets/evolio_toast.dart';
 import 'task_form_sheet.dart';
 
 class TaskOptionsSheet {
@@ -50,9 +51,7 @@ class TaskOptionsSheet {
                         );
                   } on AppException catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(e.message)),
-                      );
+                      EvolioToast.error(context, e.message);
                     }
                   }
                 },
@@ -98,9 +97,7 @@ class TaskOptionsSheet {
                       } on AppException catch (e) {
                         if (confirmCtx.mounted) Navigator.of(confirmCtx).pop();
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(e.message)),
-                          );
+                          EvolioToast.error(context, e.message);
                         }
                       }
                     },

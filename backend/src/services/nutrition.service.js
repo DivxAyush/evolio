@@ -249,6 +249,9 @@ export const nutritionService = {
     if (!deleted) {
       throw new NotFoundError('Food log not found.');
     }
+    if (deleted.mediaId) {
+      await mediaService.deleteMediaIfUnreferenced(deleted.mediaId, userId).catch(() => {});
+    }
     return { id: logId, deleted: true };
   },
 

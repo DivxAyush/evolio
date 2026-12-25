@@ -2,19 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/theme/evolio_colors.dart';
-import '../../core/utils/date_utils.dart';
-import '../../shared/models/run_model.dart';
-import '../../shared/providers/pro_unlock_provider.dart';
-import '../../shared/providers/run_provider.dart';
-import '../../shared/widgets/app_bottom_sheet.dart';
-import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_header.dart';
-import '../../shared/widgets/pro_upgrade_gate.dart';
-import '../../shared/widgets/smart_athletics_logo.dart';
-import '../../shared/widgets/state_widgets.dart';
-import '../../shared/widgets/stridio_map.dart';
-import 'run_share_card_screen.dart';
+import '../core/theme/evolio_colors.dart';
+import '../core/utils/date_utils.dart';
+import '../shared/providers/pro_unlock_provider.dart';
+import '../shared/widgets/app_bottom_sheet.dart';
+import '../shared/widgets/app_buttons.dart';
+import '../shared/widgets/app_header.dart';
+import '../shared/widgets/pro_upgrade_gate.dart';
+import '../shared/widgets/state_widgets.dart';
+import 'evopace_logo.dart';
+import 'evopace_map.dart';
+import 'evopace_model.dart';
+import 'evopace_provider.dart';
+import 'evopace_share_card_screen.dart';
 
 class StridioCalendarScreen extends ConsumerWidget {
   const StridioCalendarScreen({super.key});
@@ -55,7 +55,7 @@ class StridioCalendarScreen extends ConsumerWidget {
         child: Column(
           children: [
             AppHeader(
-              title: 'Smart Athletics',
+              title: 'EvoPace',
               onBack: () => context.pop(),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -444,7 +444,7 @@ class _RunDayDetailsSheet extends ConsumerWidget {
               icon: LucideIcons.footprints,
               title: 'No runs on this date',
               description:
-                  'Start a Smart Athletics run to see routes and stats here.',
+                  'Start an EvoPace run to see routes and stats here.',
             );
           }
 

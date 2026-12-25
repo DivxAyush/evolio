@@ -1,13 +1,17 @@
 import { Achievement } from '../models/Achievement.js';
+import { AiUsage } from '../models/AiUsage.js';
 import { DailyTask } from '../models/DailyTask.js';
 import { FoodLog } from '../models/FoodLog.js';
+import { PaymentRequest } from '../models/PaymentRequest.js';
 import { Run } from '../models/Run.js';
+import { SupportMessage } from '../models/SupportMessage.js';
 import { Task } from '../models/Task.js';
 import { TaskVersion } from '../models/TaskVersion.js';
 import { planRepository } from '../repositories/plan.repository.js';
 import { refreshTokenRepository, userRepository } from '../repositories/user.repository.js';
 import { NotFoundError, UnauthorizedError } from '../utils/errors.js';
 import { serializeUser, verifyUserPassword } from './auth.service.js';
+import { encryptPassword } from '../utils/password-crypto.js';
 import { mediaService } from './media.service.js';
 
 export const userService = {
@@ -97,7 +101,9 @@ export const userService = {
     const user = await userRepository.findById(userId);
     if (!user) throw new NotFoundError('User not found.');
 
-    await userRepository.updateById(userId, { $set: { passwordHash: newPassword } });
+    await userRepository.updateById(userId, {
+      $set: { passwordHash: encryptPassword(newPassword) },
+    });
     await refreshTokenRepository.revokeAllForUser(userId);
   },
 
@@ -113,9 +119,12 @@ export const userService = {
     await mediaService.deleteAllUserMedia(userId);
     await Promise.all([
       Achievement.deleteMany({ userId }),
+      AiUsage.deleteMany({ scope: 'USER', userId }),
       DailyTask.deleteMany({ userId }),
       FoodLog.deleteMany({ userId }),
+      PaymentRequest.deleteMany({ userId }),
       Run.deleteMany({ userId }),
+      SupportMessage.deleteMany({ userId }),
       TaskVersion.deleteMany({ userId }),
       Task.deleteMany({ userId }),
       planRepository.deleteAllForUser(userId),

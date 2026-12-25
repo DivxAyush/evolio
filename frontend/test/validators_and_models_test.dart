@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/utils/date_utils.dart';
 import 'package:evolio/core/validators/form_validators.dart';
-import 'package:evolio/shared/models/food_analysis_model.dart';
+import 'package:evolio/evobite_ai/evobite_model.dart';
 
 void main() {
   group('FormValidators', () {

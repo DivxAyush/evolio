@@ -12,6 +12,7 @@ import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/state_widgets.dart';
 
@@ -51,25 +52,25 @@ class AdminUserDetailScreen extends ConsumerWidget {
     bool grant,
   ) async {
     final title = !grant
-        ? 'Revoke Evolio Pro?'
+        ? 'Revoke Evo Pass?'
         : user.isPro
-            ? 'Extend Evolio Pro (+30 days)?'
-            : 'Activate Free Pro (30 days)?';
+            ? 'Extend Evo Pass (+30 days)?'
+            : 'Activate Free Evo Pass (30 days)?';
     final message = !grant
-        ? 'Remove Pro membership from ${user.fullName} (${user.email}) immediately?'
+        ? 'Remove Evo Pass from ${user.fullName} (${user.email}) immediately?'
         : user.isPro
-            ? 'Extend Pro membership for ${user.fullName} by 30 more days?'
-            : 'Grant 30 days of free Evolio Pro to ${user.fullName} (${user.email})?';
+            ? 'Extend Evo Pass for ${user.fullName} by 30 more days?'
+            : 'Grant 30 days of free Evo Pass to ${user.fullName} (${user.email})?';
 
     final confirmed = await confirmAdminProAction(
       context,
       title: title,
       message: message,
       confirmLabel: !grant
-          ? 'Revoke Pro'
+          ? 'Revoke Pass'
           : user.isPro
               ? 'Confirm Extend'
-              : 'Activate Pro',
+              : 'Activate Pass',
       destructive: !grant,
     );
     if (!confirmed || !context.mounted) return;
@@ -80,21 +81,17 @@ class AdminUserDetailScreen extends ConsumerWidget {
             grant: grant,
           );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            !grant
-                ? 'Pro revoked for ${user.fullName}'
-                : user.isPro
-                    ? 'Extended Pro by 30 days for ${user.fullName}'
-                    : 'Activated 30-day Pro for ${user.fullName}',
-          ),
-        ),
+      EvolioToast.show(
+        context,
+        !grant
+            ? 'Pro revoked for ${user.fullName}'
+            : user.isPro
+                ? 'Extended Pro by 30 days for ${user.fullName}'
+                : 'Activated 30-day Pro for ${user.fullName}',
       );
     } on AppException catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        EvolioToast.error(context, e.message);
       }
     }
   }
@@ -108,10 +105,10 @@ class AdminUserDetailScreen extends ConsumerWidget {
     if (action == 'APPROVE') {
       final confirmed = await confirmAdminProAction(
         context,
-        title: 'Approve Payment & Activate Pro?',
+        title: 'Approve Payment & Activate Evo Pass?',
         message:
-            'Confirm UTR ${payment.utr} (₹${payment.amountInr}) and activate 1-month Evolio Pro for ${payment.user?.fullName ?? 'this user'}?',
-        confirmLabel: 'Go Pro',
+            'Confirm UTR ${payment.utr} (₹${payment.amountInr}) and activate 1-month Evo Pass for ${payment.user?.fullName ?? 'this user'}?',
+        confirmLabel: 'Evo Pass',
       );
       if (!confirmed || !context.mounted) return;
 
@@ -121,9 +118,7 @@ class AdminUserDetailScreen extends ConsumerWidget {
             userId: userId,
           );
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Payment approved & Pro activated!')),
-        );
+        EvolioToast.show(context, 'Payment approved & Pro activated!');
       }
       return;
     }
@@ -148,15 +143,25 @@ class AdminUserDetailScreen extends ConsumerWidget {
         ),
       ),
     );
-    if (ok == true && context.mounted) {
-      await ref.read(adminActionsProvider).reviewPayment(
-            paymentId: payment.id,
-            action: 'REJECT',
-            rejectionReason: reasonCtrl.text,
-            userId: userId,
-          );
+    try {
+      if (ok == true && context.mounted) {
+        await ref.read(adminActionsProvider).reviewPayment(
+              paymentId: payment.id,
+              action: 'REJECT',
+              rejectionReason: reasonCtrl.text,
+              userId: userId,
+            );
+        if (context.mounted) {
+          EvolioToast.show(context, 'Payment rejected.');
+        }
+      }
+    } on AppException catch (e) {
+      if (context.mounted) {
+        EvolioToast.error(context, e.message);
+      }
+    } finally {
+      reasonCtrl.dispose();
     }
-    reasonCtrl.dispose();
   }
 
   Future<void> _replySupport(
@@ -207,15 +212,25 @@ class AdminUserDetailScreen extends ConsumerWidget {
         ),
       ),
     );
-    if (ok == true && replyCtrl.text.trim().isNotEmpty && context.mounted) {
-      await ref.read(adminActionsProvider).replySupportMessage(
-            messageId: msg.id,
-            adminReply: replyCtrl.text,
-            status: status,
-            userId: userId,
-          );
+    try {
+      if (ok == true && replyCtrl.text.trim().isNotEmpty && context.mounted) {
+        await ref.read(adminActionsProvider).replySupportMessage(
+              messageId: msg.id,
+              adminReply: replyCtrl.text,
+              status: status,
+              userId: userId,
+            );
+        if (context.mounted) {
+          EvolioToast.show(context, 'Reply sent to user.');
+        }
+      }
+    } on AppException catch (e) {
+      if (context.mounted) {
+        EvolioToast.error(context, e.message);
+      }
+    } finally {
+      replyCtrl.dispose();
     }
-    replyCtrl.dispose();
   }
 
   @override
@@ -361,11 +376,9 @@ class AdminUserDetailScreen extends ConsumerWidget {
                                         ClipboardData(text: u.password),
                                       );
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                            content: Text('Password copied'),
-                                          ),
+                                        EvolioToast.show(
+                                          context,
+                                          'Password copied',
                                         );
                                       }
                                     },
@@ -459,13 +472,13 @@ class AdminUserDetailScreen extends ConsumerWidget {
                               icon: LucideIcons.circleCheck,
                             ),
                             _UserMetricTile(
-                              label: 'AI Scans Today',
+                              label: 'EvoBite AI Today',
                               value: '${t.aiScansToday}/${t.aiDailyLimit}',
                               sub: '${t.aiTotalScans} total lifetime scans',
                               icon: LucideIcons.scanLine,
                             ),
                             _UserMetricTile(
-                              label: 'Smart Athletics',
+                              label: 'EvoPace',
                               value: '${t.runsCount} runs',
                               sub: '$totalKm km · ${t.totalRunCalories} kcal',
                               icon: LucideIcons.footprints,
@@ -551,7 +564,7 @@ class AdminUserDetailScreen extends ConsumerWidget {
                                         Expanded(
                                           flex: 2,
                                           child: PrimaryButton(
-                                            label: 'Go Pro',
+                                            label: 'Evo Pass',
                                             icon: LucideIcons.crown,
                                             height: 40,
                                             onPressed: () => _reviewPayment(

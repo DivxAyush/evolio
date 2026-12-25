@@ -9,6 +9,7 @@ import {
   MEDIA_PURPOSES,
 } from '../constants/index.js';
 import { DailyTask } from '../models/DailyTask.js';
+import { FoodLog } from '../models/FoodLog.js';
 import { Media } from '../models/Media.js';
 import { Plan } from '../models/Plan.js';
 import { TaskVersion } from '../models/TaskVersion.js';
@@ -253,13 +254,14 @@ export const mediaService = {
   },
 
   async countMediaReferences(mediaId) {
-    const [usersCount, plansCount, versionsCount, snapshotsCount] = await Promise.all([
+    const [usersCount, plansCount, versionsCount, snapshotsCount, foodLogsCount] = await Promise.all([
       User.countDocuments({ profileMediaId: mediaId }),
       Plan.countDocuments({ coverMediaId: mediaId }),
       TaskVersion.countDocuments({ mediaId }),
       DailyTask.countDocuments({ 'taskSnapshot.mediaId': mediaId }),
+      FoodLog.countDocuments({ mediaId }),
     ]);
-    return usersCount + plansCount + versionsCount + snapshotsCount;
+    return usersCount + plansCount + versionsCount + snapshotsCount + foodLogsCount;
   },
 
   async deleteMediaIfUnreferenced(mediaId, userId) {
@@ -292,8 +294,7 @@ export const mediaService = {
       }
     }
 
-    media.lifecycleStatus = MEDIA_LIFECYCLE.DELETED;
-    await media.save();
+    await Media.deleteOne({ _id: media._id }).exec();
     return { deleted: true };
   },
 

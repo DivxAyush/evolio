@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
-import '../models/food_analysis_model.dart';
+import '../../evobite_ai/evobite_model.dart';
 
 class NutritionCard extends StatelessWidget {
   const NutritionCard({
