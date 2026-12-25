@@ -4,6 +4,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
+import vercelHandler from '../api/index.js';
 import { env } from '../src/config/env.js';
 import { User } from '../src/models/User.js';
 import { authService } from '../src/services/auth.service.js';
@@ -168,5 +169,23 @@ describe('Express REST API Integration', () => {
 
     assert.equal(res.status, 400);
     assert.equal(res.body.code, 'VALIDATION_ERROR');
+  });
+
+  it('dispatches Express routes through Vercel serverless handler', async () => {
+    const prevMongo = env.MONGODB_URI;
+    env.MONGODB_URI = 'mongodb://127.0.0.1:27017/evolio_test';
+    mock.method(mongoose, 'connect', async () => mongoose.connection);
+    mock.method(authService, 'ensureAdminUser', async () => null);
+
+    try {
+      const res = await request((req, res) => vercelHandler(req, res)).get(
+        '/api/v1/health'
+      );
+      assert.equal(res.status, 200);
+      assert.equal(res.body.success, true);
+      assert.equal(res.body.data.service, 'evolio-backend');
+    } finally {
+      env.MONGODB_URI = prevMongo;
+    }
   });
 });

@@ -2,19 +2,47 @@ import mongoose from 'mongoose';
 import { env } from './env.js';
 import { logger } from '../utils/logger.js';
 
+const globalCache = (globalThis.__evolioMongoose ??= {
+  promise: null,
+  uri: null,
+});
+
 export async function connectDatabase(uri = env.MONGODB_URI) {
   if (!uri) {
     throw new Error('MONGODB_URI is required to connect to MongoDB.');
   }
+
+  if (mongoose.connection.readyState === 1 && globalCache.uri === uri) {
+    return mongoose.connection;
+  }
+
+  if (globalCache.promise && globalCache.uri === uri) {
+    return globalCache.promise;
+  }
+
   mongoose.set('strictQuery', true);
-  await mongoose.connect(uri, {
-    autoIndex: env.NODE_ENV !== 'production',
-  });
-  logger.info('MongoDB connected', { host: mongoose.connection.host });
-  return mongoose.connection;
+  globalCache.uri = uri;
+  globalCache.promise = mongoose
+    .connect(uri, {
+      autoIndex: env.NODE_ENV !== 'production',
+      serverSelectionTimeoutMS: 8000,
+      maxPoolSize: 10,
+    })
+    .then(() => {
+      logger.info('MongoDB connected', { host: mongoose.connection.host });
+      return mongoose.connection;
+    })
+    .catch((err) => {
+      globalCache.promise = null;
+      throw err;
+    });
+
+  return globalCache.promise;
 }
 
 export async function disconnectDatabase() {
+  globalCache.promise = null;
+  globalCache.uri = null;
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
     logger.info('MongoDB disconnected');
