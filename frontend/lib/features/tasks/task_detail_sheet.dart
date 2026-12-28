@@ -131,7 +131,9 @@ class _TaskDetailSheetState extends ConsumerState<TaskDetailSheet> {
       if (parentCtx.mounted) {
         await TaskFormSheet.show(
           parentCtx,
-          planId: widget.planId.isNotEmpty ? widget.planId : task.planId,
+          planId: widget.planId.isNotEmpty
+              ? widget.planId
+              : (task?.planId ?? ''),
           existing: task,
         );
       }

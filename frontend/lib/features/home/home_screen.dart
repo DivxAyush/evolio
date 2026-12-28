@@ -790,6 +790,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
   }
+
+  List<WeeklyStripDay> _mergePendingIntoWeeklyStrip(
+    List<WeeklyStripDay> days,
+    String? userId,
+  ) {
+    if (userId == null) return days;
+    final pending = ref.read(runRepositoryProvider).getPendingRuns(userId);
+    if (pending.isEmpty) return days;
+    final extraByDate = <String, int>{};
+    for (final r in pending) {
+      extraByDate[r.localDate] =
+          (extraByDate[r.localDate] ?? 0) + r.distanceMeters.round();
+    }
+    return days.map((d) {
+      final extra = extraByDate[d.localDate] ?? 0;
+      if (extra == 0) return d;
+      return WeeklyStripDay(
+        localDate: d.localDate,
+        weekdayShort: d.weekdayShort,
+        dayNumber: d.dayNumber,
+        status: d.status,
+        isToday: d.isToday,
+        isFuture: d.isFuture,
+        runDistanceMeters: d.runDistanceMeters + extra,
+      );
+    }).toList();
+  }
 }
 
 class _MissedTasksBanner extends StatelessWidget {
@@ -856,32 +883,6 @@ class _MissedTasksBanner extends StatelessWidget {
         ),
       ),
     );
-  }
-  List<WeeklyStripDay> _mergePendingIntoWeeklyStrip(
-    List<WeeklyStripDay> days,
-    String? userId,
-  ) {
-    if (userId == null) return days;
-    final pending = ref.read(runRepositoryProvider).getPendingRuns(userId);
-    if (pending.isEmpty) return days;
-    final extraByDate = <String, int>{};
-    for (final r in pending) {
-      extraByDate[r.localDate] =
-          (extraByDate[r.localDate] ?? 0) + r.distanceMeters;
-    }
-    return days.map((d) {
-      final extra = extraByDate[d.localDate] ?? 0;
-      if (extra == 0) return d;
-      return WeeklyStripDay(
-        localDate: d.localDate,
-        weekdayShort: d.weekdayShort,
-        dayNumber: d.dayNumber,
-        status: d.status,
-        isToday: d.isToday,
-        isFuture: d.isFuture,
-        runDistanceMeters: d.runDistanceMeters + extra,
-      );
-    }).toList();
   }
 }
 

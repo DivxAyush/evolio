@@ -10,6 +10,8 @@ class AppTextField extends StatelessWidget {
     required this.label,
     required this.controller,
     this.hintText,
+    this.hint,
+    this.autofocus = false,
     this.validator,
     this.errorText,
     this.keyboardType,
@@ -25,6 +27,8 @@ class AppTextField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
   final String? hintText;
+  final String? hint;
+  final bool autofocus;
   final String? Function(String?)? validator;
   final String? errorText;
   final TextInputType? keyboardType;
@@ -52,6 +56,7 @@ class AppTextField extends StatelessWidget {
         const SizedBox(height: 6),
         TextFormField(
           controller: controller,
+          autofocus: autofocus,
           validator: validator,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
@@ -65,7 +70,7 @@ class AppTextField extends StatelessWidget {
                 color: colors.primaryText,
               ),
           decoration: InputDecoration(
-            hintText: hintText,
+            hintText: hintText ?? hint,
             errorText: errorText,
             counterText: '',
             suffixIcon: suffixIcon,
