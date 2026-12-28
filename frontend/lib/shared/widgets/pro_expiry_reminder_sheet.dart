@@ -23,7 +23,7 @@ class ProExpiryReminderSheet extends StatelessWidget {
     BuildContext context, {
     required int daysLeft,
     required DateTime expiresAt,
-    int amountInr = 1,
+    int amountInr = 30,
     int durationDays = 30,
   }) async {
     final result = await AppBottomSheet.show<bool>(

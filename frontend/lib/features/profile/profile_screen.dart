@@ -406,7 +406,7 @@ class ProfileScreen extends ConsumerWidget {
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
-                                      '₹1/mo',
+                                      '₹30/mo',
                                       style: Theme.of(context)
                                           .textTheme
                                           .labelSmall

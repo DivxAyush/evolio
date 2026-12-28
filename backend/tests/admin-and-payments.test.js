@@ -112,7 +112,7 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
     mock.method(paymentService, 'submitUpiRequest', async (_uid, payload) => ({
       id: new mongoose.Types.ObjectId().toString(),
       userId,
-      amountInr: 1,
+      amountInr: 30,
       durationDays: 30,
       utr: payload.utr,
       paymentApp: payload.paymentApp,
@@ -138,7 +138,7 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
     const okMsg = await request(app)
       .post('/api/v1/support/messages')
       .set('Authorization', makeAuthHeader(userId))
-      .send({ subject: 'Payment help', message: 'Sent ₹1 via PhonePe.' });
+      .send({ subject: 'Payment help', message: 'Sent ₹30 via PhonePe.' });
     assert.equal(okMsg.status, 201);
     assert.equal(okMsg.body.data.supportMessage.status, 'OPEN');
   });
@@ -367,7 +367,7 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
               email: 'ayush@example.com',
               proExpiresAt: null,
             },
-            amountInr: 1,
+            amountInr: 30,
             durationDays: 30,
             utr: '435612987412',
             paymentApp: 'GPAY',

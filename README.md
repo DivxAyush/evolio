@@ -71,9 +71,9 @@ Most people juggle four separate apps just to stay consistent — one for habits
 
 ---
 
-## Free Experience vs. Evo Pass (`₹1 / month`)
+## Free Experience vs. Evo Pass (`₹30 / month`)
 
-| Experience | Free | Evo Pass (`₹1/mo`) |
+| Experience | Free | Evo Pass (`₹30/mo`) |
 | --- | :---: | :---: |
 | Daily Food & Habit Tasks + Reminders | Included | Included |
 | Personal Plans & Consistency Streak Calendar | Included | Included |

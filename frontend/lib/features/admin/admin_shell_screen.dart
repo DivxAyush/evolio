@@ -386,7 +386,7 @@ class _AdminDashboardTab extends ConsumerWidget {
                     child: _AdminStatTile(
                       label: 'Active Pro',
                       value: '${s.proUsers}',
-                      subtitle: '₹1/mo members',
+                      subtitle: '₹30/mo members',
                       customIcon: EvoPassLogo(
                         size: 16,
                         color: colors.isDark ? colors.accent : colors.success,

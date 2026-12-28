@@ -108,7 +108,7 @@ void main() {
     expect(find.text('14'), findsOneWidget);
   });
 
-  testWidgets('MembershipScreen displays ₹1/month Pro features cleanly',
+  testWidgets('MembershipScreen displays ₹30/month Pro features cleanly',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
@@ -122,10 +122,10 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('₹1'), findsOneWidget);
+    expect(find.text('₹30'), findsOneWidget);
     expect(find.text('EvoBite AI · 10× Limit'), findsOneWidget);
     expect(find.text('Nutrition Dashboard'), findsOneWidget);
-    expect(find.text('EvoPace Photo Flex'), findsOneWidget);
+    expect(find.text('EvoPace Photo & Video Flex'), findsOneWidget);
   });
 
   test('StridioFormat & RunSummaryModel parse and format metrics accurately', () {
@@ -249,13 +249,13 @@ void main() {
     const cfg = PaymentConfigStatus(
       upiVpa: 'trivon@upi',
       payeeName: 'Trivon Evolio',
-      amountInr: 1,
+      amountInr: 30,
       durationDays: 30,
       isPro: false,
     );
     final uri = cfg.buildUpiUri(userEmail: 'test@example.com');
     expect(uri, contains('upi://pay?pa=trivon%40upi'));
-    expect(uri, contains('am=1'));
+    expect(uri, contains('am=30'));
     expect(uri, contains('cu=INR'));
   });
 
@@ -676,14 +676,14 @@ void main() {
       expect(find.text('Evo Pass'), findsOneWidget);
       expect(find.text('20 EvoBite AI scans a day'), findsOneWidget);
       expect(find.text('Meal tracking & monthly insights'), findsOneWidget);
-      expect(find.text('Unlock for ₹1/month'), findsOneWidget);
+      expect(find.text('Unlock for ₹30/month'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
 
-    await tester.tap(find.text('Unlock for ₹1/month'));
+    await tester.tap(find.text('Unlock for ₹30/month'));
     await tester.pumpAndSettle();
     expect(unlockedNutrition, isTrue);
 
@@ -770,7 +770,7 @@ void main() {
           body: ProExpiryReminderSheet(
             daysLeft: 3,
             expiresAt: DateTime(2026, 12, 30),
-            amountInr: 1,
+            amountInr: 30,
             durationDays: 30,
           ),
         ),

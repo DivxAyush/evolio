@@ -434,7 +434,7 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
           navContext,
           daysLeft: daysLeft,
           expiresAt: user.proExpiresAt!,
-          amountInr: payCfg?.amountInr ?? 1,
+          amountInr: payCfg?.amountInr ?? 30,
           durationDays: payCfg?.durationDays ?? 30,
         );
         if (wantsRenew && mounted) {

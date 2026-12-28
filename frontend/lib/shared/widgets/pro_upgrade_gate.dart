@@ -24,7 +24,7 @@ class ProUpgradeSheet {
         title: 'Evo Pass Feature',
         maxHeightFactor: 0.54,
         stickyFooter: PrimaryButton(
-          label: 'Unlock Evo Pass · ₹1 / month',
+          label: 'Unlock Evo Pass · ₹30 / month',
           customIcon: EvoPassLogo(size: 18, color: colors.accentText),
           onPressed: () {
             Navigator.of(ctx).pop();
@@ -59,7 +59,7 @@ class ProUpgradeSheet {
                         style: Theme.of(ctx).textTheme.titleMedium,
                       ),
                       Text(
-                        'Included with ₹1/month Evo Pass',
+                        'Included with ₹30/month Evo Pass',
                         style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
                               color: colors.secondaryText,
                             ),
