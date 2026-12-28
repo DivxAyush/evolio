@@ -281,7 +281,7 @@ class _NotificationSettingsScreenState
                             _updatePref({'notificationPrivacy': v}),
                       ),
                       _PrefSwitchTile(
-                        icon: LucideIcons.sparkles,
+                        icon: LucideIcons.bellRing,
                         title: 'Sound',
                         subtitle: 'Play notification sound for reminders.',
                         value: prefs.soundEnabled,

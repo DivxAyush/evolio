@@ -1,3 +1,18 @@
+enum EvoPaceActivityType {
+  run,
+  walk;
+
+  String get apiValue => this == EvoPaceActivityType.walk ? 'WALK' : 'RUN';
+  String get label => this == EvoPaceActivityType.walk ? 'Walk' : 'Run';
+
+  static EvoPaceActivityType fromApi(String? raw) {
+    if (raw != null && raw.toUpperCase() == 'WALK') {
+      return EvoPaceActivityType.walk;
+    }
+    return EvoPaceActivityType.run;
+  }
+}
+
 class RunPoint {
   const RunPoint({
     required this.lat,
@@ -59,6 +74,8 @@ class RunModel {
     required this.id,
     required this.clientRunId,
     required this.title,
+    this.activityType = EvoPaceActivityType.run,
+    this.steps = 0,
     required this.localDate,
     required this.startedAt,
     required this.endedAt,
@@ -68,6 +85,8 @@ class RunModel {
     required this.avgPaceSecondsPerKm,
     required this.bestPaceSecondsPerKm,
     required this.caloriesBurned,
+    this.elevationGainMeters = 0,
+    this.maxElevationMeters = 0,
     this.ignoredVehicleSeconds = 0,
     this.splits = const [],
     this.routePoints = const [],
@@ -77,6 +96,8 @@ class RunModel {
   final String id;
   final String clientRunId;
   final String title;
+  final EvoPaceActivityType activityType;
+  final int steps;
   final String localDate;
   final DateTime startedAt;
   final DateTime endedAt;
@@ -86,6 +107,8 @@ class RunModel {
   final int avgPaceSecondsPerKm;
   final int bestPaceSecondsPerKm;
   final int caloriesBurned;
+  final int elevationGainMeters;
+  final int maxElevationMeters;
   final int ignoredVehicleSeconds;
   final List<RunSplit> splits;
   final List<RunPoint> routePoints;
@@ -93,9 +116,27 @@ class RunModel {
 
   double get distanceKm => distanceMeters / 1000.0;
 
-  Map<String, dynamic> toApiPayload() => {
+  static List<RunPoint> _downsamplePoints(
+    List<RunPoint> points, {
+    required int maxPoints,
+  }) {
+    if (points.length <= maxPoints || maxPoints < 2) return points;
+    final out = <RunPoint>[points.first];
+    final innerTarget = maxPoints - 2;
+    final span = points.length - 2;
+    for (int i = 1; i <= innerTarget; i++) {
+      final idx = ((i * span) / (innerTarget + 1)).round();
+      out.add(points[idx]);
+    }
+    out.add(points.last);
+    return out;
+  }
+
+  Map<String, dynamic> _toPayloadWithPoints(List<RunPoint> points) => {
         'clientRunId': clientRunId,
         'title': title,
+        'activityType': activityType.apiValue,
+        'steps': steps,
         'localDate': localDate,
         'startedAt': startedAt.toUtc().toIso8601String(),
         'endedAt': endedAt.toUtc().toIso8601String(),
@@ -105,14 +146,19 @@ class RunModel {
         'avgPaceSecondsPerKm': avgPaceSecondsPerKm,
         'bestPaceSecondsPerKm': bestPaceSecondsPerKm,
         'caloriesBurned': caloriesBurned,
+        'elevationGainMeters': elevationGainMeters,
+        'maxElevationMeters': maxElevationMeters,
         'ignoredVehicleSeconds': ignoredVehicleSeconds,
         'splits': splits.map((s) => s.toJson()).toList(),
-        'routePoints': routePoints.map((p) => p.toJson()).toList(),
+        'routePoints': points.map((p) => p.toJson()).toList(),
       };
+
+  Map<String, dynamic> toApiPayload() =>
+      _toPayloadWithPoints(_downsamplePoints(routePoints, maxPoints: 320));
 
   Map<String, dynamic> toCacheJson() => {
         'id': id,
-        ...toApiPayload(),
+        ..._toPayloadWithPoints(_downsamplePoints(routePoints, maxPoints: 600)),
         'isPendingSync': isPendingSync,
       };
 
@@ -123,6 +169,8 @@ class RunModel {
       id: (json['id'] as String?) ?? (json['clientRunId'] as String?) ?? '',
       clientRunId: (json['clientRunId'] as String?) ?? '',
       title: (json['title'] as String?) ?? 'Run',
+      activityType: EvoPaceActivityType.fromApi(json['activityType'] as String?),
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
       localDate: (json['localDate'] as String?) ?? '',
       startedAt: DateTime.tryParse((json['startedAt'] as String?) ?? '') ??
           DateTime.now(),
@@ -135,6 +183,8 @@ class RunModel {
       bestPaceSecondsPerKm:
           (json['bestPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
       caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      elevationGainMeters: (json['elevationGainMeters'] as num?)?.toInt() ?? 0,
+      maxElevationMeters: (json['maxElevationMeters'] as num?)?.toInt() ?? 0,
       ignoredVehicleSeconds:
           (json['ignoredVehicleSeconds'] as num?)?.toInt() ?? 0,
       splits: splitsRaw
@@ -156,9 +206,11 @@ class RunSummaryModel {
     this.todayDistanceMeters = 0,
     this.todayMovingSeconds = 0,
     this.todayRunsCount = 0,
+    this.todaySteps = 0,
     this.monthDistanceMeters = 0,
     this.monthMovingSeconds = 0,
     this.monthRunsCount = 0,
+    this.monthSteps = 0,
     this.latestRun,
   });
 
@@ -166,9 +218,11 @@ class RunSummaryModel {
   final int todayDistanceMeters;
   final int todayMovingSeconds;
   final int todayRunsCount;
+  final int todaySteps;
   final int monthDistanceMeters;
   final int monthMovingSeconds;
   final int monthRunsCount;
+  final int monthSteps;
   final RunModel? latestRun;
 
   static const empty = RunSummaryModel();
@@ -180,9 +234,11 @@ class RunSummaryModel {
       todayDistanceMeters: (json['todayDistanceMeters'] as num?)?.toInt() ?? 0,
       todayMovingSeconds: (json['todayMovingSeconds'] as num?)?.toInt() ?? 0,
       todayRunsCount: (json['todayRunsCount'] as num?)?.toInt() ?? 0,
+      todaySteps: (json['todaySteps'] as num?)?.toInt() ?? 0,
       monthDistanceMeters: (json['monthDistanceMeters'] as num?)?.toInt() ?? 0,
       monthMovingSeconds: (json['monthMovingSeconds'] as num?)?.toInt() ?? 0,
       monthRunsCount: (json['monthRunsCount'] as num?)?.toInt() ?? 0,
+      monthSteps: (json['monthSteps'] as num?)?.toInt() ?? 0,
       latestRun: latestRaw is Map<String, dynamic>
           ? RunModel.fromJson(latestRaw)
           : null,
@@ -200,6 +256,7 @@ class RunCalendarDay {
     required this.distanceMeters,
     required this.movingSeconds,
     required this.caloriesBurned,
+    this.steps = 0,
     required this.avgPaceSecondsPerKm,
   });
 
@@ -211,6 +268,7 @@ class RunCalendarDay {
   final int distanceMeters;
   final int movingSeconds;
   final int caloriesBurned;
+  final int steps;
   final int avgPaceSecondsPerKm;
 
   factory RunCalendarDay.fromJson(Map<String, dynamic> json) {
@@ -223,6 +281,7 @@ class RunCalendarDay {
       distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
       movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
       caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
       avgPaceSecondsPerKm:
           (json['avgPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
     );
@@ -235,6 +294,7 @@ class RunCalendarMonthTotals {
     this.distanceMeters = 0,
     this.movingSeconds = 0,
     this.caloriesBurned = 0,
+    this.steps = 0,
     this.avgPaceSecondsPerKm = 0,
   });
 
@@ -242,6 +302,7 @@ class RunCalendarMonthTotals {
   final int distanceMeters;
   final int movingSeconds;
   final int caloriesBurned;
+  final int steps;
   final int avgPaceSecondsPerKm;
 
   factory RunCalendarMonthTotals.fromJson(Map<String, dynamic> json) {
@@ -250,6 +311,7 @@ class RunCalendarMonthTotals {
       distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
       movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
       caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
       avgPaceSecondsPerKm:
           (json['avgPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
     );
@@ -294,15 +356,19 @@ enum StridioRunStatus { idle, running, paused }
 class ActiveRunSnapshot {
   const ActiveRunSnapshot({
     this.status = StridioRunStatus.idle,
+    this.activityType = EvoPaceActivityType.run,
     this.clientRunId = '',
     this.startedAtMs = 0,
     this.durationSeconds = 0,
     this.movingSeconds = 0,
     this.distanceMeters = 0,
+    this.steps = 0,
     this.avgPaceSecondsPerKm = 0,
     this.bestPaceSecondsPerKm = 0,
     this.currentPaceSecondsPerKm = 0,
     this.caloriesBurned = 0,
+    this.elevationGainMeters = 0,
+    this.maxElevationMeters = 0,
     this.ignoredVehicleSeconds = 0,
     this.vehicleDetected = false,
     this.gpsLocked = false,
@@ -312,15 +378,19 @@ class ActiveRunSnapshot {
   });
 
   final StridioRunStatus status;
+  final EvoPaceActivityType activityType;
   final String clientRunId;
   final int startedAtMs;
   final int durationSeconds;
   final int movingSeconds;
   final int distanceMeters;
+  final int steps;
   final int avgPaceSecondsPerKm;
   final int bestPaceSecondsPerKm;
   final int currentPaceSecondsPerKm;
   final int caloriesBurned;
+  final int elevationGainMeters;
+  final int maxElevationMeters;
   final int ignoredVehicleSeconds;
   final bool vehicleDetected;
   final bool gpsLocked;
@@ -343,17 +413,21 @@ class ActiveRunSnapshot {
     final ptsRaw = (json['routePoints'] as List?) ?? [];
     return ActiveRunSnapshot(
       status: st,
+      activityType: EvoPaceActivityType.fromApi(json['activityType'] as String?),
       clientRunId: (json['clientRunId'] as String?) ?? '',
       startedAtMs: (json['startedAtMs'] as num?)?.toInt() ?? 0,
       durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
       movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
       distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
       avgPaceSecondsPerKm: (json['avgPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
       bestPaceSecondsPerKm:
           (json['bestPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
       currentPaceSecondsPerKm:
           (json['currentPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
       caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      elevationGainMeters: (json['elevationGainMeters'] as num?)?.toInt() ?? 0,
+      maxElevationMeters: (json['maxElevationMeters'] as num?)?.toInt() ?? 0,
       ignoredVehicleSeconds:
           (json['ignoredVehicleSeconds'] as num?)?.toInt() ?? 0,
       vehicleDetected: (json['vehicleDetected'] as bool?) ?? false,
@@ -394,5 +468,236 @@ class StridioFormat {
     final mins = secondsPerKm ~/ 60;
     final secs = secondsPerKm % 60;
     return '$mins:${secs.toString().padLeft(2, '0')}';
+  }
+
+  static String steps(int count) {
+    final s = count.toString();
+    if (s.length <= 3) return s;
+    final buf = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
+      buf.write(s[i]);
+    }
+    return buf.toString();
+  }
+
+  static String defaultSessionTitle(String activityType, DateTime startedAt) {
+    final hour = startedAt.toLocal().hour;
+    final part = hour < 11
+        ? 'Morning'
+        : hour < 16
+            ? 'Afternoon'
+            : hour < 20
+                ? 'Evening'
+                : 'Night';
+    return activityType == 'WALK' ? '$part Walk' : '$part Run';
+  }
+}
+
+class EvoPaceDailyPoint {
+  const EvoPaceDailyPoint({
+    required this.day,
+    required this.localDate,
+    this.distanceMeters = 0,
+    this.steps = 0,
+    this.movingSeconds = 0,
+    this.caloriesBurned = 0,
+    this.sessionsCount = 0,
+  });
+
+  final int day;
+  final String localDate;
+  final int distanceMeters;
+  final int steps;
+  final int movingSeconds;
+  final int caloriesBurned;
+  final int sessionsCount;
+
+  double get distanceKm => distanceMeters / 1000.0;
+
+  factory EvoPaceDailyPoint.fromJson(Map<String, dynamic> json) {
+    return EvoPaceDailyPoint(
+      day: (json['day'] as num?)?.toInt() ?? 1,
+      localDate: (json['localDate'] as String?) ?? '',
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
+      movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      sessionsCount: (json['sessionsCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class EvoPaceDayStats {
+  const EvoPaceDayStats({
+    this.localDate = '',
+    this.distanceMeters = 0,
+    this.steps = 0,
+    this.movingSeconds = 0,
+    this.caloriesBurned = 0,
+    this.runsCount = 0,
+    this.walksCount = 0,
+    this.sessionsCount = 0,
+    this.avgPaceSecondsPerKm = 0,
+    this.sessions = const [],
+  });
+
+  final String localDate;
+  final int distanceMeters;
+  final int steps;
+  final int movingSeconds;
+  final int caloriesBurned;
+  final int runsCount;
+  final int walksCount;
+  final int sessionsCount;
+  final int avgPaceSecondsPerKm;
+  final List<RunModel> sessions;
+
+  factory EvoPaceDayStats.fromJson(Map<String, dynamic> json) {
+    final rawSessions = (json['sessions'] as List?) ?? [];
+    return EvoPaceDayStats(
+      localDate: (json['localDate'] as String?) ?? '',
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
+      movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      runsCount: (json['runsCount'] as num?)?.toInt() ?? 0,
+      walksCount: (json['walksCount'] as num?)?.toInt() ?? 0,
+      sessionsCount: (json['sessionsCount'] as num?)?.toInt() ?? 0,
+      avgPaceSecondsPerKm: (json['avgPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+      sessions: rawSessions
+          .whereType<Map<String, dynamic>>()
+          .map(RunModel.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class EvoPaceMonthStats {
+  const EvoPaceMonthStats({
+    required this.year,
+    required this.month,
+    this.distanceMeters = 0,
+    this.steps = 0,
+    this.movingSeconds = 0,
+    this.caloriesBurned = 0,
+    this.runsCount = 0,
+    this.walksCount = 0,
+    this.sessionsCount = 0,
+    this.prevMonthDistanceMeters = 0,
+    this.prevMonthSteps = 0,
+    this.distanceDeltaPercent,
+    this.dailySeries = const [],
+  });
+
+  final int year;
+  final int month;
+  final int distanceMeters;
+  final int steps;
+  final int movingSeconds;
+  final int caloriesBurned;
+  final int runsCount;
+  final int walksCount;
+  final int sessionsCount;
+  final int prevMonthDistanceMeters;
+  final int prevMonthSteps;
+  final double? distanceDeltaPercent;
+  final List<EvoPaceDailyPoint> dailySeries;
+
+  factory EvoPaceMonthStats.fromJson(Map<String, dynamic> json) {
+    final seriesRaw = (json['dailySeries'] as List?) ?? [];
+    return EvoPaceMonthStats(
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      month: (json['month'] as num?)?.toInt() ?? DateTime.now().month,
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
+      movingSeconds: (json['movingSeconds'] as num?)?.toInt() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      runsCount: (json['runsCount'] as num?)?.toInt() ?? 0,
+      walksCount: (json['walksCount'] as num?)?.toInt() ?? 0,
+      sessionsCount: (json['sessionsCount'] as num?)?.toInt() ?? 0,
+      prevMonthDistanceMeters:
+          (json['prevMonthDistanceMeters'] as num?)?.toInt() ?? 0,
+      prevMonthSteps: (json['prevMonthSteps'] as num?)?.toInt() ?? 0,
+      distanceDeltaPercent: (json['distanceDeltaPercent'] as num?)?.toDouble(),
+      dailySeries: seriesRaw
+          .whereType<Map<String, dynamic>>()
+          .map(EvoPaceDailyPoint.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class EvoPaceRecords {
+  const EvoPaceRecords({
+    this.bestRunDistanceMeters = 0,
+    this.bestRunLocalDate,
+    this.bestRunTitle,
+    this.bestDaySteps = 0,
+    this.bestDayStepsLocalDate,
+    this.bestPaceSecondsPerKm = 0,
+  });
+
+  final int bestRunDistanceMeters;
+  final String? bestRunLocalDate;
+  final String? bestRunTitle;
+  final int bestDaySteps;
+  final String? bestDayStepsLocalDate;
+  final int bestPaceSecondsPerKm;
+
+  factory EvoPaceRecords.fromJson(Map<String, dynamic> json) {
+    return EvoPaceRecords(
+      bestRunDistanceMeters:
+          (json['bestRunDistanceMeters'] as num?)?.toInt() ?? 0,
+      bestRunLocalDate: json['bestRunLocalDate'] as String?,
+      bestRunTitle: json['bestRunTitle'] as String?,
+      bestDaySteps: (json['bestDaySteps'] as num?)?.toInt() ?? 0,
+      bestDayStepsLocalDate: json['bestDayStepsLocalDate'] as String?,
+      bestPaceSecondsPerKm:
+          (json['bestPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class EvoPaceDashboardModel {
+  const EvoPaceDashboardModel({
+    required this.todayLocalDate,
+    required this.selectedDate,
+    required this.year,
+    required this.month,
+    required this.dayStats,
+    required this.monthStats,
+    required this.personalRecords,
+  });
+
+  final String todayLocalDate;
+  final String selectedDate;
+  final int year;
+  final int month;
+  final EvoPaceDayStats dayStats;
+  final EvoPaceMonthStats monthStats;
+  final EvoPaceRecords personalRecords;
+
+  factory EvoPaceDashboardModel.fromJson(Map<String, dynamic> json) {
+    return EvoPaceDashboardModel(
+      todayLocalDate: (json['todayLocalDate'] as String?) ?? '',
+      selectedDate: (json['selectedDate'] as String?) ?? '',
+      year: (json['year'] as num?)?.toInt() ?? DateTime.now().year,
+      month: (json['month'] as num?)?.toInt() ?? DateTime.now().month,
+      dayStats: json['dayStats'] is Map<String, dynamic>
+          ? EvoPaceDayStats.fromJson(json['dayStats'] as Map<String, dynamic>)
+          : const EvoPaceDayStats(),
+      monthStats: json['monthStats'] is Map<String, dynamic>
+          ? EvoPaceMonthStats.fromJson(
+              json['monthStats'] as Map<String, dynamic>)
+          : EvoPaceMonthStats(
+              year: DateTime.now().year,
+              month: DateTime.now().month,
+            ),
+      personalRecords: json['personalRecords'] is Map<String, dynamic>
+          ? EvoPaceRecords.fromJson(
+              json['personalRecords'] as Map<String, dynamic>)
+          : const EvoPaceRecords(),
+    );
   }
 }

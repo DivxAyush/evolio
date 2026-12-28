@@ -68,5 +68,7 @@ const paymentRequestSchema = new mongoose.Schema(
 paymentRequestSchema.index({ utr: 1 }, { unique: true });
 paymentRequestSchema.index({ userId: 1, createdAt: -1 });
 paymentRequestSchema.index({ status: 1, createdAt: -1 });
+paymentRequestSchema.index({ adminRead: 1 });
+paymentRequestSchema.index({ createdAt: -1 });
 
 export const PaymentRequest = mongoose.model('PaymentRequest', paymentRequestSchema);

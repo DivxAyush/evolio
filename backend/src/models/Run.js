@@ -39,6 +39,17 @@ const runSchema = new mongoose.Schema(
       maxlength: 80,
       default: 'Morning Run',
     },
+    activityType: {
+      type: String,
+      enum: ['RUN', 'WALK'],
+      default: 'RUN',
+      index: true,
+    },
+    steps: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     localDate: {
       type: String,
       required: true,
@@ -82,6 +93,15 @@ const runSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: 0,
+    },
+    elevationGainMeters: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    maxElevationMeters: {
+      type: Number,
+      default: 0,
     },
     ignoredVehicleSeconds: {
       type: Number,

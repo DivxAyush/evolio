@@ -10,6 +10,7 @@ import '../core/theme/evolio_colors.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/widgets/app_buttons.dart';
 import '../shared/widgets/app_header.dart';
+import '../shared/widgets/evo_brand_marks.dart';
 import '../shared/widgets/evolio_permission_prompt.dart';
 import '../shared/widgets/evolio_toast.dart';
 import 'evobite_limit_paywall.dart';
@@ -335,9 +336,8 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
                       ),
                       child: Row(
                         children: [
-                          Icon(
-                            LucideIcons.sparkles,
-                            size: 14,
+                          EvoBiteLogo(
+                            size: 16,
                             color: colors.isDark
                                 ? colors.accent
                                 : colors.primaryText,

@@ -149,6 +149,8 @@ class _ContactUsScreenState extends ConsumerState<ContactUsScreen> {
                     ),
                     const SizedBox(height: 10),
                     messagesAsync.when(
+                      skipLoadingOnReload: true,
+                      skipLoadingOnRefresh: true,
                       loading: () => const LoadingSkeleton(itemCount: 2),
                       error: (_, __) => ErrorState(
                         message: 'Could not load your messages.',

@@ -16,6 +16,7 @@ import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/app_text_fields.dart';
 import '../../shared/widgets/evolio_logo.dart';
+import '../../shared/widgets/image_crop_screen.dart';
 
 class EditProfileSheet extends ConsumerStatefulWidget {
   const EditProfileSheet({super.key});
@@ -55,11 +56,14 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final picked = await _picker.pickImage(source: source, imageQuality: 92);
-      if (picked == null) return;
-      final compressed = await ImageUtils.validateAndCompressImage(
+      final picked = await _picker.pickImage(source: source, imageQuality: 96);
+      if (picked == null || !mounted) return;
+      final cropped = await ImageCropScreen.cropForProfile(
+        context,
         File(picked.path),
       );
+      if (cropped == null || !mounted) return;
+      final compressed = await ImageUtils.validateAndCompressImage(cropped);
       if (mounted) {
         setState(() {
           _selectedImage = compressed;

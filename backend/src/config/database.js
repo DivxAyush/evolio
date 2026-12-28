@@ -29,7 +29,9 @@ export async function connectDatabase(uri = env.MONGODB_URI) {
     .connect(uri, {
       autoIndex: env.NODE_ENV !== 'production',
       serverSelectionTimeoutMS: 8000,
-      maxPoolSize: 10,
+      connectTimeoutMS: 5000,
+      socketTimeoutMS: 20000,
+      maxPoolSize: 5,
     })
     .then(() => {
       if (

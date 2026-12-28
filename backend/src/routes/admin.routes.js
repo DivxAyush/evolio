@@ -37,6 +37,11 @@ router.post(
   }),
   adminController.toggleUserPro
 );
+router.delete(
+  '/users/:userId',
+  validate({ params: adminUserIdParamSchema }),
+  adminController.deleteUser
+);
 
 router.get(
   '/payments',

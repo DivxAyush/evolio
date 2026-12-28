@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.media.MediaMetadataRetriever
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -30,7 +31,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
 
@@ -58,9 +61,17 @@ class MainActivity : FlutterActivity() {
     private val connectivityHandler = Handler(Looper.getMainLooper())
     private var offlineDebounceRunnable: Runnable? = null
     private var lastReportedOnline: Boolean? = null
+    private var positionCancellation: android.os.CancellationSignal? = null
+    private var positionTimeoutHandler: Handler? = null
+    private val mediaExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "com.trivon.evolio/video_preview",
+            FlexVideoPlatformViewFactory(flutterEngine.dartExecutor.binaryMessenger)
+        )
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -114,9 +125,11 @@ class MainActivity : FlutterActivity() {
                     "startRun" -> {
                         val weightKg = call.argument<Double>("weightKg") ?: 68.0
                         val clientRunId = call.argument<String>("clientRunId")
+                        val activityType = call.argument<String>("activityType") ?: "RUN"
                         val intent = Intent(this, RunTrackingService::class.java).apply {
                             action = RunTrackingService.ACTION_START
                             putExtra(RunTrackingService.EXTRA_WEIGHT_KG, weightKg)
+                            putExtra(RunTrackingService.EXTRA_ACTIVITY_TYPE, activityType)
                             if (clientRunId != null) {
                                 putExtra(RunTrackingService.EXTRA_RUN_ID, clientRunId)
                             }
@@ -139,11 +152,7 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "stopRun" -> {
-                        val snapshot = RunTrackingService.readStoredSnapshotJson(this)
-                        val intent = Intent(this, RunTrackingService::class.java).apply {
-                            action = RunTrackingService.ACTION_STOP
-                        }
-                        startService(intent)
+                        val snapshot = RunTrackingService.stopActiveSynchronously(this)
                         result.success(snapshot)
                     }
                     "discardRun" -> {
@@ -162,7 +171,12 @@ class MainActivity : FlutterActivity() {
                         if (bytes == null) {
                             result.error("INVALID_ARGS", "Missing image bytes", null)
                         } else {
-                            val ok = savePngToGallery(bytes, fileName)
+                            val ok = saveMediaBytesToGallery(
+                                bytes = bytes,
+                                fileName = fileName,
+                                mimeType = "image/png",
+                                directory = Environment.DIRECTORY_PICTURES
+                            )
                             result.success(ok)
                         }
                     }
@@ -173,9 +187,91 @@ class MainActivity : FlutterActivity() {
                         if (bytes == null) {
                             result.error("INVALID_ARGS", "Missing image bytes", null)
                         } else {
-                            val status = sharePngCard(bytes, fileName, target)
-                            result.success(status)
+                            val cacheFile = File(cacheDir, fileName)
+                            FileOutputStream(cacheFile).use { it.write(bytes) }
+                            result.success(shareMediaFile(cacheFile, "image/png", target))
                         }
+                    }
+                    "getVideoMetadata" -> {
+                        val videoPath = call.argument<String>("videoPath")
+                        if (videoPath.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing videoPath", null)
+                        } else {
+                            result.success(readVideoMetadata(videoPath))
+                        }
+                    }
+                    "exportFlexVideo" -> {
+                        val videoPath = call.argument<String>("videoPath")
+                        val overlayBytes = call.argument<ByteArray>("overlayBytes")
+                        if (videoPath.isNullOrBlank() || overlayBytes == null) {
+                            result.error("INVALID_ARGS", "Missing videoPath or overlayBytes", null)
+                        } else {
+                            pruneOldFlexVideos()
+                            val outPath = File(
+                                cacheDir,
+                                "evopace_flex_${System.currentTimeMillis()}.mp4"
+                            ).absolutePath
+                            mediaExecutor.execute {
+                                val ok = FlexVideoExporter.export(videoPath, overlayBytes, outPath)
+                                runOnUiThread {
+                                    result.success(if (ok) outPath else null)
+                                }
+                            }
+                        }
+                    }
+                    "saveVideoToGallery" -> {
+                        val videoPath = call.argument<String>("videoPath")
+                        val fileName = call.argument<String>("fileName")
+                            ?: "evopace_${System.currentTimeMillis()}.mp4"
+                        if (videoPath.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing videoPath", null)
+                        } else {
+                            mediaExecutor.execute {
+                                val src = File(videoPath)
+                                val ok = if (src.exists()) {
+                                    saveMediaFileToGallery(
+                                        src = src,
+                                        fileName = fileName,
+                                        mimeType = "video/mp4",
+                                        directory = Environment.DIRECTORY_MOVIES
+                                    )
+                                } else false
+                                runOnUiThread { result.success(ok) }
+                            }
+                        }
+                    }
+                    "shareVideoCard" -> {
+                        val videoPath = call.argument<String>("videoPath")
+                        val target = call.argument<String>("target") ?: "system"
+                        if (videoPath.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing videoPath", null)
+                        } else {
+                            val file = File(videoPath)
+                            result.success(
+                                if (file.exists()) shareMediaFile(file, "video/mp4", target)
+                                else "missing"
+                            )
+                        }
+                    }
+                    "syncPassiveSteps" -> {
+                        PassiveStepCounter.flushAndRead(applicationContext) { todaySteps, dirtyMap ->
+                            runOnUiThread {
+                                result.success(
+                                    mapOf(
+                                        "todaySteps" to todaySteps,
+                                        "dirtyDailySteps" to dirtyMap
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    "getCachedTodaySteps" -> {
+                        result.success(PassiveStepCounter.getTodaySteps(applicationContext))
+                    }
+                    "markStepDatesSynced" -> {
+                        val dates = call.argument<List<String>>("dates") ?: emptyList()
+                        PassiveStepCounter.markDatesSynced(applicationContext, dates)
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }
@@ -403,8 +499,12 @@ class MainActivity : FlutterActivity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             var completed = false
+            positionCancellation?.cancel()
+            positionTimeoutHandler?.removeCallbacksAndMessages(null)
             val cancellation = android.os.CancellationSignal()
-            val timeoutHandler = android.os.Handler(mainLooper)
+            val timeoutHandler = Handler(mainLooper)
+            positionCancellation = cancellation
+            positionTimeoutHandler = timeoutHandler
             val fallbackRunnable = Runnable {
                 if (!completed) {
                     completed = true
@@ -439,13 +539,20 @@ class MainActivity : FlutterActivity() {
 
     private fun requestForegroundThenBackground(result: MethodChannel.Result) {
         val fine = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (!fine) {
+        val missingActivity = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            !hasPermission(Manifest.permission.ACTIVITY_RECOGNITION)
+        if (!fine || missingActivity) {
             bypassNextStopIconSwap = true
             pendingPermResult = result
             val perms = mutableListOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                !hasPermission(Manifest.permission.ACTIVITY_RECOGNITION)
+            ) {
+                perms.add(Manifest.permission.ACTIVITY_RECOGNITION)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !hasPermission(Manifest.permission.POST_NOTIFICATIONS)
             ) {
@@ -532,30 +639,64 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun savePngToGallery(bytes: ByteArray, fileName: String): Boolean {
+    private fun pruneOldFlexVideos() {
+        try {
+            cacheDir.listFiles { _, name ->
+                name.startsWith("evopace_flex_") && name.endsWith(".mp4")
+            }?.forEach { it.delete() }
+        } catch (_: Exception) {}
+    }
+
+    private fun saveMediaBytesToGallery(
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        directory: String
+    ): Boolean {
+        val tmp = File(cacheDir, "tmp_$fileName")
+        return try {
+            FileOutputStream(tmp).use { it.write(bytes) }
+            saveMediaFileToGallery(tmp, fileName, mimeType, directory)
+        } finally {
+            try { tmp.delete() } catch (_: Exception) {}
+        }
+    }
+
+    private fun saveMediaFileToGallery(
+        src: File,
+        fileName: String,
+        mimeType: String,
+        directory: String
+    ): Boolean {
+        if (!src.exists()) return false
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/EvoPace")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "$directory/EvoPace")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
-                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: return false
+                val collection = if (mimeType.startsWith("video/")) {
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                } else {
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                }
+                val uri = contentResolver.insert(collection, values) ?: return false
                 contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(bytes)
+                    FileInputStream(src).use { input -> input.copyTo(out) }
                 }
                 values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 contentResolver.update(uri, values, null, null)
                 true
             } else {
-                val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-                val folder = File(pictures, "EvoPace").apply { mkdirs() }
-                val file = File(folder, fileName)
-                FileOutputStream(file).use { it.write(bytes) }
-                MediaStore.Images.Media.insertImage(contentResolver, file.absolutePath, fileName, null)
+                val dir = Environment.getExternalStoragePublicDirectory(directory)
+                val folder = File(dir, "EvoPace").apply { mkdirs() }
+                val dest = File(folder, fileName)
+                FileInputStream(src).use { input ->
+                    FileOutputStream(dest).use { out -> input.copyTo(out) }
+                }
                 true
             }
         } catch (_: Exception) {
@@ -563,17 +704,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun sharePngCard(bytes: ByteArray, fileName: String, target: String): String {
-        val cacheFile = File(cacheDir, fileName)
-        FileOutputStream(cacheFile).use { it.write(bytes) }
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", cacheFile)
+    private fun shareMediaFile(file: File, mimeType: String, target: String): String {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
 
         if (target == "instagram_story") {
             val storyIntent = Intent("com.instagram.share.ADD_TO_STORY").apply {
-                setDataAndType(uri, "image/png")
+                setDataAndType(uri, mimeType)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                putExtra("top_background_color", "#0A0A0A")
-                putExtra("bottom_background_color", "#0A0A0A")
+                if (mimeType.startsWith("image/")) {
+                    putExtra("top_background_color", "#0A0A0A")
+                    putExtra("bottom_background_color", "#0A0A0A")
+                }
             }
             if (storyIntent.resolveActivity(packageManager) != null) {
                 grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -584,7 +725,7 @@ class MainActivity : FlutterActivity() {
 
         if (target == "whatsapp") {
             val waIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
+                type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
                 setPackage("com.whatsapp")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -596,12 +737,40 @@ class MainActivity : FlutterActivity() {
         }
 
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(shareIntent, "Share EvoPace Result"))
         return "chooser"
+    }
+
+    private fun readVideoMetadata(videoPath: String): Map<String, Any> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(videoPath)
+            val rawW = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
+            )?.toIntOrNull() ?: 1080
+            val rawH = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
+            )?.toIntOrNull() ?: 1920
+            val rot = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION
+            )?.toIntOrNull() ?: 0
+            val dur = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_DURATION
+            )?.toLongOrNull() ?: 0L
+            val w = if (rot == 90 || rot == 270) rawH else rawW
+            val h = if (rot == 90 || rot == 270) rawW else rawH
+            mapOf("width" to w, "height" to h, "durationMs" to dur)
+        } catch (_: Exception) {
+            mapOf("width" to 1080, "height" to 1920, "durationMs" to 0L)
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {}
+        }
     }
 
     private fun setProLauncherIcon(isPro: Boolean) {
@@ -809,6 +978,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        positionCancellation?.cancel()
+        positionTimeoutHandler?.removeCallbacksAndMessages(null)
+        mediaExecutor.shutdownNow()
         unregisterConnectivityCallback()
         unregisterReceiverIfNeeded()
         super.onDestroy()

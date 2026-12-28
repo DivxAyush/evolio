@@ -9,6 +9,7 @@ class WeeklyStripDay {
     required this.status,
     required this.isToday,
     required this.isFuture,
+    this.runDistanceMeters = 0,
   });
 
   final String localDate;
@@ -17,6 +18,9 @@ class WeeklyStripDay {
   final String status; // ACHIEVED, MISSED, NEUTRAL
   final bool isToday;
   final bool isFuture;
+  final int runDistanceMeters;
+
+  double get runDistanceKm => runDistanceMeters / 1000.0;
 
   factory WeeklyStripDay.fromJson(Map<String, dynamic> json) {
     return WeeklyStripDay(
@@ -26,6 +30,7 @@ class WeeklyStripDay {
       status: (json['status'] as String?) ?? 'NEUTRAL',
       isToday: (json['isToday'] as bool?) ?? false,
       isFuture: (json['isFuture'] as bool?) ?? false,
+      runDistanceMeters: (json['runDistanceMeters'] as num?)?.toInt() ?? 0,
     );
   }
 }

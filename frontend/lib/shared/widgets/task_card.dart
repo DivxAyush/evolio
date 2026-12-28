@@ -25,37 +25,44 @@ class TaskCheckbox extends StatelessWidget {
       button: true,
       checked: isCompleted,
       label: semanticLabel ?? (isCompleted ? 'Completed' : 'Mark complete'),
-      child: GestureDetector(
-        onTap: onToggle,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: AnimatedScale(
-            scale: isCompleted ? 1.04 : 1.0,
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutBack,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isCompleted
-                    ? colors.success.withValues(alpha: 0.14)
-                    : Colors.transparent,
-                border: Border.all(
-                  color: isCompleted ? colors.success : colors.mutedText,
-                  width: 1.7,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkResponse(
+          onTap: onToggle,
+          radius: 24,
+          highlightShape: BoxShape.circle,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: AnimatedScale(
+                scale: isCompleted ? 1.04 : 1.0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutBack,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isCompleted
+                        ? colors.success.withValues(alpha: 0.14)
+                        : Colors.transparent,
+                    border: Border.all(
+                      color: isCompleted ? colors.success : colors.mutedText,
+                      width: 1.7,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: isCompleted
+                      ? Icon(
+                          LucideIcons.check,
+                          size: 15,
+                          color: colors.success,
+                        )
+                      : null,
                 ),
               ),
-              alignment: Alignment.center,
-              child: isCompleted
-                  ? Icon(
-                      LucideIcons.check,
-                      size: 15,
-                      color: colors.success,
-                    )
-                  : null,
             ),
           ),
         ),
@@ -112,7 +119,7 @@ class TaskCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.card),
         child: Container(
           constraints: const BoxConstraints(minHeight: 74),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadii.card),
             border: Border.all(color: colors.border, width: 1),

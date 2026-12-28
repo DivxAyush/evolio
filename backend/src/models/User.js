@@ -27,9 +27,20 @@ const userSchema = new mongoose.Schema(
       enum: ['USER', 'ADMIN'],
       default: 'USER',
     },
+    userCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      maxlength: 16,
+      default: null,
+    },
     proExpiresAt: {
       type: Date,
       default: null,
+    },
+    webPortalAccess: {
+      type: Boolean,
+      default: false,
     },
     profileMediaId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -44,7 +55,7 @@ const userSchema = new mongoose.Schema(
     themePreference: {
       type: String,
       enum: Object.values(THEME_PREFERENCES),
-      default: THEME_PREFERENCES.SYSTEM,
+      default: THEME_PREFERENCES.DARK,
     },
     notificationsEnabled: {
       type: Boolean,
@@ -131,5 +142,9 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ email: 1 }, { unique: true });
+userSchema.index({ userCode: 1 }, { unique: true, sparse: true });
+userSchema.index({ role: 1, createdAt: -1 });
+userSchema.index({ role: 1, proExpiresAt: 1 });
+userSchema.index({ role: 1, adminSignupRead: 1 });
 
 export const User = mongoose.model('User', userSchema);

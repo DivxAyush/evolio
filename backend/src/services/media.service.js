@@ -298,28 +298,45 @@ export const mediaService = {
     return { deleted: true };
   },
 
-  async deleteAllUserMedia(userId) {
+  async deleteAllUserMedia(userId, extraMediaIds = []) {
+    const cleanExtraIds = [
+      ...new Set(
+        (extraMediaIds || [])
+          .filter(Boolean)
+          .map((id) => id.toString())
+      ),
+    ];
+    const ownerFilter =
+      cleanExtraIds.length > 0
+        ? { $or: [{ userId }, { _id: { $in: cleanExtraIds } }] }
+        : { userId };
+
     const items = await Media.find({
-      userId,
+      ...ownerFilter,
       lifecycleStatus: { $ne: MEDIA_LIFECYCLE.DELETED },
     }).exec();
     const cloudinary = getCloudinary();
 
-    for (const media of items) {
-      if (cloudinary) {
-        try {
-          await cloudinary.uploader.destroy(media.publicId, {
-            resource_type: media.resourceType,
-            type: media.deliveryType,
-          });
-        } catch (err) {
-          logger.warn('Failed to destroy user Cloudinary asset during account deletion', {
-            mediaId: media._id.toString(),
-            errorMessage: err?.message,
-          });
-        }
-      }
+    if (cloudinary && items.length > 0) {
+      await Promise.allSettled(
+        items.map(async (media) => {
+          try {
+            await cloudinary.uploader.destroy(media.publicId, {
+              resource_type: media.resourceType,
+              type: media.deliveryType,
+            });
+          } catch (err) {
+            logger.warn(
+              'Failed to destroy user Cloudinary asset during account deletion',
+              {
+                mediaId: media._id.toString(),
+                errorMessage: err?.message,
+              }
+            );
+          }
+        })
+      );
     }
-    await Media.deleteMany({ userId }).exec();
+    await Media.deleteMany(ownerFilter).exec();
   },
 };

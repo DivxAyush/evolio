@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
+import 'app_bottom_sheet.dart';
 
 class AppTextField extends StatelessWidget {
   const AppTextField({
@@ -58,6 +59,7 @@ class AppTextField extends StatelessWidget {
           enabled: enabled,
           maxLength: maxLength,
           maxLines: maxLines,
+          scrollPadding: const EdgeInsets.only(bottom: 72),
           autovalidateMode: AutovalidateMode.onUserInteraction,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: colors.primaryText,
@@ -114,6 +116,7 @@ class AppTextArea extends StatelessWidget {
           maxLines: maxLines,
           minLines: maxLines,
           maxLength: maxLength,
+          scrollPadding: const EdgeInsets.only(bottom: 72),
           autovalidateMode: AutovalidateMode.onUserInteraction,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: colors.primaryText,
@@ -176,6 +179,7 @@ class _PasswordFieldState extends State<PasswordField> {
           obscureText: _obscure,
           textInputAction: widget.textInputAction,
           onFieldSubmitted: widget.onFieldSubmitted,
+          scrollPadding: const EdgeInsets.only(bottom: 72),
           autovalidateMode: AutovalidateMode.onUserInteraction,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: colors.primaryText,
@@ -231,6 +235,156 @@ class FieldError extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class AppSelectOption<T> {
+  const AppSelectOption({
+    required this.value,
+    required this.label,
+  });
+
+  final T value;
+  final String label;
+}
+
+/// Keyboard-safe dropdown replacement that unfocuses any active text field
+/// and opens a bottom option sheet, avoiding floating overlay coordinate bugs
+/// when the soft keyboard animates down.
+class AppSelectField<T> extends StatelessWidget {
+  const AppSelectField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.hintText = 'Select',
+    this.sheetTitle,
+    this.requiredField = false,
+  });
+
+  final String label;
+  final T? value;
+  final List<AppSelectOption<T>> options;
+  final ValueChanged<T> onChanged;
+  final String hintText;
+  final String? sheetTitle;
+  final bool requiredField;
+
+  Future<void> _openPicker(BuildContext context) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final selected = await AppBottomSheet.show<T>(
+      context: context,
+      builder: (sheetCtx) {
+        final colors = sheetCtx.evolioColors;
+        return AppBottomSheet(
+          title: sheetTitle ?? label,
+          maxHeightFactor: 0.48,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: options.map((opt) {
+              final isSelected = opt.value == value;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: InkWell(
+                  onTap: () => Navigator.of(sheetCtx).pop(opt.value),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? colors.accent.withValues(alpha: 0.14)
+                          : colors.elevatedSurface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isSelected ? colors.accent : colors.border,
+                        width: isSelected ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            opt.label,
+                            style: Theme.of(sheetCtx)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: colors.primaryText,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                          ),
+                        ),
+                        if (isSelected)
+                          Icon(
+                            LucideIcons.check,
+                            size: 18,
+                            color: colors.isDark
+                                ? colors.accent
+                                : colors.primaryText,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        );
+      },
+    );
+    if (selected != null) {
+      onChanged(selected);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final activeOption =
+        options.where((opt) => opt.value == value).firstOrNull;
+    final displayText = activeOption?.label ?? hintText;
+    final hasSelection = activeOption != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          requiredField ? '$label *' : label,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: colors.secondaryText,
+                fontWeight: FontWeight.w500,
+              ),
+        ),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: () => _openPicker(context),
+          borderRadius: BorderRadius.circular(AppRadii.input),
+          child: InputDecorator(
+            decoration: InputDecoration(
+              suffixIcon: Icon(
+                LucideIcons.chevronDown,
+                size: 18,
+                color: colors.secondaryText,
+              ),
+            ),
+            child: Text(
+              displayText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: hasSelection ? colors.primaryText : colors.mutedText,
+                  ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

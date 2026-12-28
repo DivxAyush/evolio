@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../core/errors/app_exception.dart';
 import '../core/theme/evolio_colors.dart';
-import '../shared/providers/core_providers.dart';
-import '../shared/providers/pro_unlock_provider.dart';
+import '../shared/providers/auth_provider.dart';
 import '../shared/widgets/app_bottom_sheet.dart';
 import '../shared/widgets/app_buttons.dart';
 import '../shared/widgets/app_header.dart';
-import '../shared/widgets/app_text_fields.dart';
+import '../shared/widgets/evo_brand_marks.dart';
 import '../shared/widgets/evolio_permission_prompt.dart';
 import '../shared/widgets/evolio_toast.dart';
-import '../shared/widgets/pro_upgrade_gate.dart';
+import '../shared/widgets/state_widgets.dart';
+import 'evopace_chart.dart';
+import 'evopace_groups_provider.dart';
+import 'evopace_groups_view.dart';
 import 'evopace_logo.dart';
 import 'evopace_map.dart';
 import 'evopace_model.dart';
@@ -20,53 +23,33 @@ import 'evopace_provider.dart';
 import 'evopace_share_card_screen.dart';
 
 class StridioScreen extends ConsumerStatefulWidget {
-  const StridioScreen({super.key});
+  const StridioScreen({
+    super.key,
+    this.initialTab = 0,
+  });
+
+  final int initialTab;
 
   @override
   ConsumerState<StridioScreen> createState() => _StridioScreenState();
 }
 
 class _StridioScreenState extends ConsumerState<StridioScreen> {
-  LatLng? _initialCenter;
+  late int _topTab; // 0 = Dashboard, 1 = Groups
+  bool _isMonthMode = false;
+  EvoPaceActivityType _selectedMode = EvoPaceActivityType.walk;
   bool _starting = false;
-  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
+    _topTab = widget.initialTab == 1 ? 1 : 0;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await ref.read(activeRunProvider.notifier).hydrateFromNative();
-      final native = ref.read(stridioNativeServiceProvider);
-      final cached = await native.getLastKnownPosition();
-      if (mounted && cached != null) {
-        setState(() => _initialCenter = LatLng(cached.lat, cached.lng));
-      }
-      final perm = await native.checkPermissions();
-      if (!perm.foregroundGranted && mounted) {
-        final localPrefs = ref.read(localPreferencesServiceProvider);
-        if (!localPrefs.isPermissionPromptDismissed('location_auto')) {
-          final shouldRequest = await EvolioPermissionPrompt.show(
-            context,
-            kind: EvolioPermissionKind.location,
-          );
-          if (shouldRequest) {
-            await native.requestPermissions();
-          } else {
-            await localPrefs.setPermissionPromptDismissed(
-              'location_auto',
-              true,
-            );
-          }
-        }
-      }
-      final live = await native.getCurrentPosition();
-      if (mounted && live != null) {
-        setState(() => _initialCenter = LatLng(live.lat, live.lng));
-      }
     });
   }
 
-  Future<void> _activateAndStart() async {
+  Future<void> _startActivity() async {
     if (_starting) return;
     setState(() => _starting = true);
     try {
@@ -98,7 +81,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
       if (!perm.gpsEnabled) {
         EvolioToast.error(
           context,
-          'Turn on GPS to start running.',
+          'Turn on GPS to start tracking.',
           actionLabel: 'Turn On',
           onAction: native.openLocationSettings,
         );
@@ -109,80 +92,78 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
         await native.requestIgnoreBatteryOptimization();
       }
 
-      final pos = await native.getLastKnownPosition();
-      if (mounted && pos != null) {
-        setState(() => _initialCenter = LatLng(pos.lat, pos.lng));
+      await ref
+          .read(activeRunProvider.notifier)
+          .startRun(activityType: _selectedMode);
+      if (mounted) {
+        context.push('/run/live?mode=${_selectedMode.apiValue.toLowerCase()}');
       }
-
-      await ref.read(activeRunProvider.notifier).startRun();
     } finally {
       if (mounted) setState(() => _starting = false);
     }
   }
 
-  Future<void> _finishRun(ActiveRunSnapshot snap) async {
-    if (_saving) return;
-    final result = await AppBottomSheet.show<({bool save, String title})>(
-      context: context,
-      builder: (_) => _FinishRunConfirmSheet(snap: snap),
-    );
-
-    if (result == null || !result.save || !mounted) return;
-
-    setState(() => _saving = true);
-    try {
-      final saved = await ref.read(activeRunProvider.notifier).finishAndSaveRun(
-            customTitle: result.title,
-          );
-      if (!mounted) return;
-      if (saved == null) {
-        EvolioToast.error(context, 'Run too short (<15m) to save.');
-      } else {
-        setState(() => _saving = false);
-        await _showRunCompletedSheet(saved);
-      }
-    } finally {
-      if (mounted && _saving) setState(() => _saving = false);
-    }
+  void _shiftSelectedDate(int deltaDays) {
+    final curIso = ref.read(evoPaceSelectedDateProvider);
+    final cur = DateTime.tryParse(curIso) ?? DateTime.now();
+    final next = cur.add(Duration(days: deltaDays));
+    final today = DateTime.now();
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    if (next.isAfter(todayOnly)) return;
+    final iso =
+        '${next.year.toString().padLeft(4, '0')}-${next.month.toString().padLeft(2, '0')}-${next.day.toString().padLeft(2, '0')}';
+    ref.read(evoPaceSelectedDateProvider.notifier).state = iso;
+    ref.read(evoPaceDashboardMonthProvider.notifier).state =
+        DateTime(next.year, next.month, 1);
   }
 
-  Future<void> _showRunCompletedSheet(RunModel run) async {
+  void _shiftMonth(int deltaMonths) {
+    final cur = ref.read(evoPaceDashboardMonthProvider);
+    final next = DateTime(cur.year, cur.month + deltaMonths, 1);
+    final now = DateTime.now();
+    if (next.isAfter(DateTime(now.year, now.month, 1))) return;
+    ref.read(evoPaceDashboardMonthProvider.notifier).state = next;
+  }
+
+  Future<void> _openSessionSheet(RunModel run) async {
     final colors = context.evolioColors;
+    final isWalk = run.activityType == EvoPaceActivityType.walk;
     await AppBottomSheet.show<void>(
       context: context,
       builder: (ctx) => AppBottomSheet(
-        title: 'Run Locked In',
-        maxHeightFactor: 0.68,
+        title: run.title,
+        maxHeightFactor: 0.72,
         stickyFooter: Row(
           children: [
             Expanded(
               child: SecondaryButton(
-                label: 'Calendar',
-                icon: LucideIcons.calendarDays,
-                onPressed: () {
+                label: 'Delete',
+                destructive: true,
+                icon: LucideIcons.trash2,
+                onPressed: () async {
                   Navigator.of(ctx).pop();
-                  context.pushReplacement('/run/calendar');
+                  try {
+                    await ref.read(runRepositoryProvider).deleteRun(run);
+                  } on AppException catch (e) {
+                    if (mounted) EvolioToast.error(context, e.message);
+                  } catch (_) {
+                    if (mounted) {
+                      EvolioToast.error(context, 'Could not delete activity.');
+                    }
+                  }
                 },
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               flex: 2,
-              child: ProDotBadge(
-                show: ref
-                    .watch(proUnlockProvider)
-                    .hasDot(ProFeatureDot.photoFlex),
-                top: -3,
-                right: 4,
-                borderColor: colors.surface,
-                child: PrimaryButton(
-                  label: 'Took Your Result',
-                  icon: LucideIcons.camera,
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    RunShareHelper.pickPhotoAndOpen(context, run);
-                  },
-                ),
+              child: PrimaryButton(
+                label: 'Photo Flex',
+                icon: LucideIcons.camera,
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  RunShareHelper.pickPhotoAndOpen(context, run);
+                },
               ),
             ),
           ],
@@ -192,58 +173,63 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
           children: [
             Row(
               children: [
-                SmartAthleticsLogo(
-                  size: 22,
-                  color: colors.isDark ? EvolioColors.limeGreen : colors.accent,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${run.title} · ${StridioFormat.distanceKm(run.distanceMeters)} km',
-                    style: Theme.of(ctx).textTheme.titleMedium,
+                if (isWalk)
+                  WalkingShoeIcon(
+                    size: 20,
+                    color:
+                        colors.isDark ? EvolioColors.limeGreen : colors.accent,
+                  )
+                else
+                  RunningShoeIcon(
+                    size: 20,
+                    color:
+                        colors.isDark ? EvolioColors.limeGreen : colors.accent,
                   ),
+                const SizedBox(width: 8),
+                Text(
+                  '${isWalk ? 'Walk' : 'Run'} · ${run.localDate}',
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                        color: colors.secondaryText,
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Pace ${StridioFormat.pace(run.avgPaceSecondsPerKm)} /km · Moving ${StridioFormat.duration(run.movingSeconds)} · ${run.caloriesBurned} kcal',
-              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                    color: colors.secondaryText,
-                  ),
-            ),
+            const SizedBox(height: 10),
             if (run.routePoints.length >= 2) ...[
-              const SizedBox(height: 12),
               StridioRouteMap(
                 points: run.routePoints,
-                height: 160,
+                height: 170,
                 borderRadius: 16,
                 interactive: false,
               ),
+              const SizedBox(height: 12),
             ],
-            const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: colors.accent.withValues(alpha: 0.12),
+                color: colors.elevatedSurface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: colors.accent.withValues(alpha: 0.4),
-                ),
+                border: Border.all(color: colors.border),
               ),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  Icon(
-                    LucideIcons.sparkles,
-                    size: 16,
-                    color: colors.isDark ? colors.accent : colors.primaryText,
+                  _MiniStat(
+                    label: 'Distance',
+                    value: '${StridioFormat.distanceKm(run.distanceMeters)} km',
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Tap "Took Your Result" to snap or pick a photo and print your stats & route right on it for WA Status or Insta Story.',
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
+                  _MiniStat(
+                    label: 'Steps',
+                    value: StridioFormat.steps(run.steps),
+                  ),
+                  _MiniStat(
+                    label: 'Time',
+                    value: StridioFormat.duration(run.movingSeconds),
+                  ),
+                  _MiniStat(
+                    label: 'Calories',
+                    value: '${run.caloriesBurned}',
                   ),
                 ],
               ),
@@ -254,31 +240,13 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
     );
   }
 
-  Future<void> _discardRun() async {
-    await AppBottomSheet.show(
-      context: context,
-      builder: (ctx) => ConfirmationSheet(
-        title: 'Discard active run?',
-        message: 'This removes the current unsaved run recording.',
-        confirmLabel: 'Discard',
-        onConfirm: () async {
-          await ref.read(activeRunProvider.notifier).discardRun();
-          if (ctx.mounted) Navigator.of(ctx).pop();
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    final snap = ref.watch(activeRunProvider);
-    final summaryAsync = ref.watch(runSummaryProvider);
-    final summary = summaryAsync.valueOrNull ?? RunSummaryModel.empty;
-
-    final isRunning = snap.status == StridioRunStatus.running;
-    final isPaused = snap.status == StridioRunStatus.paused;
-    final isActive = snap.isActive;
+    final activeRun = ref.watch(activeRunProvider);
+    final pendingInvites =
+        ref.watch(pendingGroupInvitesProvider).valueOrNull ?? const [];
+    final isPro = ref.watch(userProvider)?.isProActive ?? false;
 
     return Scaffold(
       body: SafeArea(
@@ -291,21 +259,14 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SmartAthleticsLogo(
-                    size: 22,
+                    size: 21,
                     color:
                         colors.isDark ? EvolioColors.limeGreen : colors.accent,
                   ),
                   const SizedBox(width: 8),
-                  _StatusBadge(
-                    isActive: isActive,
-                    isPaused: isPaused,
-                    gpsLocked: snap.gpsLocked,
-                    vehicleDetected: snap.vehicleDetected,
-                  ),
-                  const SizedBox(width: 8),
                   AppIconButton(
                     icon: LucideIcons.calendarDays,
-                    semanticLabel: 'Running calendar',
+                    semanticLabel: 'Activity calendar',
                     size: 38,
                     iconSize: 18,
                     onPressed: () => context.push('/run/calendar'),
@@ -313,302 +274,606 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                 ],
               ),
             ),
+            // Top Dashboard / Groups Switcher
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _TopTabButton(
+                        label: 'Dashboard',
+                        selected: _topTab == 0,
+                        onTap: () => setState(() => _topTab = 0),
+                      ),
+                    ),
+                    Expanded(
+                      child: _TopTabButton(
+                        label: 'Groups',
+                        selected: _topTab == 1,
+                        badgeCount: pendingInvites.length,
+                        showProTag: !isPro,
+                        onTap: () => setState(() => _topTab = 1),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              child: _topTab == 1
+                  ? const EvoPaceGroupsTab()
+                  : _buildDashboardBody(context, activeRun),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDashboardBody(
+    BuildContext context,
+    ActiveRunSnapshot activeRun,
+  ) {
+    final colors = context.evolioColors;
+    final dashAsync = ref.watch(evoPaceDashboardProvider);
+    final selectedDate = ref.watch(evoPaceSelectedDateProvider);
+    final monthDt = ref.watch(evoPaceDashboardMonthProvider);
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final isTodaySelected = selectedDate == todayIso;
+    final isCurrentMonth =
+        monthDt.year == now.year && monthDt.month == now.month;
+
+    return RefreshIndicator(
+      color: colors.accent,
+      onRefresh: () async {
+        ref.invalidate(evoPaceDashboardProvider);
+        await ref.read(runSummaryProvider.notifier).refresh();
+      },
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 34),
+        children: [
+          if (activeRun.isActive) ...[
+            Material(
+              color: colors.accent,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => context.push('/run/live'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      if (activeRun.activityType == EvoPaceActivityType.walk)
+                        WalkingShoeIcon(size: 20, color: colors.accentText)
+                      else
+                        RunningShoeIcon(size: 20, color: colors.accentText),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Live ${activeRun.activityType.label} in progress',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(
+                                    color: colors.accentText,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            Text(
+                              '${StridioFormat.distanceKm(activeRun.distanceMeters)} km · ${StridioFormat.steps(activeRun.steps)} steps · Open map',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: colors.accentText
+                                        .withValues(alpha: 0.8),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 18,
+                        color: colors.accentText,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ] else ...[
+            // Start Activity Mode Picker (Walk vs Run, NO MAP on Dashboard)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  StridioRouteMap(
-                    points: snap.routePoints,
-                    centerOverride: _initialCenter,
-                    height: isActive ? 310 : 250,
-                    followLatest: isRunning,
+                  Text(
+                    'START ACTIVITY',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.mutedText,
+                          letterSpacing: 0.9,
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
-                  if (snap.vehicleDetected) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.failure.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: colors.failure.withValues(alpha: 0.55),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ActivityModeCard(
+                          label: 'Walking',
+                          subtitle: 'Steps & distance',
+                          selected: _selectedMode == EvoPaceActivityType.walk,
+                          icon: WalkingShoeIcon(
+                            size: 26,
+                            color: _selectedMode == EvoPaceActivityType.walk
+                                ? colors.accent
+                                : colors.secondaryText,
+                          ),
+                          onTap: () => setState(
+                              () => _selectedMode = EvoPaceActivityType.walk),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            LucideIcons.triangleAlert,
-                            size: 16,
-                            color: colors.failure,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ActivityModeCard(
+                          label: 'Running',
+                          subtitle: 'Pace & route',
+                          selected: _selectedMode == EvoPaceActivityType.run,
+                          icon: RunningShoeIcon(
+                            size: 26,
+                            color: _selectedMode == EvoPaceActivityType.run
+                                ? colors.accent
+                                : colors.secondaryText,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Vehicle / cycle speed (>25 km/h) detected — distance paused. Running only.',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: colors.primaryText,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                            ),
-                          ),
-                        ],
+                          onTap: () => setState(
+                              () => _selectedMode = EvoPaceActivityType.run),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  PrimaryButton(
+                    label: _selectedMode == EvoPaceActivityType.walk
+                        ? 'Start Walking'
+                        : 'Start Running',
+                    customIcon: _selectedMode == EvoPaceActivityType.walk
+                        ? WalkingShoeIcon(size: 19, color: colors.accentText)
+                        : RunningShoeIcon(size: 19, color: colors.accentText),
+                    isLoading: _starting,
+                    onPressed: _startActivity,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // Day / Month Period Switcher
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _PeriodChip(
+                      label: 'Day',
+                      selected: !_isMonthMode,
+                      onTap: () => setState(() => _isMonthMode = false),
+                    ),
+                    _PeriodChip(
+                      label: 'Month',
+                      selected: _isMonthMode,
+                      onTap: () => setState(() => _isMonthMode = true),
                     ),
                   ],
-                  const SizedBox(height: 14),
-                  // Main Strava-style metrics card
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: colors.progressCard,
-                      borderRadius: BorderRadius.circular(22),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'DISTANCE (KM)',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: colors.progressCardText
-                                    .withValues(alpha: 0.62),
-                                letterSpacing: 1.0,
-                              ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          StridioFormat.distanceKm(snap.distanceMeters),
-                          style: Theme.of(context)
-                              .textTheme
-                              .displaySmall
-                              ?.copyWith(
-                                color: colors.accent,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 44,
-                                height: 1.05,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures()
-                                ],
-                              ),
-                        ),
-                        const SizedBox(height: 16),
-                        Divider(
-                          height: 1,
-                          color: colors.progressCardText.withValues(alpha: 0.12),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _RunMetricTile(
-                                label: 'TIME',
-                                value: StridioFormat.duration(
-                                  snap.durationSeconds,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: _RunMetricTile(
-                                label: isRunning && snap.currentPaceSecondsPerKm > 0
-                                    ? 'PACE (/KM)'
-                                    : 'AVG PACE',
-                                value: StridioFormat.pace(
-                                  snap.currentPaceSecondsPerKm > 0
-                                      ? snap.currentPaceSecondsPerKm
-                                      : snap.avgPaceSecondsPerKm,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: _RunMetricTile(
-                                label: 'CALORIES',
-                                value: '${snap.caloriesBurned}',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: () =>
+                    _isMonthMode ? _shiftMonth(-1) : _shiftSelectedDate(-1),
+                icon: const Icon(LucideIcons.chevronLeft, size: 18),
+                visualDensity: VisualDensity.compact,
+              ),
+              Text(
+                _isMonthMode
+                    ? DateFormat('MMM yyyy').format(monthDt)
+                    : (isTodaySelected
+                        ? 'Today'
+                        : DateFormat('d MMM').format(
+                            DateTime.tryParse(selectedDate) ?? DateTime.now(),
+                          )),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              IconButton(
+                onPressed: (_isMonthMode ? isCurrentMonth : isTodaySelected)
+                    ? null
+                    : () => _isMonthMode
+                        ? _shiftMonth(1)
+                        : _shiftSelectedDate(1),
+                icon: const Icon(LucideIcons.chevronRight, size: 18),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
 
-                  // Action Controls
-                  if (!isActive) ...[
-                    PrimaryButton(
-                      label: 'Activate & Start Run',
-                      icon: LucideIcons.play,
-                      isLoading: _starting,
-                      onPressed: _activateAndStart,
+          dashAsync.when(
+            skipLoadingOnReload: true,
+            skipLoadingOnRefresh: true,
+            loading: () => const LoadingSkeleton(itemCount: 3),
+            error: (err, _) => ErrorState(
+              message: err is AppException
+                  ? err.message
+                  : 'Unable to load EvoPace stats.',
+              onRetry: () => ref.invalidate(evoPaceDashboardProvider),
+            ),
+            data: (dash) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!_isMonthMode) ...[
+                    _HeroStatsCard(
+                      eyebrow: isTodaySelected
+                          ? 'TODAY SUMMARY'
+                          : DateFormat('EEEE, d MMM').format(
+                              DateTime.tryParse(dash.dayStats.localDate) ??
+                                  DateTime.now(),
+                            ).toUpperCase(),
+                      steps: dash.dayStats.steps,
+                      distanceMeters: dash.dayStats.distanceMeters,
+                      movingSeconds: dash.dayStats.movingSeconds,
+                      calories: dash.dayStats.caloriesBurned,
+                      sessionsLabel:
+                          '${dash.dayStats.walksCount}W · ${dash.dayStats.runsCount}R',
                     ),
-                    const SizedBox(height: 8),
-                    Center(
-                      child: Text(
-                        'Works offline & when closed · Accelerometer + Running-only GPS filter active',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: colors.secondaryText,
-                            ),
-                      ),
-                    ),
-                  ] else ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: isRunning
-                              ? SecondaryButton(
-                                  label: 'Pause',
-                                  icon: LucideIcons.pause,
-                                  onPressed: () => ref
-                                      .read(activeRunProvider.notifier)
-                                      .pauseRun(),
-                                )
-                              : PrimaryButton(
-                                  label: 'Resume',
-                                  icon: LucideIcons.play,
-                                  onPressed: () => ref
-                                      .read(activeRunProvider.notifier)
-                                      .resumeRun(),
-                                ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: PrimaryButton(
-                            label: 'Finish',
-                            icon: LucideIcons.flag,
-                            isLoading: _saving,
-                            onPressed: () => _finishRun(snap),
-                          ),
-                        ),
-                        if (isPaused) ...[
-                          const SizedBox(width: 8),
-                          IconButton(
-                            onPressed: _discardRun,
-                            style: IconButton.styleFrom(
-                              backgroundColor:
-                                  colors.failure.withValues(alpha: 0.14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              padding: const EdgeInsets.all(14),
-                            ),
-                            icon: Icon(
-                              LucideIcons.trash2,
-                              color: colors.failure,
-                              size: 20,
-                            ),
-                            tooltip: 'Discard run',
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-
-                  if (snap.splits.isNotEmpty) ...[
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     Text(
-                      'Kilometer Splits',
-                      style: Theme.of(context).textTheme.titleMedium,
+                      'SESSIONS',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: colors.secondaryText,
+                            letterSpacing: 0.9,
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
                     const SizedBox(height: 8),
-                    ...snap.splits.map(
-                      (s) => Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'KM ${s.km}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              '${StridioFormat.pace(s.paceSecondsPerKm)} /km',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    color: colors.isDark
-                                        ? colors.accent
-                                        : colors.primaryText,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ] else if (!isActive && summary.hasData) ...[
-                    const SizedBox(height: 18),
-                    GestureDetector(
-                      onTap: () => context.push('/run/calendar'),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
+                    if (dash.dayStats.sessions.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           color: colors.surface,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: colors.border),
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: colors.accent.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                LucideIcons.calendarDays,
-                                size: 20,
-                                color: colors.isDark
-                                    ? colors.accent
-                                    : colors.primaryText,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'This Month: ${StridioFormat.distanceKm(summary.monthDistanceMeters)} km',
-                                    style:
-                                        Theme.of(context).textTheme.titleMedium,
-                                  ),
-                                  Text(
-                                    '${summary.monthRunsCount} ${summary.monthRunsCount == 1 ? 'run' : 'runs'} · Tap to view running calendar',
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(
-                              LucideIcons.chevronRight,
-                              size: 18,
-                              color: colors.secondaryText,
-                            ),
-                          ],
+                        child: Text(
+                          'No walk or run sessions recorded on this day.',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: colors.secondaryText),
                         ),
-                      ),
+                      )
+                    else
+                      ...dash.dayStats.sessions.map((s) {
+                        final isWalk =
+                            s.activityType == EvoPaceActivityType.walk;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: Material(
+                            color: colors.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => _openSessionSheet(s),
+                              child: Container(
+                                padding: const EdgeInsets.all(13),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: colors.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: colors.elevatedSurface,
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: isWalk
+                                          ? WalkingShoeIcon(
+                                              size: 20,
+                                              color: colors.isDark
+                                                  ? colors.accent
+                                                  : colors.primaryText,
+                                            )
+                                          : RunningShoeIcon(
+                                              size: 20,
+                                              color: colors.isDark
+                                                  ? colors.accent
+                                                  : colors.primaryText,
+                                            ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            s.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          Text(
+                                            '${StridioFormat.distanceKm(s.distanceMeters)} km · ${StridioFormat.steps(s.steps)} steps · ${StridioFormat.duration(s.movingSeconds)}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                    color:
+                                                        colors.secondaryText),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      LucideIcons.chevronRight,
+                                      size: 17,
+                                      color: colors.mutedText,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                  ] else ...[
+                    _HeroStatsCard(
+                      eyebrow: DateFormat('MMMM yyyy')
+                          .format(monthDt)
+                          .toUpperCase(),
+                      steps: dash.monthStats.steps,
+                      distanceMeters: dash.monthStats.distanceMeters,
+                      movingSeconds: dash.monthStats.movingSeconds,
+                      calories: dash.monthStats.caloriesBurned,
+                      sessionsLabel:
+                          '${dash.monthStats.walksCount}W · ${dash.monthStats.runsCount}R',
+                    ),
+                    const SizedBox(height: 14),
+                    EvoPaceProgressChart(
+                      monthStats: dash.monthStats,
+                      todayLocalDate: dash.todayLocalDate,
                     ),
                   ],
+
+                  const SizedBox(height: 18),
+                  Text(
+                    'ALL-TIME RECORDS',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.secondaryText,
+                          letterSpacing: 0.9,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _RecordCard(
+                          icon: RunningShoeIcon(
+                            size: 20,
+                            color: colors.isDark
+                                ? colors.accent
+                                : colors.primaryText,
+                          ),
+                          label: 'Best Distance',
+                          value: dash.personalRecords.bestRunDistanceMeters > 0
+                              ? '${StridioFormat.distanceKm(dash.personalRecords.bestRunDistanceMeters)} km'
+                              : '--',
+                          sub: dash.personalRecords.bestRunLocalDate ??
+                              'No sessions yet',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _RecordCard(
+                          icon: WalkingShoeIcon(
+                            size: 20,
+                            color: colors.isDark
+                                ? colors.accent
+                                : colors.primaryText,
+                          ),
+                          label: 'Best Day Steps',
+                          value: dash.personalRecords.bestDaySteps > 0
+                              ? StridioFormat.steps(
+                                  dash.personalRecords.bestDaySteps)
+                              : '--',
+                          sub: dash.personalRecords.bestDayStepsLocalDate ??
+                              'No steps logged',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopTabButton extends StatelessWidget {
+  const _TopTabButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.badgeCount = 0,
+    this.showProTag = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final int badgeCount;
+  final bool showProTag;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? colors.accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              label,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: selected ? colors.accentText : colors.secondaryText,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            if (showProTag) ...[
+              const SizedBox(width: 6),
+              EvoPassLogo(
+                size: 13,
+                color: selected ? colors.accentText : colors.mutedText,
+              ),
+            ],
+            if (badgeCount > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$badgeCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivityModeCard extends StatelessWidget {
+  const _ActivityModeCard({
+    required this.label,
+    required this.subtitle,
+    required this.selected,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final String subtitle;
+  final bool selected;
+  final Widget icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected
+              ? colors.accent.withValues(alpha: 0.14)
+              : colors.elevatedSurface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? colors.accent : colors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            icon,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelSmall
+                        ?.copyWith(color: colors.secondaryText),
+                  ),
                 ],
               ),
             ),
@@ -619,62 +884,243 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
   }
 }
 
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({
-    required this.isActive,
-    required this.isPaused,
-    required this.gpsLocked,
-    required this.vehicleDetected,
+class _PeriodChip extends StatelessWidget {
+  const _PeriodChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
   });
 
-  final bool isActive;
-  final bool isPaused;
-  final bool gpsLocked;
-  final bool vehicleDetected;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    final String label;
-    final Color dotColor;
-    if (!isActive) {
-      label = 'Ready';
-      dotColor = colors.secondaryText;
-    } else if (vehicleDetected) {
-      label = 'Vehicle Guard';
-      dotColor = colors.failure;
-    } else if (isPaused) {
-      label = 'Paused';
-      dotColor = Colors.amber;
-    } else if (!gpsLocked) {
-      label = 'Locking GPS';
-      dotColor = Colors.amber;
-    } else {
-      label = 'GPS Live';
-      dotColor = colors.accent;
-    }
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? colors.accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: selected ? colors.accentText : colors.secondaryText,
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+      ),
+    );
+  }
+}
 
+class _HeroStatsCard extends StatelessWidget {
+  const _HeroStatsCard({
+    required this.eyebrow,
+    required this.steps,
+    required this.distanceMeters,
+    required this.movingSeconds,
+    required this.calories,
+    required this.sessionsLabel,
+  });
+
+  final String eyebrow;
+  final int steps;
+  final int distanceMeters;
+  final int movingSeconds;
+  final int calories;
+  final String sessionsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: colors.progressCard,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            eyebrow,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.progressCardText.withValues(alpha: 0.6),
+                  letterSpacing: 1.0,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      StridioFormat.steps(steps),
+                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                            color: colors.accent,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 34,
+                            height: 1.05,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'steps',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color:
+                                colors.progressCardText.withValues(alpha: 0.65),
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${StridioFormat.distanceKm(distanceMeters)} km',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          color: colors.progressCardText,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'distance',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color:
+                              colors.progressCardText.withValues(alpha: 0.65),
+                        ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(
+            height: 1,
+            color: colors.progressCardText.withValues(alpha: 0.12),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _MiniHeroMetric(
+                label: 'TIME',
+                value: StridioFormat.duration(movingSeconds),
+              ),
+              _MiniHeroMetric(label: 'CALORIES', value: '$calories kcal'),
+              _MiniHeroMetric(label: 'SESSIONS', value: sessionsLabel),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniHeroMetric extends StatelessWidget {
+  const _MiniHeroMetric({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colors.progressCardText.withValues(alpha: 0.55),
+                fontSize: 10,
+              ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: colors.progressCardText,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RecordCard extends StatelessWidget {
+  const _RecordCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.sub,
+  });
+
+  final Widget icon;
+  final String label;
+  final String value;
+  final String sub;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Container(
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: colors.border),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          Row(
+            children: [
+              icon,
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colors.secondaryText,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 6),
+          const SizedBox(height: 10),
           Text(
-            label,
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.primaryText,
-                  fontWeight: FontWeight.w600,
+                  color: colors.mutedText,
                 ),
           ),
         ],
@@ -683,12 +1129,8 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
-class _RunMetricTile extends StatelessWidget {
-  const _RunMetricTile({
-    required this.label,
-    required this.value,
-  });
-
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value});
   final String label;
   final String value;
 
@@ -698,94 +1140,21 @@ class _RunMetricTile extends StatelessWidget {
     return Column(
       children: [
         Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: colors.progressCardText,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+          label,
+          style: Theme.of(context)
+              .textTheme
+              .labelSmall
+              ?.copyWith(color: colors.secondaryText),
         ),
         const SizedBox(height: 2),
         Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colors.progressCardText.withValues(alpha: 0.6),
-                letterSpacing: 0.6,
-              ),
+          value,
+          style: Theme.of(context)
+              .textTheme
+              .titleSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
       ],
-    );
-  }
-}
-
-class _FinishRunConfirmSheet extends StatefulWidget {
-  const _FinishRunConfirmSheet({required this.snap});
-
-  final ActiveRunSnapshot snap;
-
-  @override
-  State<_FinishRunConfirmSheet> createState() => _FinishRunConfirmSheetState();
-}
-
-class _FinishRunConfirmSheetState extends State<_FinishRunConfirmSheet> {
-  final TextEditingController _titleController = TextEditingController();
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final snap = widget.snap;
-    return AppBottomSheet(
-      title: 'Finish Run',
-      maxHeightFactor: 0.56,
-      stickyFooter: Row(
-        children: [
-          Expanded(
-            child: SecondaryButton(
-              label: 'Keep Running',
-              onPressed: () =>
-                  Navigator.of(context).pop((save: false, title: '')),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: PrimaryButton(
-              label: 'Save Run',
-              onPressed: () => Navigator.of(context)
-                  .pop((save: true, title: _titleController.text)),
-            ),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${StridioFormat.distanceKm(snap.distanceMeters)} km · ${StridioFormat.duration(snap.movingSeconds)} · ${StridioFormat.pace(snap.avgPaceSecondsPerKm)} /km',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            snap.distanceMeters < 15 && snap.movingSeconds < 5
-                ? 'Distance is very short (<15m). Only runs >= 15m are saved to history.'
-                : 'Saves instantly offline and syncs to your EvoPace calendar.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 14),
-          AppTextField(
-            label: 'Run title (optional)',
-            controller: _titleController,
-            hintText: 'Morning Stride',
-            maxLength: 80,
-          ),
-        ],
-      ),
     );
   }
 }

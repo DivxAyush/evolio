@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { User } from '../src/models/User.js';
+import { Run } from '../src/models/Run.js';
 import { userRepository } from '../src/repositories/user.repository.js';
 import { calculateDailyNutritionTargets } from '../src/services/nutrition.service.js';
 import { downsampleRoutePoints, runService } from '../src/services/run.service.js';
@@ -208,5 +209,116 @@ describe('Custom nutrition targets & Stridio running endpoints', () => {
     assert.equal(compact.length, 280);
     assert.deepEqual(compact[0], dense[0]);
     assert.deepEqual(compact[compact.length - 1], dense[dense.length - 1]);
+  });
+
+  it('accepts >100KB 2-hour dense route payloads and handles concurrent duplicate clientRunId cleanly', async () => {
+    const userId = new mongoose.Types.ObjectId().toString();
+    const runId = new mongoose.Types.ObjectId();
+
+    mock.method(User, 'findById', () => ({
+      select: async () => ({
+        _id: userId,
+        email: 'marathoner@example.com',
+        fullName: 'Marathoner',
+        timezone: 'Asia/Kolkata',
+      }),
+    }));
+
+    let receivedPointCount = 0;
+    mock.method(runService, 'createRun', async (_uid, _tz, payload) => {
+      receivedPointCount = payload.routePoints.length;
+      return {
+        id: runId.toString(),
+        clientRunId: payload.clientRunId,
+        title: 'Morning Run',
+        localDate: '2026-12-27',
+        distanceMeters: payload.distanceMeters,
+        movingSeconds: payload.movingSeconds,
+        routePoints: payload.routePoints.slice(0, 2),
+      };
+    });
+
+    const twoHourPoints = Array.from({ length: 2400 }, (_, i) => ({
+      lat: 28.6139 + i * 0.00005,
+      lng: 77.209 + i * 0.00005,
+      ts: 1700000000000 + i * 3000,
+      speed: 3.2,
+    }));
+    const body = {
+      clientRunId: 'run-2hr-dense-001',
+      startedAt: '2026-12-27T01:00:00.000Z',
+      endedAt: '2026-12-27T03:00:00.000Z',
+      durationSeconds: 7200,
+      movingSeconds: 7050,
+      distanceMeters: 21100,
+      avgPaceSecondsPerKm: 334,
+      bestPaceSecondsPerKm: 295,
+      caloriesBurned: 1480,
+      splits: Array.from({ length: 21 }, (_, idx) => ({
+        km: idx + 1,
+        durationSeconds: 334,
+        paceSecondsPerKm: 334,
+      })),
+      routePoints: twoHourPoints,
+    };
+
+    assert.ok(Buffer.byteLength(JSON.stringify(body), 'utf8') > 100 * 1024);
+
+    const res = await request(app)
+      .post('/api/v1/runs')
+      .set('Authorization', makeAuthHeader(userId))
+      .send(body);
+    assert.equal(res.status, 201);
+    assert.equal(receivedPointCount, 2400);
+    mock.restoreAll();
+
+    // Also verify runService.createRun handles E11000 concurrent duplicate idempotently
+    mock.method(userRepository, 'findById', async () => ({
+      _id: userId,
+      timezone: 'Asia/Kolkata',
+      weightKg: 68,
+    }));
+    let findCalls = 0;
+    const existingDoc = {
+      _id: runId,
+      clientRunId: 'run-dup-001',
+      title: 'Morning Run',
+      localDate: '2026-12-27',
+      startedAt: new Date('2026-12-27T01:00:00.000Z'),
+      endedAt: new Date('2026-12-27T03:00:00.000Z'),
+      durationSeconds: 7200,
+      movingSeconds: 7050,
+      distanceMeters: 21100,
+      avgPaceSecondsPerKm: 334,
+      bestPaceSecondsPerKm: 295,
+      caloriesBurned: 1480,
+      splits: [],
+      routePoints: [],
+      createdAt: new Date(),
+    };
+    mock.method(Run, 'findOne', () => ({
+      lean: () => ({
+        exec: async () => {
+          findCalls += 1;
+          return findCalls === 1 ? null : existingDoc;
+        },
+      }),
+    }));
+    mock.method(Run, 'create', async () => {
+      const err = new Error('Duplicate key');
+      err.code = 11000;
+      throw err;
+    });
+
+    const deduped = await runService.createRun(userId, 'Asia/Kolkata', {
+      clientRunId: 'run-dup-001',
+      startedAt: '2026-12-27T01:00:00.000Z',
+      endedAt: '2026-12-27T03:00:00.000Z',
+      durationSeconds: 7200,
+      movingSeconds: 7050,
+      distanceMeters: 21100,
+    });
+    assert.equal(deduped.id, runId.toString());
+    assert.equal(deduped.distanceMeters, 21100);
   });
 });

@@ -5,17 +5,21 @@ export const userRepository = {
   findById(id, select = null) {
     const q = User.findById(id);
     if (select) q.select(select);
-    return q.exec();
+    return q.lean().exec();
   },
 
   findByEmailWithPassword(email) {
     return User.findOne({ email: email.trim().toLowerCase() })
       .select('+passwordHash')
+      .lean()
       .exec();
   },
 
   findByEmail(email) {
-    return User.findOne({ email: email.trim().toLowerCase() }).exec();
+    return User.findOne({ email: email.trim().toLowerCase() })
+      .select('_id')
+      .lean()
+      .exec();
   },
 
   create(data) {
@@ -23,7 +27,9 @@ export const userRepository = {
   },
 
   updateById(id, update) {
-    return User.findByIdAndUpdate(id, update, { new: true, runValidators: true }).exec();
+    return User.findByIdAndUpdate(id, update, { new: true, runValidators: true })
+      .lean()
+      .exec();
   },
 
   deleteById(id) {

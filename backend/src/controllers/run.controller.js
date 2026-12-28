@@ -67,6 +67,37 @@ export const runController = {
     }
   },
 
+  async getDashboard(req, res, next) {
+    try {
+      const dashboard = await runService.getEvoPaceDashboard(
+        req.user.id,
+        req.user.timezone,
+        req.query
+      );
+      return sendSuccess(res, {
+        data: { dashboard },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+
+  async syncSteps(req, res, next) {
+    try {
+      const result = await runService.syncDailySteps(
+        req.user.id,
+        req.user.timezone,
+        req.body
+      );
+      return sendSuccess(res, {
+        message: 'Steps synced.',
+        data: result,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+
   async deleteRun(req, res, next) {
     try {
       const result = await runService.deleteRun(

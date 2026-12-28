@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,6 +13,8 @@ import '../../shared/providers/core_providers.dart';
 import '../../shared/providers/pro_unlock_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_media.dart';
+import '../../shared/widgets/evo_brand_marks.dart';
+import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/pro_upgrade_gate.dart';
 import '../../shared/widgets/settings_widgets.dart';
 import 'body_profile_sheet.dart';
@@ -114,122 +117,212 @@ class ProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
 
-            // Profile Identity Card
+            // Unified Profile Identity + Body & Nutrition Card
             Container(
-              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: colors.surface,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: colors.border),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ProAvatarFrame(
-                    isPro: isProActive,
-                    crownSize: 15,
-                    borderWidth: 2.2,
-                    ringPadding: 2.5,
-                    inactiveBorderColor: colors.border,
-                    child: AppAvatar(
-                      contentPath: user?.profileMediaContentPath,
-                      size: 62,
-                      onTap: () => AppAvatar.showPreviewDialog(
-                        context,
-                        contentPath: user?.profileMediaContentPath,
-                        userName: user?.fullName,
-                        subtitle: user?.email,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                user?.fullName ?? 'Evolio User',
+                        Container(
+                          padding: const EdgeInsets.all(2.5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: colors.border,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: AppAvatar(
+                            contentPath: user?.profileMediaContentPath,
+                            size: 62,
+                            onTap: () => AppAvatar.showPreviewDialog(
+                              context,
+                              contentPath: user?.profileMediaContentPath,
+                              userName: user?.fullName,
+                              subtitle: user?.email,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      user?.fullName ?? 'Evolio User',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge,
+                                    ),
+                                  ),
+                                  if (isProActive) ...[
+                                    const SizedBox(width: 7),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.isDark
+                                            ? EvolioColors.limeGreen
+                                            : colors.accent,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          EvoPassLogo(
+                                            size: 12,
+                                            color: colors.accentText,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'PRO',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: colors.accentText,
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 10,
+                                                  letterSpacing: 0.6,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                user?.email ?? '',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleLarge,
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
-                            ),
-                            if (isProActive) ...[
-                              const SizedBox(width: 7),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2.5,
+                              if (user?.userCode != null &&
+                                  user!.userCode!.isNotEmpty) ...[
+                                const SizedBox(height: 5),
+                                GestureDetector(
+                                  onTap: () async {
+                                    await Clipboard.setData(
+                                      ClipboardData(text: user.userCode!),
+                                    );
+                                    if (context.mounted) {
+                                      EvolioToast.show(
+                                        context,
+                                        'User ID copied: ${user.userCode}',
+                                      );
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.isDark
+                                          ? colors.elevatedSurface
+                                          : colors.neutralCalendar,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: colors.border),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'ID: ${user.userCode}',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: colors.primaryText,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: 0.7,
+                                              ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Icon(
+                                          LucideIcons.copy,
+                                          size: 11,
+                                          color: colors.secondaryText,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                decoration: BoxDecoration(
-                                  color: colors.isDark
-                                      ? EvolioColors.limeGreen
-                                      : colors.accent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  'PRO',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
-                                        color: colors.accentText,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10,
-                                        letterSpacing: 0.6,
+                              ],
+                              if (proDaysText != null) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    EvoPassLogo(
+                                      size: 13,
+                                      color: colors.isDark
+                                          ? EvolioColors.limeGreen
+                                          : colors.success,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        proDaysText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: colors.isDark
+                                                  ? EvolioColors.limeGreen
+                                                  : colors.success,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                       ),
+                                    ),
+                                  ],
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          user?.email ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        if (proDaysText != null) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            proDaysText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: colors.isDark
-                                      ? EvolioColors.limeGreen
-                                      : colors.success,
-                                  fontWeight: FontWeight.w700,
-                                ),
                           ),
-                        ],
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: () => EditProfileSheet.show(context),
+                          tooltip: 'Edit profile',
+                          style: IconButton.styleFrom(
+                            backgroundColor: colors.isDark
+                                ? colors.elevatedSurface
+                                : colors.neutralCalendar,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: Icon(
+                            LucideIcons.pencil,
+                            size: 17,
+                            color: colors.primaryText,
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    onPressed: () => EditProfileSheet.show(context),
-                    tooltip: 'Edit profile',
-                    style: IconButton.styleFrom(
-                      backgroundColor: colors.isDark
-                          ? colors.elevatedSurface
-                          : colors.neutralCalendar,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: Icon(
-                      LucideIcons.pencil,
-                      size: 17,
-                      color: colors.primaryText,
-                    ),
-                  ),
+                  Divider(height: 1, thickness: 1, color: colors.border),
+                  _BodyProfileSection(user: user),
                 ],
               ),
             ),
@@ -277,9 +370,9 @@ class ProfileScreen extends ConsumerWidget {
                               color: colors.accent,
                               borderRadius: BorderRadius.circular(13),
                             ),
-                            child: Icon(
-                              LucideIcons.crown,
-                              size: 20,
+                            alignment: Alignment.center,
+                            child: EvoPassLogo(
+                              size: 21,
                               color: colors.accentText,
                             ),
                           ),
@@ -354,11 +447,6 @@ class ProfileScreen extends ConsumerWidget {
             ] else
               const SizedBox(height: 6),
 
-            // Body & Nutrition Card
-            const _SectionLabel('BODY & NUTRITION'),
-            _BodyProfileCard(user: user),
-            const SizedBox(height: 20),
-
             // Preferences Card
             const _SectionLabel('PREFERENCES'),
             SettingsGroupCard(
@@ -405,12 +493,6 @@ class ProfileScreen extends ConsumerWidget {
                   title: 'Privacy Policy',
                   onTap: () => PrivacyPolicySheet.show(context),
                 ),
-                SettingsRow(
-                  icon: LucideIcons.trash2,
-                  title: 'Delete Account',
-                  destructive: true,
-                  onTap: () => DeleteAccountSheet.show(context),
-                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -424,18 +506,17 @@ class ProfileScreen extends ConsumerWidget {
                   title: 'About Evolio',
                   onTap: () => AboutEvolioSheet.show(context),
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // Standalone Logout Card
-            SettingsGroupCard(
-              children: [
                 SettingsRow(
                   icon: LucideIcons.logOut,
                   title: 'Log out',
                   destructive: true,
                   onTap: () => _confirmLogout(context, ref),
+                ),
+                SettingsRow(
+                  icon: LucideIcons.trash2,
+                  title: 'Delete Account',
+                  destructive: true,
+                  onTap: () => DeleteAccountSheet.show(context),
                 ),
               ],
             ),
@@ -464,8 +545,8 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-class _BodyProfileCard extends StatelessWidget {
-  const _BodyProfileCard({required this.user});
+class _BodyProfileSection extends StatelessWidget {
+  const _BodyProfileSection({required this.user});
 
   final UserModel? user;
 
@@ -475,13 +556,8 @@ class _BodyProfileCard extends StatelessWidget {
     final hasBody = user?.hasBodyProfile == true;
     final targets = user?.nutritionTargets;
 
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -491,6 +567,16 @@ class _BodyProfileCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      'BODY & NUTRITION',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: colors.mutedText,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.9,
+                          ),
+                    ),
+                    const SizedBox(height: 3),
                     Text(
                       hasBody ? targets!.goalLabel : 'Set height, weight & goal',
                       maxLines: 1,

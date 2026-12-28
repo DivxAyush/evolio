@@ -12,7 +12,11 @@ async function ensureServerlessReady() {
     readyPromise = (async () => {
       assertStartupEnv(env);
       await connectDatabase(env.MONGODB_URI);
-      await authService.ensureAdminUser();
+      void authService.ensureAdminUser().catch((err) => {
+        logger.warn('Background admin seed check failed', {
+          errorMessage: err?.message,
+        });
+      });
     })().catch((err) => {
       readyPromise = null;
       throw err;

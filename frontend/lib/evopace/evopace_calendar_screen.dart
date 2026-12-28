@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../core/errors/app_exception.dart';
 import '../core/theme/evolio_colors.dart';
 import '../core/utils/date_utils.dart';
 import '../shared/providers/pro_unlock_provider.dart';
 import '../shared/widgets/app_bottom_sheet.dart';
 import '../shared/widgets/app_buttons.dart';
 import '../shared/widgets/app_header.dart';
+import '../shared/widgets/evolio_toast.dart';
 import '../shared/widgets/pro_upgrade_gate.dart';
 import '../shared/widgets/state_widgets.dart';
 import 'evopace_logo.dart';
@@ -415,8 +417,14 @@ class _RunDayDetailsSheet extends ConsumerWidget {
         message: 'Remove "${run.title}" from your running history?',
         confirmLabel: 'Delete Run',
         onConfirm: () async {
-          await ref.read(runRepositoryProvider).deleteRun(run);
-          if (ctx.mounted) Navigator.of(ctx).pop();
+          try {
+            await ref.read(runRepositoryProvider).deleteRun(run);
+            if (ctx.mounted) Navigator.of(ctx).pop();
+          } on AppException catch (e) {
+            if (ctx.mounted) EvolioToast.error(ctx, e.message);
+          } catch (_) {
+            if (ctx.mounted) EvolioToast.error(ctx, 'Could not delete run.');
+          }
         },
       ),
     );

@@ -15,6 +15,7 @@ import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evo_brand_marks.dart';
 import '../../shared/widgets/progress_indicators.dart';
 import '../../shared/widgets/state_widgets.dart';
 import '../profile/body_profile_sheet.dart';
@@ -887,9 +888,9 @@ class _QuickLogGrid extends StatelessWidget {
                       color: colors.accentText.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(
-                      LucideIcons.sparkles,
-                      size: 17,
+                    alignment: Alignment.center,
+                    child: EvoBiteLogo(
+                      size: 18,
                       color: colors.accentText,
                     ),
                   ),
@@ -1639,6 +1640,8 @@ class _NutritionDaySheet extends ConsumerWidget {
       title: EvolioDateUtils.formatShortDate(date),
       maxHeightFactor: 0.72,
       child: dayAsync.when(
+        skipLoadingOnReload: true,
+        skipLoadingOnRefresh: true,
         loading: () => const LoadingSkeleton(itemCount: 3),
         error: (err, _) => ErrorState(
           message: err is AppException

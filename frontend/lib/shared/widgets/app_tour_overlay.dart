@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
+import 'evo_brand_marks.dart';
 
 class AppTourStep {
   const AppTourStep({
@@ -10,6 +11,7 @@ class AppTourStep {
     required this.title,
     required this.description,
     required this.icon,
+    this.useEvoBiteLogo = false,
   });
 
   final int tabIndex;
@@ -17,6 +19,7 @@ class AppTourStep {
   final String title;
   final String description;
   final IconData icon;
+  final bool useEvoBiteLogo;
 }
 
 class AppTourOverlay extends StatefulWidget {
@@ -59,6 +62,7 @@ class AppTourOverlay extends StatefulWidget {
       description:
           'Tap the center EvoBite AI button anytime to photograph your food and estimate calories and macros.',
       icon: LucideIcons.scanLine,
+      useEvoBiteLogo: true,
     ),
     AppTourStep(
       tabIndex: 3,
@@ -373,11 +377,17 @@ class _AppTourOverlayState extends State<AppTourOverlay>
                                         color: colors.accent,
                                         borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: Icon(
-                                        step.icon,
-                                        size: 19,
-                                        color: colors.accentText,
-                                      ),
+                                      alignment: Alignment.center,
+                                      child: step.useEvoBiteLogo
+                                          ? EvoBiteLogo(
+                                              size: 19,
+                                              color: colors.accentText,
+                                            )
+                                          : Icon(
+                                              step.icon,
+                                              size: 19,
+                                              color: colors.accentText,
+                                            ),
                                     ),
                                     const SizedBox(width: 11),
                                     Expanded(

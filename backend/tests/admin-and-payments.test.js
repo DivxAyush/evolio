@@ -7,6 +7,21 @@ import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { User } from '../src/models/User.js';
 import { adminService } from '../src/services/admin.service.js';
+import { mediaService } from '../src/services/media.service.js';
+import { Achievement } from '../src/models/Achievement.js';
+import { AiUsage } from '../src/models/AiUsage.js';
+import { DailyStepLog } from '../src/models/DailyStepLog.js';
+import { DailyTask } from '../src/models/DailyTask.js';
+import { EvoGroup } from '../src/models/EvoGroup.js';
+import { EvoGroupInvite } from '../src/models/EvoGroupInvite.js';
+import { FoodLog } from '../src/models/FoodLog.js';
+import { PaymentRequest } from '../src/models/PaymentRequest.js';
+import { Plan } from '../src/models/Plan.js';
+import { RefreshToken } from '../src/models/RefreshToken.js';
+import { Run } from '../src/models/Run.js';
+import { SupportMessage } from '../src/models/SupportMessage.js';
+import { Task } from '../src/models/Task.js';
+import { TaskVersion } from '../src/models/TaskVersion.js';
 import { paymentService } from '../src/services/payment.service.js';
 import { supportService } from '../src/services/support.service.js';
 
@@ -194,5 +209,211 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
       .set('Authorization', makeAuthHeader(adminId));
     assert.equal(userDashRes.status, 200);
     assert.equal(userDashRes.body.data.tracking.aiDailyLimit, 20);
+
+    let deletedId = null;
+    mock.method(adminService, 'deleteUser', async (uid) => {
+      deletedId = uid;
+      return {
+        deletedUserId: uid,
+        email: 'ayush@example.com',
+        fullName: 'Ayush',
+      };
+    });
+
+    const delRes = await request(app)
+      .delete(`/api/v1/admin/users/${targetUserId}`)
+      .set('Authorization', makeAuthHeader(adminId));
+    assert.equal(delRes.status, 200);
+    assert.equal(deletedId, targetUserId);
+    assert.equal(delRes.body.data.deletedUserId, targetUserId);
+  });
+
+  it('adminService.deleteUser purges profile media, all user collections, and blocks deleting ADMIN accounts', async () => {
+    const targetUserId = new mongoose.Types.ObjectId();
+    const profileMediaId = new mongoose.Types.ObjectId();
+    const deletedCollections = [];
+
+    mock.method(User, 'findById', (id) => ({
+      select: () => ({
+        exec: async () =>
+          id.toString() === targetUserId.toString()
+            ? {
+                _id: targetUserId,
+                role: 'USER',
+                email: 'ayush@example.com',
+                fullName: 'Ayush',
+                profileMediaId,
+              }
+            : { _id: id, role: 'ADMIN', email: 'admin@evolio.app', fullName: 'Admin' },
+      }),
+    }));
+
+    let capturedExtraMedia = null;
+    mock.method(mediaService, 'deleteAllUserMedia', async (_uid, extraIds) => {
+      capturedExtraMedia = extraIds?.map((x) => x.toString()) || [];
+      deletedCollections.push('Media');
+    });
+
+    for (const [name, Model] of [
+      ['Achievement', Achievement],
+      ['AiUsage', AiUsage],
+      ['DailyStepLog', DailyStepLog],
+      ['DailyTask', DailyTask],
+      ['EvoGroup', EvoGroup],
+      ['EvoGroupInvite', EvoGroupInvite],
+      ['FoodLog', FoodLog],
+      ['PaymentRequest', PaymentRequest],
+      ['Run', Run],
+      ['SupportMessage', SupportMessage],
+      ['TaskVersion', TaskVersion],
+      ['Task', Task],
+      ['Plan', Plan],
+      ['RefreshToken', RefreshToken],
+    ]) {
+      mock.method(Model, 'deleteMany', () => {
+        deletedCollections.push(name);
+        return { exec: async () => ({ deletedCount: 1 }) };
+      });
+    }
+    mock.method(EvoGroup, 'updateMany', () => ({
+      exec: async () => ({ modifiedCount: 0 }),
+    }));
+
+    mock.method(User, 'findByIdAndDelete', () => ({
+      exec: async () => {
+        deletedCollections.push('User');
+        return { _id: targetUserId };
+      },
+    }));
+
+    const out = await adminService.deleteUser(targetUserId.toString());
+    assert.equal(out.deletedUserId, targetUserId.toString());
+    assert.deepEqual(capturedExtraMedia, [profileMediaId.toString()]);
+    assert.deepEqual(
+      deletedCollections.sort(),
+      [
+        'Achievement',
+        'AiUsage',
+        'DailyStepLog',
+        'DailyTask',
+        'EvoGroup',
+        'EvoGroupInvite',
+        'FoodLog',
+        'Media',
+        'PaymentRequest',
+        'Plan',
+        'RefreshToken',
+        'Run',
+        'SupportMessage',
+        'Task',
+        'TaskVersion',
+        'User',
+      ].sort()
+    );
+
+    const adminId = new mongoose.Types.ObjectId().toString();
+    await assert.rejects(
+      () => adminService.deleteUser(adminId),
+      (err) => err?.statusCode === 404
+    );
+  });
+
+  it('adminService.reviewPayment and replySupportMessage use lean single-update paths cleanly', async () => {
+    const adminId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+    const paymentId = new mongoose.Types.ObjectId();
+    const msgId = new mongoose.Types.ObjectId();
+    const expiry = new Date(Date.now() + 30 * 86400000);
+
+    mock.method(PaymentRequest, 'findById', () => ({
+      select: () => ({
+        lean: () => ({
+          exec: async () => ({
+            _id: paymentId,
+            userId,
+            status: 'PENDING',
+            durationDays: 30,
+          }),
+        }),
+      }),
+    }));
+    mock.method(User, 'findById', () => ({
+      select: () => ({
+        lean: () => ({
+          exec: async () => ({ _id: userId, proExpiresAt: null }),
+        }),
+      }),
+    }));
+    mock.method(User, 'findByIdAndUpdate', () => ({
+      select: () => ({
+        lean: () => ({
+          exec: async () => ({
+            _id: userId,
+            fullName: 'Ayush',
+            email: 'ayush@example.com',
+            proExpiresAt: expiry,
+          }),
+        }),
+      }),
+    }));
+    mock.method(PaymentRequest, 'findOneAndUpdate', () => ({
+      populate: () => ({
+        lean: () => ({
+          exec: async () => ({
+            _id: paymentId,
+            userId: {
+              _id: userId,
+              fullName: 'Ayush',
+              email: 'ayush@example.com',
+              proExpiresAt: null,
+            },
+            amountInr: 1,
+            durationDays: 30,
+            utr: '435612987412',
+            paymentApp: 'GPAY',
+            status: 'APPROVED',
+            rejectionReason: '',
+            adminRead: true,
+            reviewedAt: new Date(),
+            createdAt: new Date(),
+          }),
+        }),
+      }),
+    }));
+
+    const approved = await adminService.reviewPayment(
+      paymentId.toString(),
+      adminId.toString(),
+      { action: 'APPROVE' }
+    );
+    assert.equal(approved.status, 'APPROVED');
+    assert.equal(approved.user?.isPro, true);
+    assert.equal(approved.user?.proExpiresAt, expiry.toISOString());
+
+    mock.method(SupportMessage, 'findByIdAndUpdate', () => ({
+      populate: () => ({
+        lean: () => ({
+          exec: async () => ({
+            _id: msgId,
+            userId: { _id: userId, fullName: 'Ayush', email: 'ayush@example.com' },
+            subject: 'Pro help',
+            message: 'Paid via GPay',
+            status: 'RESOLVED',
+            adminReply: 'Done!',
+            adminRead: true,
+            resolvedAt: new Date(),
+            createdAt: new Date(),
+          }),
+        }),
+      }),
+    }));
+
+    const replied = await adminService.replySupportMessage(
+      msgId.toString(),
+      adminId.toString(),
+      { adminReply: 'Done!', status: 'RESOLVED' }
+    );
+    assert.equal(replied.status, 'RESOLVED');
+    assert.equal(replied.adminReply, 'Done!');
   });
 });

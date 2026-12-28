@@ -128,6 +128,56 @@ class StridioNativeService {
     return res ?? 'chooser';
   }
 
+  Future<({int width, int height, int durationMs})> getVideoMetadata(
+    String videoPath,
+  ) async {
+    if (!_isAndroid) return (width: 1080, height: 1920, durationMs: 0);
+    final res = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>(
+      'getVideoMetadata',
+      {'videoPath': videoPath},
+    );
+    return (
+      width: (res?['width'] as num?)?.toInt() ?? 1080,
+      height: (res?['height'] as num?)?.toInt() ?? 1920,
+      durationMs: (res?['durationMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Future<String?> exportFlexVideo({
+    required String videoPath,
+    required Uint8List overlayBytes,
+  }) async {
+    if (!_isAndroid) return null;
+    return _methodChannel.invokeMethod<String>('exportFlexVideo', {
+      'videoPath': videoPath,
+      'overlayBytes': overlayBytes,
+    });
+  }
+
+  Future<bool> saveVideoToGallery(
+    String videoPath, {
+    String? fileName,
+  }) async {
+    if (!_isAndroid) return false;
+    final ok = await _methodChannel.invokeMethod<bool>('saveVideoToGallery', {
+      'videoPath': videoPath,
+      if (fileName != null) 'fileName': fileName,
+    });
+    return ok ?? false;
+  }
+
+  Future<String> shareVideoCard(
+    String videoPath, {
+    required String target,
+  }) async {
+    if (!_isAndroid) return 'unsupported';
+    final res = await _methodChannel.invokeMethod<String>('shareVideoCard', {
+      'videoPath': videoPath,
+      'target': target,
+    });
+    return res ?? 'chooser';
+  }
+
   Future<({double lat, double lng})?> getLastKnownPosition() async {
     if (!_isAndroid) return null;
     final res = await _methodChannel
@@ -156,11 +206,13 @@ class StridioNativeService {
   Future<void> startRun({
     required double weightKg,
     required String clientRunId,
+    String activityType = 'RUN',
   }) async {
     if (!_isAndroid) return;
     await _methodChannel.invokeMethod('startRun', {
       'weightKg': weightKg,
       'clientRunId': clientRunId,
+      'activityType': activityType,
     });
   }
 
@@ -205,5 +257,49 @@ class StridioNativeService {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<({int todaySteps, Map<String, int> dirtyDailySteps})>
+      syncPassiveSteps() async {
+    if (!_isAndroid) {
+      return (todaySteps: 0, dirtyDailySteps: const <String, int>{});
+    }
+    try {
+      final res = await _methodChannel
+          .invokeMethod<Map<dynamic, dynamic>>('syncPassiveSteps');
+      if (res == null) {
+        return (todaySteps: 0, dirtyDailySteps: const <String, int>{});
+      }
+      final todaySteps = (res['todaySteps'] as num?)?.toInt() ?? 0;
+      final dirty = <String, int>{};
+      final rawDirty = res['dirtyDailySteps'];
+      if (rawDirty is Map) {
+        for (final entry in rawDirty.entries) {
+          final date = entry.key?.toString() ?? '';
+          final val = (entry.value as num?)?.toInt() ?? 0;
+          if (date.isNotEmpty && val > 0) dirty[date] = val;
+        }
+      }
+      return (todaySteps: todaySteps, dirtyDailySteps: dirty);
+    } catch (_) {
+      return (todaySteps: 0, dirtyDailySteps: const <String, int>{});
+    }
+  }
+
+  Future<int> getCachedTodaySteps() async {
+    if (!_isAndroid) return 0;
+    try {
+      final res = await _methodChannel.invokeMethod<int>('getCachedTodaySteps');
+      return res ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> markStepDatesSynced(List<String> dates) async {
+    if (!_isAndroid || dates.isEmpty) return;
+    try {
+      await _methodChannel.invokeMethod('markStepDatesSynced', {'dates': dates});
+    } catch (_) {}
   }
 }

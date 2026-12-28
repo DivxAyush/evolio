@@ -7,6 +7,7 @@ import '../core/theme/evolio_colors.dart';
 import '../shared/widgets/app_buttons.dart';
 import '../shared/widgets/app_header.dart';
 import '../shared/widgets/app_text_fields.dart';
+import '../shared/widgets/evo_brand_marks.dart';
 import 'evobite_provider.dart';
 
 class FoodPreviewScreen extends ConsumerStatefulWidget {
@@ -208,9 +209,8 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              const Icon(
-                                                LucideIcons.sparkles,
-                                                size: 14,
+                                              const EvoBiteLogo(
+                                                size: 15,
                                                 color: EvolioColors.limeGreen,
                                               ),
                                               const SizedBox(width: 6),
@@ -342,7 +342,10 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                           const SizedBox(height: 8),
                           SecondaryButton(
                             label: 'Get Evo Pass · 20 Scans/Day (10×)',
-                            icon: LucideIcons.crown,
+                            customIcon: EvoPassLogo(
+                              size: 18,
+                              color: colors.primaryText,
+                            ),
                             onPressed: () => context.push('/premium'),
                           ),
                         ],
@@ -350,9 +353,8 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                       ],
                       Row(
                         children: [
-                          Icon(
-                            LucideIcons.sparkles,
-                            size: 15,
+                          EvoBiteLogo(
+                            size: 16,
                             color: colors.secondaryText,
                           ),
                           const SizedBox(width: 8),
@@ -367,7 +369,10 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                       const SizedBox(height: 14),
                       PrimaryButton(
                         label: 'Analyze with EvoBite AI',
-                        icon: LucideIcons.sparkles,
+                        customIcon: EvoBiteLogo(
+                          size: 18,
+                          color: colors.accentText,
+                        ),
                         onPressed: _analyze,
                       ),
                       const SizedBox(height: 10),

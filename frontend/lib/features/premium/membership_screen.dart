@@ -17,6 +17,7 @@ import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evo_brand_marks.dart';
 import '../../shared/widgets/evolio_toast.dart';
 import '../../evopace/evopace_logo.dart';
 
@@ -113,11 +114,8 @@ class MembershipScreen extends ConsumerWidget {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      isProActive
-                                          ? LucideIcons.circleCheck
-                                          : LucideIcons.crown,
-                                      size: 12,
+                                    EvoPassLogo(
+                                      size: 14,
                                       color: colors.accentText,
                                     ),
                                     const SizedBox(width: 5),
@@ -216,8 +214,13 @@ class MembershipScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 10),
 
-                    const _ProFeatureTile(
-                      icon: LucideIcons.scanLine,
+                    _ProFeatureTile(
+                      customIcon: EvoBiteLogo(
+                        size: 21,
+                        color: colors.isDark
+                            ? EvolioColors.limeGreen
+                            : colors.accent,
+                      ),
                       title: 'EvoBite AI · 10× Limit',
                       subtitle:
                           '20 EvoBite AI meal scans/day (10× more than Free\'s 2/day) for instant calorie & macro estimates.',
@@ -237,13 +240,25 @@ class MembershipScreen extends ConsumerWidget {
                             ? EvolioColors.limeGreen
                             : colors.accent,
                       ),
-                      title: 'EvoPace Photo Flex',
+                      title: 'EvoPace Photo & Video Flex',
                       subtitle:
-                          'Print your run stats and route over your photo for WhatsApp Status & Instagram Stories.',
+                          'Print custom routes, stats, shoes or badges over photos & videos in high quality.',
                     ),
                     const SizedBox(height: 10),
                     const _ProFeatureTile(
-                      icon: LucideIcons.sparkles,
+                      icon: LucideIcons.monitor,
+                      title: 'Web Portal Dashboard',
+                      subtitle:
+                          'Sign in to your personal Evolio web dashboard on desktop browsers with Evo Pass.',
+                    ),
+                    const SizedBox(height: 10),
+                    _ProFeatureTile(
+                      customIcon: EvoPassLogo(
+                        size: 21,
+                        color: colors.isDark
+                            ? EvolioColors.limeGreen
+                            : colors.accent,
+                      ),
                       title: 'Exclusive PRO App Icon',
                       subtitle:
                           'Your home screen launcher icon automatically upgrades with a PRO badge.',
@@ -285,7 +300,10 @@ class MembershipScreen extends ConsumerWidget {
                       PrimaryButton(
                         label:
                             'Pay ₹${config.amountInr} via UPI · Unlock Evo Pass',
-                        icon: LucideIcons.zap,
+                        customIcon: EvoPassLogo(
+                          size: 18,
+                          color: colors.accentText,
+                        ),
                         onPressed: () => _openUpiPaymentSheet(
                           context,
                           ref,

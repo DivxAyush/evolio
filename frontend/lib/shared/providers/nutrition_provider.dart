@@ -270,11 +270,9 @@ class NutritionController {
   }
 
   Future<void> _refreshAll(String? date) async {
-    await Future.wait([
-      _ref.read(nutritionTodayProvider.notifier).silentRefresh(),
-      _ref.read(nutritionCalendarProvider.notifier).silentRefresh(),
-      _ref.read(todayTasksProvider.notifier).silentRefresh(),
-    ]);
+    await _ref.read(nutritionTodayProvider.notifier).silentRefresh();
+    unawaited(_ref.read(nutritionCalendarProvider.notifier).silentRefresh());
+    unawaited(_ref.read(todayTasksProvider.notifier).silentRefresh());
     if (date != null && date.isNotEmpty) {
       _ref.invalidate(nutritionDayDetailsProvider(date));
     }

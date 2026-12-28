@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:evolio/core/services/connectivity_service.dart';
 import 'package:evolio/core/services/launch_navigation_service.dart';
@@ -23,6 +22,7 @@ import 'package:evolio/shared/providers/auth_provider.dart';
 import 'package:evolio/shared/providers/core_providers.dart';
 import 'package:evolio/shared/providers/pro_unlock_provider.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
+import 'package:evolio/shared/widgets/pro_expiry_reminder_sheet.dart';
 import 'package:evolio/shared/widgets/evolio_logo.dart';
 import 'package:evolio/shared/widgets/evolio_permission_prompt.dart';
 import 'package:evolio/shared/widgets/evolio_toast.dart';
@@ -361,15 +361,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('EVO PASS MEMBER'), findsOneWidget);
-    expect(find.text('Welcome to Evo Pass, Ayush!'), findsOneWidget);
-    expect(find.text('EvoBite AI · 10×'), findsOneWidget);
-    expect(find.text('Nutrition Dashboard'), findsOneWidget);
-    expect(find.text('EvoPace Photo Flex'), findsOneWidget);
-    expect(find.text('Exclusive PRO App Icon'), findsOneWidget);
+    expect(find.text('EVO PASS'), findsOneWidget);
+    expect(find.text('Ayush, your pass is live.'), findsOneWidget);
+    expect(find.text('EvoBite AI'), findsOneWidget);
+    expect(find.text('Nutrition'), findsOneWidget);
+    expect(find.text('EvoPace'), findsOneWidget);
+    expect(find.text('Launcher Badge'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Explore Evo Pass'));
-    await tester.tap(find.text('Explore Evo Pass'));
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
     expect(continued, isTrue);
 
     await tester.pumpWidget(
@@ -404,7 +404,7 @@ void main() {
     expect(find.byKey(const ValueKey('pro_red_dot')), findsNWidgets(2));
   });
 
-  testWidgets('AiQuotaStatus, ProAvatarFrame & AdminUserDashboardModel work accurately',
+  testWidgets('AiQuotaStatus & AdminUserDashboardModel work accurately',
       (tester) async {
     final freeQuota = AiQuotaStatus.fromJson(
       const {'dailyLimit': 2, 'freeDailyLimit': 2, 'proDailyLimit': 20, 'usedToday': 1, 'remainingToday': 1, 'isPro': false},
@@ -460,22 +460,6 @@ void main() {
     expect(feed.unreadCount, 1);
     expect(feed.alerts.first.type, 'NEW_USER');
     expect(feed.alerts.first.newUser?.email, 'new@example.com');
-
-    // ProAvatarFrame renders tilted crown ONLY when isPro is true
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.darkTheme,
-        home: const Scaffold(
-          body: Column(
-            children: [
-              ProAvatarFrame(isPro: false, child: SizedBox(width: 40, height: 40)),
-              ProAvatarFrame(isPro: true, child: SizedBox(width: 40, height: 40)),
-            ],
-          ),
-        ),
-      ),
-    );
-    expect(find.byIcon(LucideIcons.crown), findsOneWidget);
   });
 
   testWidgets('Shimmer skeletons, SyncingStrip & cached user profile work cleanly',
@@ -742,5 +726,58 @@ void main() {
     expect(container.read(connectivityProvider).isOnline, isFalse);
     container.read(connectivityProvider.notifier).markOnlineFromRequest();
     expect(container.read(connectivityProvider).isOnline, isTrue);
+  });
+
+  testWidgets('ProExpiryReminderSheet renders renewal details and daily reminder flags isolate per day',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    final prefs = LocalPreferencesService(sp);
+
+    expect(
+      prefs.hasSeenProExpiryPopupToday('u1', '2026-12-27', 'exp1'),
+      isFalse,
+    );
+    await prefs.markProExpiryPopupSeenToday('u1', '2026-12-27', 'exp1');
+    expect(
+      prefs.hasSeenProExpiryPopupToday('u1', '2026-12-27', 'exp1'),
+      isTrue,
+    );
+    expect(
+      prefs.hasSeenProExpiryPopupToday('u1', '2026-12-28', 'exp1'),
+      isFalse,
+    );
+
+    await prefs.markProExpiryNotifTriggeredToday('u1', '2026-12-27', 'exp1');
+    expect(
+      prefs.hasTriggeredProExpiryNotifToday('u1', '2026-12-27', 'exp1'),
+      isTrue,
+    );
+    expect(
+      prefs.hasTriggeredProExpiryNotifToday('u1', '2026-12-28', 'exp1'),
+      isFalse,
+    );
+
+    final target = LaunchTarget.fromNotificationPayload(
+      const {'type': 'ROUTE', 'route': '/premium', 'daysLeft': 3},
+    );
+    expect(target?.buildRoutePath(), '/premium');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: Scaffold(
+          body: ProExpiryReminderSheet(
+            daysLeft: 3,
+            expiresAt: DateTime(2026, 12, 30),
+            amountInr: 1,
+            durationDays: 30,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Evo Pass ends in 3 days'), findsOneWidget);
+    expect(find.text('Renew Evo Pass'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
   });
 }

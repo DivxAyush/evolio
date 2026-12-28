@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { env } from '../config/env.js';
 
 const PREFIX = 'enc:v1:';
+let cachedSeed = null;
+let cachedKey = null;
 
 function getEncryptionKey() {
   const seed =
@@ -9,7 +11,12 @@ function getEncryptionKey() {
     env.JWT_ACCESS_SECRET ||
     env.JWT_REFRESH_SECRET ||
     'evolio-local-fallback-key';
-  return crypto.createHash('sha256').update(seed, 'utf8').digest();
+  if (cachedKey && cachedSeed === seed) {
+    return cachedKey;
+  }
+  cachedSeed = seed;
+  cachedKey = crypto.createHash('sha256').update(seed, 'utf8').digest();
+  return cachedKey;
 }
 
 export function isEncryptedPassword(value) {

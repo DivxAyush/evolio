@@ -30,6 +30,7 @@ import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/state_widgets.dart';
 import '../../shared/widgets/task_card.dart';
 import '../profile/body_profile_sheet.dart';
+import '../tasks/task_detail_sheet.dart';
 import '../tasks/task_form_sheet.dart';
 import '../tasks/task_options_sheet.dart';
 
@@ -224,20 +225,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     // 1. Compact Profile Greeting Header
                     Row(
                       children: [
-                        ProAvatarFrame(
-                          isPro: user?.isProActive == true,
-                          crownSize: 12,
-                          borderWidth: 1.8,
-                          ringPadding: 1.5,
-                          child: AppAvatar(
+                        AppAvatar(
+                          contentPath: user?.profileMediaContentPath,
+                          size: 40,
+                          onTap: () => AppAvatar.showPreviewDialog(
+                            context,
                             contentPath: user?.profileMediaContentPath,
-                            size: 40,
-                            onTap: () => AppAvatar.showPreviewDialog(
-                              context,
-                              contentPath: user?.profileMediaContentPath,
-                              userName: user?.fullName,
-                              subtitle: user?.email,
-                            ),
+                            userName: user?.fullName,
+                            subtitle: user?.email,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -373,11 +368,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             SyncingStrip(visible: isSyncing && !view.isStaleCache),
                             if (view.isStaleCache) const OfflineBanner(),
 
-                            // Weekly Date Strip directly below tagline & above Today's Routine
+                            // Swipeable 7-Day Card: Routine Consistency <-> Running Kilometers
                             if (view.weeklyStrip.isNotEmpty) ...[
-                              GestureDetector(
-                                onTap: () => context.push('/achievements'),
-                                child: _WeeklyDateStrip(days: view.weeklyStrip),
+                              _WeeklyStripPagerCard(
+                                days: _mergePendingIntoWeeklyStrip(
+                                  view.weeklyStrip,
+                                  user?.id,
+                                ),
+                                onTapTasks: () => context.push('/achievements'),
+                                onTapRunning: () => context.push('/run'),
                               ),
                               const SizedBox(height: 16),
                             ],
@@ -618,9 +617,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       activeRun: activeRun,
                                       summary: effectiveSummary,
                                       todayLocalDate: view.localDate,
-                                      onOpenRun: () => context.push('/run'),
+                                      onOpenRun: () => context.push(
+                                        activeRun.isActive
+                                            ? '/run/live'
+                                            : '/run',
+                                      ),
                                       onOpenCalendar: () =>
-                                          context.push('/run/calendar'),
+                                          context.push('/run'),
                                     ),
                                     const SizedBox(height: 18),
                                   ],
@@ -710,8 +713,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       context.go('/tasks');
                                     },
                                     onToggleTask: _toggleTask,
-                                    onTapTask: (t) => context.push(
-                                      '/tasks/${t.taskId}?planId=${t.planId}&completed=${t.isCompleted}&date=${view.localDate}',
+                                    onTapTask: (t) =>
+                                        TaskDetailSheet.showForDailyTask(
+                                      context,
+                                      t,
                                     ),
                                     onLongPressTask: (t) =>
                                         TaskOptionsSheet.show(
@@ -740,8 +745,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       context.go('/tasks');
                                     },
                                     onToggleTask: _toggleTask,
-                                    onTapTask: (t) => context.push(
-                                      '/tasks/${t.taskId}?planId=${t.planId}&completed=${t.isCompleted}&date=${view.localDate}',
+                                    onTapTask: (t) =>
+                                        TaskDetailSheet.showForDailyTask(
+                                      context,
+                                      t,
                                     ),
                                     onLongPressTask: (t) =>
                                         TaskOptionsSheet.show(
@@ -847,6 +854,226 @@ class _MissedTasksBanner extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+  List<WeeklyStripDay> _mergePendingIntoWeeklyStrip(
+    List<WeeklyStripDay> days,
+    String? userId,
+  ) {
+    if (userId == null) return days;
+    final pending = ref.read(runRepositoryProvider).getPendingRuns(userId);
+    if (pending.isEmpty) return days;
+    final extraByDate = <String, int>{};
+    for (final r in pending) {
+      extraByDate[r.localDate] =
+          (extraByDate[r.localDate] ?? 0) + r.distanceMeters;
+    }
+    return days.map((d) {
+      final extra = extraByDate[d.localDate] ?? 0;
+      if (extra == 0) return d;
+      return WeeklyStripDay(
+        localDate: d.localDate,
+        weekdayShort: d.weekdayShort,
+        dayNumber: d.dayNumber,
+        status: d.status,
+        isToday: d.isToday,
+        isFuture: d.isFuture,
+        runDistanceMeters: d.runDistanceMeters + extra,
+      );
+    }).toList();
+  }
+}
+
+class _WeeklyStripPagerCard extends StatefulWidget {
+  const _WeeklyStripPagerCard({
+    required this.days,
+    required this.onTapTasks,
+    required this.onTapRunning,
+  });
+
+  final List<WeeklyStripDay> days;
+  final VoidCallback onTapTasks;
+  final VoidCallback onTapRunning;
+
+  @override
+  State<_WeeklyStripPagerCard> createState() => _WeeklyStripPagerCardState();
+}
+
+class _WeeklyStripPagerCardState extends State<_WeeklyStripPagerCard> {
+  final PageController _controller = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String _formatDayKm(int meters) {
+    if (meters <= 0) return '0';
+    final km = meters / 1000.0;
+    return km >= 10 ? km.toStringAsFixed(0) : km.toStringAsFixed(1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final totalMeters = widget.days.fold<int>(
+      0,
+      (sum, d) => sum + d.runDistanceMeters,
+    );
+    final totalKm = (totalMeters / 1000.0).toStringAsFixed(1);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              if (_page == 1) ...[
+                SmartAthleticsLogo(
+                  size: 14,
+                  color:
+                      colors.isDark ? EvolioColors.limeGreen : colors.accent,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                _page == 0 ? 'THIS WEEK · TASKS' : 'THIS WEEK · $totalKm KM',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colors.secondaryText,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.7,
+                      fontSize: 10.5,
+                    ),
+              ),
+              const Spacer(),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [0, 1].map((idx) {
+                  final active = _page == idx;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: active ? 14 : 6,
+                    height: 6,
+                    margin: const EdgeInsets.only(left: 4),
+                    decoration: BoxDecoration(
+                      color: active ? colors.accent : colors.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 78,
+            child: PageView(
+              controller: _controller,
+              onPageChanged: (idx) => setState(() => _page = idx),
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTapTasks,
+                  child: _WeeklyDateStrip(days: widget.days),
+                ),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTapRunning,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: widget.days.map((day) {
+                      final hasRun = day.runDistanceMeters > 0;
+                      Color circleBg = Colors.transparent;
+                      Color numColor = day.isFuture
+                          ? colors.mutedText
+                          : colors.secondaryText;
+                      Border? border;
+
+                      if (hasRun) {
+                        circleBg = colors.accent;
+                        numColor = colors.accentText;
+                      } else if (day.isToday) {
+                        circleBg = colors.elevatedSurface;
+                        numColor = colors.primaryText;
+                        border = Border.all(
+                          color: colors.isDark
+                              ? colors.accent
+                              : colors.primaryText,
+                          width: 1.5,
+                        );
+                      }
+
+                      return Column(
+                        children: [
+                          Text(
+                            day.weekdayShort,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(color: colors.secondaryText),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: circleBg,
+                              shape: BoxShape.circle,
+                              border: border,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${day.dayNumber}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: numColor,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            hasRun
+                                ? '${_formatDayKm(day.runDistanceMeters)}km'
+                                : (day.isFuture ? '' : '0km'),
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  fontSize: 10,
+                                  fontWeight: hasRun
+                                      ? FontWeight.w800
+                                      : FontWeight.w500,
+                                  color: hasRun
+                                      ? (colors.isDark
+                                          ? colors.accent
+                                          : colors.primaryText)
+                                      : colors.mutedText,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
+                                ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

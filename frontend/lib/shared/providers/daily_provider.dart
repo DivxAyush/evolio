@@ -207,7 +207,11 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       habitCompleted: habitTasks.where((t) => t.isCompleted).length,
     );
 
-    final targetTask = updatedTasks.firstWhere((t) => t.taskId == taskId);
+    final targetTask = updatedTasks.where((t) => t.taskId == taskId).firstOrNull;
+    if (targetTask == null) {
+      _inFlightTaskIds.remove(taskId);
+      return;
+    }
     var updatedNutrition = current.nutritionSummary;
     if (targetTask.category == TaskCategory.food &&
         targetTask.nutrition != null) {
@@ -279,8 +283,10 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         remainingTaskNames: remainingNames,
       );
 
-      unawaited(ref.read(nutritionTodayProvider.notifier).silentRefresh());
-      unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
+      if (targetTask.category == TaskCategory.food) {
+        unawaited(ref.read(nutritionTodayProvider.notifier).silentRefresh());
+        unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
+      }
     } catch (e) {
       state = AsyncValue.data(previousState);
       unawaited(HomeWidgetService.syncDailyTasks(previousState));

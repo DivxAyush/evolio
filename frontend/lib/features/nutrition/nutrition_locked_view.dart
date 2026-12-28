@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/evolio_colors.dart';
+import '../../shared/widgets/evo_brand_marks.dart';
 
 class NutritionLockedView extends StatelessWidget {
   const NutritionLockedView({
@@ -287,9 +288,8 @@ class _UnlockDiaryCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      LucideIcons.crown,
-                      size: 16,
+                    EvoPassLogo(
+                      size: 17,
                       color: accentColor,
                     ),
                     const SizedBox(width: 7),
@@ -356,14 +356,14 @@ class _UnlockDiaryCard extends StatelessWidget {
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
               ),
-              child: const FittedBox(
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(LucideIcons.lock, size: 16),
-                    SizedBox(width: 8),
-                    Text(
+                    EvoPassLogo(size: 17, color: accentText),
+                    const SizedBox(width: 8),
+                    const Text(
                       'Unlock for ₹1/month',
                       style: TextStyle(
                         fontSize: 15,

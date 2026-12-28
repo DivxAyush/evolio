@@ -5,6 +5,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/notifications/local_notification_service.dart';
 import '../../core/services/home_widget_service.dart';
 import '../../core/services/native_platform_service.dart';
+import '../../evopace/evopace_native_service.dart';
 import '../models/user_model.dart';
 import 'core_providers.dart';
 
@@ -241,8 +242,8 @@ class AuthNotifier extends Notifier<AuthState> {
     final code = user.preferences.themePreference;
     final mode = switch (code) {
       'LIGHT' => ThemeMode.light,
-      'DARK' => ThemeMode.dark,
-      _ => ThemeMode.system,
+      'SYSTEM' => ThemeMode.system,
+      _ => ThemeMode.dark,
     };
     ref.read(themeProvider.notifier).setThemeMode(mode);
   }
@@ -389,6 +390,7 @@ class AuthNotifier extends Notifier<AuthState> {
     await ref.read(localNotificationServiceProvider).cancelAll();
     unawaited(HomeWidgetService.clear());
     unawaited(NativePlatformService.syncProLauncherIcon(false));
+    unawaited(StridioNativeService().discardRun().catchError((_) {}));
     await ref.read(secureStorageServiceProvider).clearSession();
     await ref.read(localPreferencesServiceProvider).clearUserScopedData(userId);
     state = state.copyWith(

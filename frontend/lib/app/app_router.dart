@@ -11,6 +11,8 @@ import '../evobite_ai/evobite_preview_screen.dart';
 import '../evobite_ai/evobite_result_screen.dart';
 import '../evobite_ai/evobite_scan_screen.dart';
 import '../evopace/evopace_calendar_screen.dart';
+import '../evopace/evopace_live_screen.dart';
+import '../evopace/evopace_model.dart';
 import '../evopace/evopace_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/nutrition/nutrition_screen.dart';
@@ -129,61 +131,89 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/achievements',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const AchievementsScreen(),
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: AchievementsScreen()),
       ),
       GoRoute(
         path: '/tasks/:taskId',
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) {
           final q = state.uri.queryParameters;
-          return TaskDetailsScreen(
-            taskId: state.pathParameters['taskId']!,
-            planId: q['planId'],
-            initialCompleted:
-                q['completed'] != null ? q['completed'] == 'true' : null,
-            localDate: q['date'],
+          return _BackToHomeGuard(
+            child: TaskDetailsScreen(
+              taskId: state.pathParameters['taskId']!,
+              planId: q['planId'],
+              initialCompleted:
+                  q['completed'] != null ? q['completed'] == 'true' : null,
+              localDate: q['date'],
+            ),
           );
         },
       ),
       GoRoute(
         path: '/scan',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const FoodScanScreen(),
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: FoodScanScreen()),
       ),
       GoRoute(
         path: '/scan/preview',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const FoodPreviewScreen(),
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: FoodPreviewScreen()),
       ),
       GoRoute(
         path: '/scan/result',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const FoodResultScreen(),
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: FoodResultScreen()),
       ),
       GoRoute(
         path: '/profile/notifications',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const NotificationSettingsScreen(),
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: NotificationSettingsScreen()),
       ),
       GoRoute(
         path: '/profile/contact',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const ContactUsScreen(),
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: ContactUsScreen()),
       ),
       GoRoute(
         path: '/run',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const StridioScreen(),
+        builder: (context, state) => _BackToHomeGuard(
+          child: StridioScreen(
+            initialTab: state.uri.queryParameters['tab'] == 'groups' ? 1 : 0,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/run/live',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final mode = state.uri.queryParameters['mode'];
+          return _BackToHomeGuard(
+            child: EvoPaceLiveScreen(
+              initialActivityType: mode == 'walk'
+                  ? EvoPaceActivityType.walk
+                  : EvoPaceActivityType.run,
+            ),
+          );
+        },
       ),
       GoRoute(
         path: '/run/calendar',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const StridioCalendarScreen(),
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: StridioCalendarScreen()),
       ),
       GoRoute(
         path: '/premium',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const MembershipScreen(),
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: MembershipScreen()),
       ),
     ],
   );
@@ -225,6 +255,7 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
 
   Future<void> _animateToPage(int targetPage, {bool syncRoute = true}) async {
     if (!mounted) return;
+    final isAdjacentJump = (targetPage - _pageIndex).abs() <= 1;
     setState(() => _pageIndex = targetPage);
     if (syncRoute) {
       context.go(_routes[targetPage]);
@@ -232,11 +263,17 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
     if (_pageController.hasClients) {
       _isAnimatingPage = true;
       try {
-        await _pageController.animateToPage(
-          targetPage,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-        );
+        if (isAdjacentJump) {
+          await _pageController.animateToPage(
+            targetPage,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          );
+        } else {
+          // Jump directly across non-adjacent tabs (e.g. Home <-> Settings) so
+          // intermediate screens never flash in between.
+          _pageController.jumpToPage(targetPage);
+        }
       } finally {
         _isAnimatingPage = false;
       }
@@ -429,6 +466,25 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _BackToHomeGuard extends StatelessWidget {
+  const _BackToHomeGuard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          context.go('/home');
+        }
+      },
+      child: child,
     );
   }
 }

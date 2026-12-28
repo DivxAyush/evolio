@@ -159,7 +159,8 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
           children: [
             AppHeader(
               title: 'Food Analysis',
-              onBack: () => context.pop(),
+              onBack: () =>
+                  context.canPop() ? context.pop() : context.go('/home'),
             ),
             Expanded(
               child: ListView(
@@ -365,19 +366,14 @@ class _EditQuantitySheetState extends State<_EditQuantitySheet> {
               onChanged: _onQuantityChanged,
             ),
             const SizedBox(height: 12),
-            Text(
-              'Unit',
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
+            AppSelectField<String>(
+              label: 'Unit',
+              sheetTitle: 'Select Unit',
               value: _unit,
-              items: AppConstants.supportedFoodUnits
-                  .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+              options: AppConstants.supportedFoodUnits
+                  .map((u) => AppSelectOption<String>(value: u, label: u))
                   .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => _unit = v);
-              },
+              onChanged: (v) => setState(() => _unit = v),
             ),
             const SizedBox(height: 12),
             AppTextField(

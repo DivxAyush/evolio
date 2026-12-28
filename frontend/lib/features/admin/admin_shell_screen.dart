@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import '../../shared/providers/core_providers.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evo_brand_marks.dart';
 import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/state_widgets.dart';
@@ -301,6 +303,8 @@ class _AdminDashboardTab extends ConsumerWidget {
       color: colors.accent,
       onRefresh: () => ref.read(adminActionsProvider).refreshAll(),
       child: dashAsync.when(
+        skipLoadingOnReload: true,
+        skipLoadingOnRefresh: true,
         loading: () => const Padding(
           padding: EdgeInsets.all(18),
           child: LoadingSkeleton(itemCount: 4),
@@ -308,7 +312,8 @@ class _AdminDashboardTab extends ConsumerWidget {
         error: (err, _) => ErrorState(
           message:
               err is AppException ? err.message : 'Unable to load dashboard.',
-          onRetry: () => ref.read(adminDashboardProvider.notifier).refresh(),
+          onRetry: () =>
+              ref.read(adminDashboardProvider.notifier).refresh(silent: false),
         ),
         data: (dash) {
           final s = dash.stats;
@@ -383,7 +388,10 @@ class _AdminDashboardTab extends ConsumerWidget {
                       label: 'Active Pro',
                       value: '${s.proUsers}',
                       subtitle: '₹1/mo members',
-                      icon: LucideIcons.crown,
+                      customIcon: EvoPassLogo(
+                        size: 16,
+                        color: colors.isDark ? colors.accent : colors.success,
+                      ),
                       highlight: true,
                       onTap: () => onJumpTab(1),
                     ),
@@ -496,7 +504,8 @@ class _AdminStatTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.subtitle,
-    required this.icon,
+    this.icon,
+    this.customIcon,
     required this.onTap,
     this.highlight = false,
   });
@@ -504,7 +513,8 @@ class _AdminStatTile extends StatelessWidget {
   final String label;
   final String value;
   final String subtitle;
-  final IconData icon;
+  final IconData? icon;
+  final Widget? customIcon;
   final VoidCallback onTap;
   final bool highlight;
 
@@ -540,13 +550,14 @@ class _AdminStatTile extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                   ),
-                  Icon(
-                    icon,
-                    size: 16,
-                    color: highlight
-                        ? (colors.isDark ? colors.accent : colors.success)
-                        : colors.secondaryText,
-                  ),
+                  customIcon ??
+                      Icon(
+                        icon,
+                        size: 16,
+                        color: highlight
+                            ? (colors.isDark ? colors.accent : colors.success)
+                            : colors.secondaryText,
+                      ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -582,52 +593,49 @@ class _AdminUsersTab extends ConsumerStatefulWidget {
 
 class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
   final _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _togglePro(AdminUserModel user, bool grant) async {
-    final confirmed = await confirmAdminProAction(
+    final wasPro = user.isPro;
+    final ok = await confirmAdminAction(
       context,
       title: !grant
           ? 'Revoke Evo Pass?'
-          : user.isPro
+          : wasPro
               ? 'Extend Evo Pass (+30 days)?'
               : 'Give Free Evo Pass (30 days)?',
       message: !grant
           ? 'Remove Evo Pass from ${user.fullName} (${user.email})?'
-          : user.isPro
+          : wasPro
               ? 'Extend Evo Pass for ${user.fullName} by 30 more days?'
               : 'Grant 30 days free Evo Pass to ${user.fullName} (${user.email})?',
       confirmLabel: !grant
           ? 'Revoke Pass'
-          : user.isPro
+          : wasPro
               ? 'Confirm Extend'
               : 'Give Free Pass',
       destructive: !grant,
-    );
-    if (!confirmed || !mounted) return;
-
-    try {
-      await ref.read(adminActionsProvider).toggleUserPro(
+      onConfirm: () => ref.read(adminActionsProvider).toggleUserPro(
             userId: user.id,
             grant: grant,
-          );
-      if (!mounted) return;
+          ),
+    );
+    if (ok && mounted) {
       EvolioToast.show(
         context,
         !grant
             ? 'Revoked Pro for ${user.fullName}'
-            : user.isPro
+            : wasPro
                 ? 'Extended Pro by 30 days for ${user.fullName}'
                 : 'Granted 30-day free Pro to ${user.fullName}',
       );
-    } on AppException catch (e) {
-      if (!mounted) return;
-      EvolioToast.error(context, e.message);
     }
   }
 
@@ -652,7 +660,9 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                       ? IconButton(
                           icon: const Icon(LucideIcons.x, size: 16),
                           onPressed: () {
+                            _searchDebounce?.cancel();
                             _searchCtrl.clear();
+                            setState(() {});
                             ref.read(adminUserSearchProvider.notifier).state =
                                 '';
                           },
@@ -661,7 +671,12 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                 ),
                 onChanged: (v) {
                   setState(() {});
-                  ref.read(adminUserSearchProvider.notifier).state = v;
+                  _searchDebounce?.cancel();
+                  _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+                    if (mounted) {
+                      ref.read(adminUserSearchProvider.notifier).state = v;
+                    }
+                  });
                 },
               ),
               const SizedBox(height: 10),
@@ -684,6 +699,8 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
             color: colors.accent,
             onRefresh: () => ref.read(adminUsersProvider.notifier).refresh(),
             child: usersAsync.when(
+              skipLoadingOnReload: true,
+              skipLoadingOnRefresh: true,
               loading: () => const Padding(
                 padding: EdgeInsets.all(18),
                 child: LoadingSkeleton(itemCount: 4),
@@ -692,7 +709,9 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                 message: err is AppException
                     ? err.message
                     : 'Unable to load users.',
-                onRetry: () => ref.read(adminUsersProvider.notifier).refresh(),
+                onRetry: () => ref
+                    .read(adminUsersProvider.notifier)
+                    .refresh(silent: false),
               ),
               data: (users) {
                 if (users.isEmpty) {
@@ -839,9 +858,8 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                               Expanded(
                                 child: OutlinedButton.icon(
                                   onPressed: () => _togglePro(u, true),
-                                  icon: Icon(
-                                    LucideIcons.crown,
-                                    size: 15,
+                                  icon: EvoPassLogo(
+                                    size: 16,
                                     color: colors.isDark
                                         ? colors.accent
                                         : colors.success,
@@ -925,6 +943,8 @@ class _AdminPaymentsTab extends ConsumerWidget {
             onRefresh: () =>
                 ref.read(adminPaymentsProvider.notifier).refresh(),
             child: paymentsAsync.when(
+              skipLoadingOnReload: true,
+              skipLoadingOnRefresh: true,
               loading: () => const Padding(
                 padding: EdgeInsets.all(18),
                 child: LoadingSkeleton(itemCount: 4),
@@ -933,8 +953,9 @@ class _AdminPaymentsTab extends ConsumerWidget {
                 message: err is AppException
                     ? err.message
                     : 'Unable to load payment requests.',
-                onRetry: () =>
-                    ref.read(adminPaymentsProvider.notifier).refresh(),
+                onRetry: () => ref
+                    .read(adminPaymentsProvider.notifier)
+                    .refresh(silent: false),
               ),
               data: (payments) {
                 if (payments.isEmpty) {
@@ -971,84 +992,45 @@ class _PaymentRequestCard extends ConsumerStatefulWidget {
 }
 
 class _PaymentRequestCardState extends ConsumerState<_PaymentRequestCard> {
-  bool _busy = false;
-
   Future<void> _approve() async {
     final p = widget.payment;
-    final confirmed = await confirmAdminProAction(
+    final ok = await confirmAdminAction(
       context,
       title: 'Approve Payment & Activate Evo Pass?',
       message:
           'Confirm UTR ${p.utr} (₹${p.amountInr}) and activate 1-month Evo Pass for ${p.user?.fullName ?? 'this user'}?',
       confirmLabel: 'Evo Pass',
-    );
-    if (!confirmed || !mounted) return;
-
-    setState(() => _busy = true);
-    try {
-      await ref.read(adminActionsProvider).reviewPayment(
+      onConfirm: () => ref.read(adminActionsProvider).reviewPayment(
             paymentId: p.id,
             action: 'APPROVE',
             userId: p.userId,
-          );
-      if (!mounted) return;
+          ),
+    );
+    if (ok && mounted) {
       EvolioToast.show(
         context,
         'Pro activated (1 month) for ${p.user?.fullName ?? 'user'}!',
       );
-    } on AppException catch (e) {
-      if (mounted) {
-        EvolioToast.error(context, e.message);
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _reject() async {
-    final reasonCtrl = TextEditingController();
-    final confirmed = await AppBottomSheet.show<bool>(
-      context: context,
-      builder: (ctx) => AppBottomSheet(
-        title: 'Reject Payment',
-        maxHeightFactor: 0.46,
-        stickyFooter: PrimaryButton(
-          label: 'Confirm Reject',
-          backgroundColor: context.evolioColors.failure,
-          foregroundColor: Colors.white,
-          onPressed: () => Navigator.of(ctx).pop(true),
-        ),
-        child: AppTextField(
-          label: 'Rejection Reason (optional)',
-          controller: reasonCtrl,
-          hintText: 'e.g. UTR not found in bank statement',
-          maxLength: 200,
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) {
-      reasonCtrl.dispose();
-      return;
-    }
-
-    setState(() => _busy = true);
-    try {
-      await ref.read(adminActionsProvider).reviewPayment(
-            paymentId: widget.payment.id,
+    final p = widget.payment;
+    final ok = await showAdminRejectPaymentSheet(
+      context,
+      onSubmit: (reason) => ref.read(adminActionsProvider).reviewPayment(
+            paymentId: p.id,
             action: 'REJECT',
-            rejectionReason: reasonCtrl.text,
-          );
-      if (!mounted) return;
+            rejectionReason: reason,
+            userId: p.userId,
+          ),
+    );
+    if (ok && mounted) {
       EvolioToast.show(context, 'Payment request rejected.');
-    } on AppException catch (e) {
-      if (mounted) {
-        EvolioToast.error(context, e.message);
-      }
-    } finally {
-      reasonCtrl.dispose();
-      if (mounted) setState(() => _busy = false);
     }
   }
+
+  final bool _busy = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1169,7 +1151,10 @@ class _PaymentRequestCardState extends ConsumerState<_PaymentRequestCard> {
                   flex: 2,
                   child: PrimaryButton(
                     label: 'Evo Pass',
-                    icon: LucideIcons.crown,
+                    customIcon: EvoPassLogo(
+                      size: 18,
+                      color: colors.accentText,
+                    ),
                     height: 44,
                     isLoading: _busy,
                     onPressed: _approve,
@@ -1229,6 +1214,8 @@ class _AdminAlertsTab extends ConsumerWidget {
             onRefresh: () =>
                 ref.read(adminNotificationsProvider.notifier).refresh(),
             child: feedAsync.when(
+              skipLoadingOnReload: true,
+              skipLoadingOnRefresh: true,
               loading: () => const Padding(
                 padding: EdgeInsets.all(18),
                 child: LoadingSkeleton(itemCount: 4),
@@ -1237,8 +1224,9 @@ class _AdminAlertsTab extends ConsumerWidget {
                 message: err is AppException
                     ? err.message
                     : 'Unable to load notifications.',
-                onRetry: () =>
-                    ref.read(adminNotificationsProvider.notifier).refresh(),
+                onRetry: () => ref
+                    .read(adminNotificationsProvider.notifier)
+                    .refresh(silent: false),
               ),
               data: (feed) {
                 if (feed.alerts.isEmpty) {
@@ -1284,75 +1272,19 @@ class _SupportMessageAdminCard extends ConsumerWidget {
   final SupportMessageModel message;
 
   Future<void> _openReplySheet(BuildContext context, WidgetRef ref) async {
-    final replyCtrl = TextEditingController(text: message.adminReply);
-    String status = 'RESOLVED';
-
-    final ok = await AppBottomSheet.show<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AppBottomSheet(
-          title: 'Reply to ${message.user?.fullName ?? 'User'}',
-          maxHeightFactor: 0.62,
-          stickyFooter: PrimaryButton(
-            label: 'Send Reply',
-            icon: LucideIcons.send,
-            onPressed: () {
-              if (replyCtrl.text.trim().isEmpty) return;
-              Navigator.of(ctx).pop(true);
-            },
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                message.subject,
-                style: Theme.of(ctx).textTheme.titleMedium,
+    final ok = await showAdminReplySupportSheet(
+      context,
+      message: message,
+      onSubmit: (reply, status) =>
+          ref.read(adminActionsProvider).replySupportMessage(
+                messageId: message.id,
+                adminReply: reply,
+                status: status,
+                userId: message.userId,
               ),
-              const SizedBox(height: 4),
-              Text(
-                message.message,
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 14),
-              AppTextField(
-                label: 'Your Reply',
-                requiredField: true,
-                controller: replyCtrl,
-                hintText: 'Write your reply...',
-                maxLines: 3,
-                maxLength: 1500,
-              ),
-              const SizedBox(height: 10),
-              FilterChips<String>(
-                options: const ['RESOLVED', 'OPEN'],
-                selected: status,
-                labelBuilder: (s) =>
-                    s == 'RESOLVED' ? 'Mark Resolved' : 'Keep Open',
-                onSelected: (s) => setModalState(() => status = s),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
-
-    try {
-      if (ok == true && replyCtrl.text.trim().isNotEmpty) {
-        await ref.read(adminActionsProvider).replySupportMessage(
-              messageId: message.id,
-              adminReply: replyCtrl.text,
-              status: status,
-            );
-        if (context.mounted) {
-          EvolioToast.show(context, 'Reply sent to user.');
-        }
-      }
-    } on AppException catch (e) {
-      if (context.mounted) {
-        EvolioToast.error(context, e.message);
-      }
-    } finally {
-      replyCtrl.dispose();
+    if (ok && context.mounted) {
+      EvolioToast.show(context, 'Reply sent to user.');
     }
   }
 

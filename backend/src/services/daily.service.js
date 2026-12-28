@@ -3,6 +3,7 @@ import { ACHIEVEMENT_STATUS, TASK_CATEGORIES } from '../constants/index.js';
 import { Achievement } from '../models/Achievement.js';
 import { DailyTask } from '../models/DailyTask.js';
 import { FoodLog } from '../models/FoodLog.js';
+import { Run } from '../models/Run.js';
 import { TaskVersion } from '../models/TaskVersion.js';
 import { planRepository, taskRepository } from '../repositories/plan.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
@@ -224,15 +225,32 @@ async function buildWeeklyStrip(plan, todayLocalDate) {
   const sunday = addDaysToLocalDate(monday, 6);
   const weekDates = enumerateLocalDates(monday, sunday);
 
-  const achievements = await Achievement.find({
-    userId: plan.userId,
-    planId: plan._id,
-    localDate: { $gte: monday, $lte: sunday },
-  })
-    .lean()
-    .exec();
+  const [achievements, runs] = await Promise.all([
+    Achievement.find({
+      userId: plan.userId,
+      planId: plan._id,
+      localDate: { $gte: monday, $lte: sunday },
+    })
+      .lean()
+      .exec(),
+    Run.find({
+      userId: plan.userId,
+      localDate: { $gte: monday, $lte: sunday },
+    })
+      .select('localDate distanceMeters')
+      .lean()
+      .exec()
+      .catch(() => []),
+  ]);
 
   const statusMap = new Map(achievements.map((a) => [a.localDate, a.status]));
+  const runDistanceMap = new Map();
+  for (const r of runs || []) {
+    runDistanceMap.set(
+      r.localDate,
+      (runDistanceMap.get(r.localDate) || 0) + (Number(r.distanceMeters) || 0)
+    );
+  }
 
   return weekDates.map((localDate) => {
     const dayDt = DateTime.fromISO(localDate, { zone: 'UTC' });
@@ -250,6 +268,7 @@ async function buildWeeklyStrip(plan, todayLocalDate) {
       status,
       isToday,
       isFuture,
+      runDistanceMeters: Math.round(runDistanceMap.get(localDate) || 0),
     };
   });
 }

@@ -34,8 +34,8 @@ export async function requireAuth(req, _res, next) {
       return next(new UnauthorizedError('Invalid access token.', 'INVALID_TOKEN'));
     }
 
-    const user = await User.findById(payload.sub).select(
-      '_id email fullName timezone role proExpiresAt'
+    const user = await User.findById(payload.sub, null, { lean: true }).select(
+      '_id email fullName timezone role proExpiresAt webPortalAccess'
     );
     if (!user) {
       return next(new UnauthorizedError('Account not found.', 'UNAUTHORIZED'));
@@ -44,6 +44,7 @@ export async function requireAuth(req, _res, next) {
     const role = user.role || 'USER';
     const isAdmin = role === 'ADMIN';
     const isPro = isUserProActive(user);
+    const webPortalAccess = Boolean(isAdmin || isPro || user.webPortalAccess);
 
     req.user = {
       id: user._id.toString(),
@@ -54,6 +55,7 @@ export async function requireAuth(req, _res, next) {
       isAdmin,
       proExpiresAt: user.proExpiresAt || null,
       isPro,
+      webPortalAccess,
     };
     return next();
   } catch (err) {
@@ -76,6 +78,18 @@ export function requirePro(req, _res, next) {
     new ForbiddenError(
       'Evo Pass subscription required for this feature.',
       'PRO_REQUIRED'
+    )
+  );
+}
+
+export function requireWebPortalAccess(req, _res, next) {
+  if (req.user?.webPortalAccess || req.user?.isPro || req.user?.isAdmin) {
+    return next();
+  }
+  return next(
+    new ForbiddenError(
+      'Evo Pass is required to log in to the Web Portal dashboard.',
+      'WEB_PORTAL_PRO_REQUIRED'
     )
   );
 }

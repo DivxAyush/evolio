@@ -1,6 +1,9 @@
 import { Achievement } from '../models/Achievement.js';
 import { AiUsage } from '../models/AiUsage.js';
+import { DailyStepLog } from '../models/DailyStepLog.js';
 import { DailyTask } from '../models/DailyTask.js';
+import { EvoGroup } from '../models/EvoGroup.js';
+import { EvoGroupInvite } from '../models/EvoGroupInvite.js';
 import { FoodLog } from '../models/FoodLog.js';
 import { PaymentRequest } from '../models/PaymentRequest.js';
 import { Run } from '../models/Run.js';
@@ -10,15 +13,40 @@ import { TaskVersion } from '../models/TaskVersion.js';
 import { planRepository } from '../repositories/plan.repository.js';
 import { refreshTokenRepository, userRepository } from '../repositories/user.repository.js';
 import { NotFoundError, UnauthorizedError } from '../utils/errors.js';
-import { serializeUser, verifyUserPassword } from './auth.service.js';
+import { serializeUser, ensureUserCode, verifyUserPassword } from './auth.service.js';
 import { encryptPassword } from '../utils/password-crypto.js';
 import { mediaService } from './media.service.js';
+
+export async function purgeUserAccountData(userId, extraMediaIds = []) {
+  await mediaService.deleteAllUserMedia(userId, extraMediaIds);
+  await Promise.all([
+    Achievement.deleteMany({ userId }),
+    AiUsage.deleteMany({ scope: 'USER', userId }),
+    DailyTask.deleteMany({ userId }),
+    DailyStepLog.deleteMany({ userId }),
+    EvoGroupInvite.deleteMany({
+      $or: [{ inviteeId: userId }, { inviterId: userId }],
+    }),
+    EvoGroup.deleteMany({ ownerId: userId }),
+    EvoGroup.updateMany({ memberIds: userId }, { $pull: { memberIds: userId } }),
+    FoodLog.deleteMany({ userId }),
+    PaymentRequest.deleteMany({ userId }),
+    Run.deleteMany({ userId }),
+    SupportMessage.deleteMany({ userId }),
+    TaskVersion.deleteMany({ userId }),
+    Task.deleteMany({ userId }),
+    planRepository.deleteAllForUser(userId),
+    refreshTokenRepository.deleteAllForUser(userId),
+  ]);
+  await userRepository.deleteById(userId);
+}
 
 export const userService = {
   async getProfile(userId) {
     const user = await userRepository.findById(userId);
     if (!user) throw new NotFoundError('User not found.');
-    return serializeUser(user);
+    const hydrated = await ensureUserCode(user);
+    return serializeUser(hydrated);
   },
 
   async updateProfile(
@@ -116,20 +144,9 @@ export const userService = {
       throw new UnauthorizedError('Password confirmation failed.', 'INVALID_PASSWORD');
     }
 
-    await mediaService.deleteAllUserMedia(userId);
-    await Promise.all([
-      Achievement.deleteMany({ userId }),
-      AiUsage.deleteMany({ scope: 'USER', userId }),
-      DailyTask.deleteMany({ userId }),
-      FoodLog.deleteMany({ userId }),
-      PaymentRequest.deleteMany({ userId }),
-      Run.deleteMany({ userId }),
-      SupportMessage.deleteMany({ userId }),
-      TaskVersion.deleteMany({ userId }),
-      Task.deleteMany({ userId }),
-      planRepository.deleteAllForUser(userId),
-      refreshTokenRepository.deleteAllForUser(userId),
-    ]);
-    await userRepository.deleteById(userId);
+    await purgeUserAccountData(
+      userId,
+      user.profileMediaId ? [user.profileMediaId] : []
+    );
   },
 };

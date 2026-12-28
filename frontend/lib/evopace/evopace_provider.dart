@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
 import '../shared/providers/daily_provider.dart';
+import 'evopace_groups_provider.dart';
 import 'evopace_model.dart';
 import 'evopace_native_service.dart';
 
@@ -50,14 +52,18 @@ class ActiveRunNotifier extends Notifier<ActiveRunSnapshot> {
     return ref.read(stridioNativeServiceProvider).requestPermissions();
   }
 
-  Future<void> startRun() async {
+  Future<void> startRun({
+    EvoPaceActivityType activityType = EvoPaceActivityType.run,
+  }) async {
     final user = ref.read(userProvider);
     final weightKg = user?.weightKg ?? 68.0;
+    final prefix = activityType == EvoPaceActivityType.walk ? 'walk' : 'run';
     final clientRunId =
-        'run_${DateTime.now().millisecondsSinceEpoch}_${(user?.id ?? 'u').hashCode}';
+        '${prefix}_${DateTime.now().millisecondsSinceEpoch}_${(user?.id ?? 'u').hashCode}';
     await ref.read(stridioNativeServiceProvider).startRun(
           weightKg: weightKg,
           clientRunId: clientRunId,
+          activityType: activityType.apiValue,
         );
     await hydrateFromNative();
   }
@@ -91,14 +97,19 @@ class ActiveRunNotifier extends Notifier<ActiveRunSnapshot> {
     final localDate =
         '${startedAt.year.toString().padLeft(4, '0')}-${startedAt.month.toString().padLeft(2, '0')}-${startedAt.day.toString().padLeft(2, '0')}';
 
-    final title = (customTitle != null && customTitle.trim().isNotEmpty)
+      final title = (customTitle != null && customTitle.trim().isNotEmpty)
         ? customTitle.trim()
-        : _defaultTitle(startedAt.hour);
+        : StridioFormat.defaultSessionTitle(
+            effective.activityType.apiValue,
+            startedAt,
+          );
 
     final run = RunModel(
       id: effective.clientRunId,
       clientRunId: effective.clientRunId,
       title: title,
+      activityType: effective.activityType,
+      steps: effective.steps,
       localDate: localDate,
       startedAt: startedAt,
       endedAt: endedAt,
@@ -110,6 +121,8 @@ class ActiveRunNotifier extends Notifier<ActiveRunSnapshot> {
       avgPaceSecondsPerKm: effective.avgPaceSecondsPerKm,
       bestPaceSecondsPerKm: effective.bestPaceSecondsPerKm,
       caloriesBurned: effective.caloriesBurned,
+      elevationGainMeters: effective.elevationGainMeters,
+      maxElevationMeters: effective.maxElevationMeters,
       ignoredVehicleSeconds: effective.ignoredVehicleSeconds,
       splits: effective.splits,
       routePoints: effective.routePoints,
@@ -117,13 +130,6 @@ class ActiveRunNotifier extends Notifier<ActiveRunSnapshot> {
     );
 
     return ref.read(runRepositoryProvider).saveCompletedRun(run);
-  }
-
-  String _defaultTitle(int hour) {
-    if (hour < 11) return 'Morning Run';
-    if (hour < 16) return 'Afternoon Run';
-    if (hour < 20) return 'Evening Run';
-    return 'Night Run';
   }
 }
 
@@ -141,6 +147,7 @@ class RunRepository {
 
   static const _pendingKey = 'stridio_pending_runs';
   final Set<String> _inFlightClientRunIds = <String>{};
+  Future<void>? _syncFuture;
 
   List<RunModel> getPendingRuns(String userId) {
     final raw = _ref
@@ -171,6 +178,7 @@ class RunRepository {
       pending.insert(0, run);
       await _setPendingRuns(userId, pending);
       _ref.invalidate(runDayRunsProvider(run.localDate));
+      _ref.invalidate(evoPaceDashboardProvider);
       _ref.read(runSummaryProvider.notifier).applyLocalPendingRun(run);
       _ref.read(runCalendarProvider.notifier).applyLocalPendingRun(run);
       unawaited(_syncRunInBackground(userId, run));
@@ -197,7 +205,15 @@ class RunRepository {
     }
   }
 
-  Future<void> syncPendingRuns() async {
+  Future<void> syncPendingRuns() {
+    if (_syncFuture != null) return _syncFuture!;
+    _syncFuture = _performSyncPendingRuns().whenComplete(() {
+      _syncFuture = null;
+    });
+    return _syncFuture!;
+  }
+
+  Future<void> _performSyncPendingRuns() async {
     final auth = _ref.read(authProvider);
     final userId = auth.user?.id;
     if (auth.status != AuthStatus.authenticated || userId == null) return;
@@ -249,10 +265,12 @@ class RunRepository {
   }
 
   Future<void> refreshAllRunViews() async {
+    _ref.invalidate(evoPaceDashboardProvider);
     await Future.wait([
       _ref.read(runSummaryProvider.notifier).silentRefresh(),
       _ref.read(runCalendarProvider.notifier).silentRefresh(),
       _ref.read(todayTasksProvider.notifier).silentRefresh(),
+      _ref.read(evoGroupsProvider.notifier).silentRefresh(),
     ]);
   }
 }
@@ -266,17 +284,24 @@ class RunSummaryNotifier extends AsyncNotifier<RunSummaryModel> {
     if (auth.status != AuthStatus.authenticated) return RunSummaryModel.empty;
 
     final userId = auth.user?.id;
+    final cachedSteps =
+        await ref.read(stridioNativeServiceProvider).getCachedTodaySteps();
     if (userId != null) {
       final cached = ref
           .read(localPreferencesServiceProvider)
           .getCachedScopedJson(userId, _cacheKey);
       if (cached != null) {
         unawaited(silentRefresh());
+        final summary = RunSummaryModel.fromJson(
+          cached['summary'] is Map<String, dynamic>
+              ? cached['summary'] as Map<String, dynamic>
+              : cached,
+        );
         return _mergePendingIntoSummary(
           userId,
-          RunSummaryModel.fromJson(cached['summary'] is Map<String, dynamic>
-              ? cached['summary'] as Map<String, dynamic>
-              : cached),
+          summary,
+          cachedTodaySteps: cachedSteps,
+          cachedLocalDate: cached['_cachedLocalDate'] as String?,
         );
       }
     }
@@ -286,34 +311,65 @@ class RunSummaryNotifier extends AsyncNotifier<RunSummaryModel> {
 
   RunSummaryModel _mergePendingIntoSummary(
     String? userId,
-    RunSummaryModel remote,
-  ) {
-    if (userId == null) return remote;
-    final pending = ref.read(runRepositoryProvider).getPendingRuns(userId);
-    if (pending.isEmpty) return remote;
-
+    RunSummaryModel remote, {
+    int cachedTodaySteps = 0,
+    String? cachedLocalDate,
+  }) {
     final now = DateTime.now();
     final todayIso =
         '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final monthPrefix = todayIso.substring(0, 7);
 
-    int todayDist = remote.todayDistanceMeters;
-    int todayMoving = remote.todayMovingSeconds;
-    int todayCount = remote.todayRunsCount;
-    int monthDist = remote.monthDistanceMeters;
-    int monthMoving = remote.monthMovingSeconds;
-    int monthCount = remote.monthRunsCount;
+    final sameDay = cachedLocalDate == null
+        ? (remote.latestRun == null || remote.latestRun!.localDate == todayIso)
+        : cachedLocalDate == todayIso;
+    final sameMonth = cachedLocalDate == null
+        ? (remote.latestRun == null ||
+            remote.latestRun!.localDate.startsWith(monthPrefix))
+        : cachedLocalDate.startsWith(monthPrefix);
+
+    int todayDist = sameDay ? remote.todayDistanceMeters : 0;
+    int todayMoving = sameDay ? remote.todayMovingSeconds : 0;
+    int todayCount = sameDay ? remote.todayRunsCount : 0;
+    int todaySteps = math.max(sameDay ? remote.todaySteps : 0, cachedTodaySteps);
+    int monthDist = sameMonth ? remote.monthDistanceMeters : 0;
+    int monthMoving = sameMonth ? remote.monthMovingSeconds : 0;
+    int monthCount = sameMonth ? remote.monthRunsCount : 0;
+    int monthSteps = math.max(
+      sameMonth ? remote.monthSteps : 0,
+      cachedTodaySteps,
+    );
+
+    final pending = userId != null
+        ? ref.read(runRepositoryProvider).getPendingRuns(userId)
+        : const <RunModel>[];
+    if (pending.isEmpty) {
+      return RunSummaryModel(
+        hasData: remote.hasData,
+        todayDistanceMeters: todayDist,
+        todayMovingSeconds: todayMoving,
+        todayRunsCount: todayCount,
+        todaySteps: todaySteps,
+        monthDistanceMeters: monthDist,
+        monthMovingSeconds: monthMoving,
+        monthRunsCount: monthCount,
+        monthSteps: monthSteps,
+        latestRun: remote.latestRun,
+      );
+    }
 
     for (final p in pending) {
       if (p.localDate == todayIso) {
         todayDist += p.distanceMeters;
         todayMoving += p.movingSeconds;
         todayCount += 1;
+        todaySteps += p.steps;
       }
       if (p.localDate.startsWith(monthPrefix)) {
         monthDist += p.distanceMeters;
         monthMoving += p.movingSeconds;
         monthCount += 1;
+        monthSteps += p.steps;
       }
     }
 
@@ -330,9 +386,11 @@ class RunSummaryNotifier extends AsyncNotifier<RunSummaryModel> {
       todayDistanceMeters: todayDist,
       todayMovingSeconds: todayMoving,
       todayRunsCount: todayCount,
+      todaySteps: todaySteps,
       monthDistanceMeters: monthDist,
       monthMovingSeconds: monthMoving,
       monthRunsCount: monthCount,
+      monthSteps: monthSteps,
       latestRun: latestRun,
     );
   }
@@ -350,11 +408,13 @@ class RunSummaryNotifier extends AsyncNotifier<RunSummaryModel> {
     final baseTodayDist = currentTodayIsFresh ? current.todayDistanceMeters : 0;
     final baseTodayMov = currentTodayIsFresh ? current.todayMovingSeconds : 0;
     final baseTodayCount = currentTodayIsFresh ? current.todayRunsCount : 0;
+    final baseTodaySteps = currentTodayIsFresh ? current.todaySteps : 0;
     final currentMonthIsFresh =
         latest == null || latest.localDate.startsWith(monthPrefix);
     final baseMonthDist = currentMonthIsFresh ? current.monthDistanceMeters : 0;
     final baseMonthMov = currentMonthIsFresh ? current.monthMovingSeconds : 0;
     final baseMonthCount = currentMonthIsFresh ? current.monthRunsCount : 0;
+    final baseMonthSteps = currentMonthIsFresh ? current.monthSteps : 0;
 
     state = AsyncValue.data(
       RunSummaryModel(
@@ -362,31 +422,70 @@ class RunSummaryNotifier extends AsyncNotifier<RunSummaryModel> {
         todayDistanceMeters: baseTodayDist + (isToday ? run.distanceMeters : 0),
         todayMovingSeconds: baseTodayMov + (isToday ? run.movingSeconds : 0),
         todayRunsCount: baseTodayCount + (isToday ? 1 : 0),
+        todaySteps: baseTodaySteps + (isToday ? run.steps : 0),
         monthDistanceMeters:
             baseMonthDist + (isThisMonth ? run.distanceMeters : 0),
         monthMovingSeconds:
             baseMonthMov + (isThisMonth ? run.movingSeconds : 0),
         monthRunsCount: baseMonthCount + (isThisMonth ? 1 : 0),
+        monthSteps: baseMonthSteps + (isThisMonth ? run.steps : 0),
         latestRun: run,
       ),
     );
   }
 
+  void updateTodayStepsLocal(int cachedTodaySteps) {
+    final cur = state.valueOrNull;
+    if (cur == null || cachedTodaySteps <= cur.todaySteps) return;
+    final delta = cachedTodaySteps - cur.todaySteps;
+    state = AsyncValue.data(
+      RunSummaryModel(
+        hasData: cur.hasData,
+        todayDistanceMeters: cur.todayDistanceMeters,
+        todayMovingSeconds: cur.todayMovingSeconds,
+        todayRunsCount: cur.todayRunsCount,
+        todaySteps: cachedTodaySteps,
+        monthDistanceMeters: cur.monthDistanceMeters,
+        monthMovingSeconds: cur.monthMovingSeconds,
+        monthRunsCount: cur.monthRunsCount,
+        monthSteps: cur.monthSteps + delta,
+        latestRun: cur.latestRun,
+      ),
+    );
+  }
+
   Future<RunSummaryModel> _fetch(String? userId) async {
+    final cachedSteps =
+        await ref.read(stridioNativeServiceProvider).getCachedTodaySteps();
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     try {
       final data = await ref.read(dioClientProvider).get('/runs/summary');
       if (userId != null) {
-        await ref
-            .read(localPreferencesServiceProvider)
-            .cacheScopedJson(userId, _cacheKey, data);
+        await ref.read(localPreferencesServiceProvider).cacheScopedJson(
+          userId,
+          _cacheKey,
+          {...data, '_cachedLocalDate': todayIso},
+        );
       }
       final rawSummary = data['summary'] as Map<String, dynamic>?;
       final remote = rawSummary != null
           ? RunSummaryModel.fromJson(rawSummary)
           : RunSummaryModel.empty;
-      return _mergePendingIntoSummary(userId, remote);
+      return _mergePendingIntoSummary(
+        userId,
+        remote,
+        cachedTodaySteps: cachedSteps,
+        cachedLocalDate: todayIso,
+      );
     } catch (_) {
-      return _mergePendingIntoSummary(userId, RunSummaryModel.empty);
+      return _mergePendingIntoSummary(
+        userId,
+        RunSummaryModel.empty,
+        cachedTodaySteps: cachedSteps,
+        cachedLocalDate: todayIso,
+      );
     }
   }
 
@@ -439,7 +538,37 @@ class RunCalendarNotifier extends AsyncNotifier<RunCalendarModel> {
     return _fetch(userId, monthDt);
   }
 
-  RunCalendarModel _mergePending(String? userId, RunCalendarModel remote) {
+  RunCalendarModel _mergePending(String? userId, RunCalendarModel rawRemote) {
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    // Always recompute isToday/isFuture against current device clock (stale cache fix).
+    final normalizedDays = rawRemote.days
+        .map(
+          (d) => RunCalendarDay(
+            localDate: d.localDate,
+            isToday: d.localDate == todayIso,
+            isFuture: d.localDate.compareTo(todayIso) > 0,
+            hasRun: d.hasRun,
+            runsCount: d.runsCount,
+            distanceMeters: d.distanceMeters,
+            movingSeconds: d.movingSeconds,
+            caloriesBurned: d.caloriesBurned,
+            steps: d.steps,
+            avgPaceSecondsPerKm: d.avgPaceSecondsPerKm,
+          ),
+        )
+        .toList();
+
+    final remote = RunCalendarModel(
+      year: rawRemote.year,
+      month: rawRemote.month,
+      todayLocalDate: todayIso,
+      monthTotals: rawRemote.monthTotals,
+      days: normalizedDays,
+    );
+
     if (userId == null) return remote;
     final prefix =
         '${remote.year.toString().padLeft(4, '0')}-${remote.month.toString().padLeft(2, '0')}';
@@ -458,10 +587,12 @@ class RunCalendarNotifier extends AsyncNotifier<RunCalendarModel> {
     int extraDist = 0;
     int extraMoving = 0;
     int extraCal = 0;
+    int extraSteps = 0;
     for (final p in pending) {
       extraDist += p.distanceMeters;
       extraMoving += p.movingSeconds;
       extraCal += p.caloriesBurned;
+      extraSteps += p.steps;
     }
 
     final updatedDays = remote.days.map((d) {
@@ -473,6 +604,7 @@ class RunCalendarNotifier extends AsyncNotifier<RunCalendarModel> {
           d.movingSeconds + list.fold<int>(0, (s, e) => s + e.movingSeconds);
       final cal = d.caloriesBurned +
           list.fold<int>(0, (s, e) => s + e.caloriesBurned);
+      final steps = d.steps + list.fold<int>(0, (s, e) => s + e.steps);
       final km = dist / 1000.0;
       return RunCalendarDay(
         localDate: d.localDate,
@@ -483,6 +615,7 @@ class RunCalendarNotifier extends AsyncNotifier<RunCalendarModel> {
         distanceMeters: dist,
         movingSeconds: mov,
         caloriesBurned: cal,
+        steps: steps,
         avgPaceSecondsPerKm: km > 0.01 ? (mov / km).round() : 0,
       );
     }).toList();
@@ -500,6 +633,7 @@ class RunCalendarNotifier extends AsyncNotifier<RunCalendarModel> {
         distanceMeters: totalDist,
         movingSeconds: totalMov,
         caloriesBurned: remote.monthTotals.caloriesBurned + extraCal,
+        steps: remote.monthTotals.steps + extraSteps,
         avgPaceSecondsPerKm: km > 0.01 ? (totalMov / km).round() : 0,
       ),
       days: updatedDays,
@@ -527,6 +661,7 @@ class RunCalendarNotifier extends AsyncNotifier<RunCalendarModel> {
         distanceMeters: dist,
         movingSeconds: mov,
         caloriesBurned: d.caloriesBurned + run.caloriesBurned,
+        steps: d.steps + run.steps,
         avgPaceSecondsPerKm: km > 0.01 ? (mov / km).round() : 0,
       );
     }).toList();
@@ -545,6 +680,7 @@ class RunCalendarNotifier extends AsyncNotifier<RunCalendarModel> {
           distanceMeters: totalDist,
           movingSeconds: totalMov,
           caloriesBurned: current.monthTotals.caloriesBurned + run.caloriesBurned,
+          steps: current.monthTotals.steps + run.steps,
           avgPaceSecondsPerKm: km > 0.01 ? (totalMov / km).round() : 0,
         ),
         days: updatedDays,
@@ -620,6 +756,7 @@ final runCalendarProvider =
 final runDayRunsProvider =
     FutureProvider.family<List<RunModel>, String>((ref, date) async {
   final userId = ref.read(userProvider)?.id;
+  final prefs = ref.read(localPreferencesServiceProvider);
   final pending = userId != null
       ? ref
           .read(runRepositoryProvider)
@@ -627,12 +764,16 @@ final runDayRunsProvider =
           .where((r) => r.localDate == date)
           .toList()
       : <RunModel>[];
+  final cacheKey = 'runs_day_$date';
 
   try {
     final data = await ref.read(dioClientProvider).get(
       '/runs',
       queryParameters: {'date': date},
     );
+    if (userId != null) {
+      await prefs.cacheScopedJson(userId, cacheKey, data);
+    }
     final raw = (data['runs'] as List?) ?? [];
     final remote =
         raw.whereType<Map<String, dynamic>>().map(RunModel.fromJson).toList();
@@ -641,6 +782,253 @@ final runDayRunsProvider =
         pending.where((p) => !seenIds.contains(p.clientRunId)).toList();
     return [...uniquePending, ...remote];
   } catch (_) {
-    return pending;
+    if (userId == null) return pending;
+    final cached = prefs.getCachedScopedJson(userId, cacheKey);
+    final raw = (cached?['runs'] as List?) ?? [];
+    final remote =
+        raw.whereType<Map<String, dynamic>>().map(RunModel.fromJson).toList();
+    final seenIds = remote.map((r) => r.clientRunId).toSet();
+    final uniquePending =
+        pending.where((p) => !seenIds.contains(p.clientRunId)).toList();
+    return [...uniquePending, ...remote];
   }
+});
+
+final evoPaceSelectedDateProvider = StateProvider<String>((ref) {
+  final now = DateTime.now();
+  return '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+});
+
+final evoPaceDashboardMonthProvider = StateProvider<DateTime>((ref) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, 1);
+});
+
+final evoPaceDashboardProvider =
+    FutureProvider<EvoPaceDashboardModel>((ref) async {
+  final auth = ref.watch(authProvider);
+  final selectedDate = ref.watch(evoPaceSelectedDateProvider);
+  final monthDt = ref.watch(evoPaceDashboardMonthProvider);
+  final now = DateTime.now();
+  final todayIso =
+      '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+  if (auth.status != AuthStatus.authenticated) {
+    return EvoPaceDashboardModel(
+      todayLocalDate: todayIso,
+      selectedDate: selectedDate,
+      year: monthDt.year,
+      month: monthDt.month,
+      dayStats: EvoPaceDayStats(localDate: selectedDate),
+      monthStats: EvoPaceMonthStats(year: monthDt.year, month: monthDt.month),
+      personalRecords: const EvoPaceRecords(),
+    );
+  }
+
+  final userId = auth.user?.id;
+  final prefs = ref.read(localPreferencesServiceProvider);
+  final dashCacheKey =
+      'evopace_dash_${selectedDate}_${monthDt.year}_${monthDt.month}';
+
+  EvoPaceDashboardModel? base;
+  try {
+    final data = await ref.read(dioClientProvider).get(
+      '/runs/dashboard',
+      queryParameters: {
+        'date': selectedDate,
+        'year': monthDt.year,
+        'month': monthDt.month,
+      },
+    );
+    if (userId != null) {
+      await prefs.cacheScopedJson(userId, dashCacheKey, data);
+    }
+    base = EvoPaceDashboardModel.fromJson(
+      data['dashboard'] as Map<String, dynamic>,
+    );
+  } catch (_) {
+    if (userId != null) {
+      final cached = prefs.getCachedScopedJson(userId, dashCacheKey);
+      if (cached != null && cached['dashboard'] is Map<String, dynamic>) {
+        base = EvoPaceDashboardModel.fromJson(
+          cached['dashboard'] as Map<String, dynamic>,
+        );
+      }
+    }
+  }
+
+  final cachedTodaySteps =
+      await ref.read(stridioNativeServiceProvider).getCachedTodaySteps();
+
+  final remote = base ??
+      EvoPaceDashboardModel(
+        todayLocalDate: todayIso,
+        selectedDate: selectedDate,
+        year: monthDt.year,
+        month: monthDt.month,
+        dayStats: EvoPaceDayStats(localDate: selectedDate),
+        monthStats: EvoPaceMonthStats(
+          year: monthDt.year,
+          month: monthDt.month,
+          dailySeries: List.generate(
+            DateTime(monthDt.year, monthDt.month + 1, 0).day,
+            (i) {
+              final d =
+                  '${monthDt.year.toString().padLeft(4, '0')}-${monthDt.month.toString().padLeft(2, '0')}-${(i + 1).toString().padLeft(2, '0')}';
+              return EvoPaceDailyPoint(day: i + 1, localDate: d);
+            },
+          ),
+        ),
+        personalRecords: const EvoPaceRecords(),
+      );
+
+  if (userId == null) return remote;
+  final pending = ref.read(runRepositoryProvider).getPendingRuns(userId);
+  final seenRemoteIds = remote.dayStats.sessions.map((r) => r.clientRunId).toSet();
+
+  final monthPrefix =
+      '${monthDt.year.toString().padLeft(4, '0')}-${monthDt.month.toString().padLeft(2, '0')}';
+  final dayPending = pending
+      .where((p) => p.localDate == selectedDate && !seenRemoteIds.contains(p.clientRunId))
+      .toList();
+  final monthPending =
+      pending.where((p) => p.localDate.startsWith(monthPrefix)).toList();
+
+  final mergedDaySessions = [...dayPending, ...remote.dayStats.sessions];
+  final dayDist = remote.dayStats.distanceMeters +
+      dayPending.fold<int>(0, (s, e) => s + e.distanceMeters);
+  final rawDaySteps = remote.dayStats.steps +
+      dayPending.fold<int>(0, (s, e) => s + e.steps);
+  final daySteps = selectedDate == todayIso
+      ? math.max(rawDaySteps, cachedTodaySteps)
+      : rawDaySteps;
+  final dayMov = remote.dayStats.movingSeconds +
+      dayPending.fold<int>(0, (s, e) => s + e.movingSeconds);
+  final dayCal = remote.dayStats.caloriesBurned +
+      dayPending.fold<int>(0, (s, e) => s + e.caloriesBurned);
+  final dayRuns = remote.dayStats.runsCount +
+      dayPending.where((e) => e.activityType == EvoPaceActivityType.run).length;
+  final dayWalks = remote.dayStats.walksCount +
+      dayPending.where((e) => e.activityType == EvoPaceActivityType.walk).length;
+
+  final pendingByDate = <String, List<RunModel>>{};
+  for (final p in monthPending) {
+    pendingByDate.putIfAbsent(p.localDate, () => []).add(p);
+  }
+  final updatedSeries = remote.monthStats.dailySeries.map((pt) {
+    final extra = pendingByDate[pt.localDate];
+    final extraStepsFromPending =
+        extra?.fold<int>(0, (s, e) => s + e.steps) ?? 0;
+    final rawPointSteps = pt.steps + extraStepsFromPending;
+    final finalPointSteps = pt.localDate == todayIso
+        ? math.max(rawPointSteps, cachedTodaySteps)
+        : rawPointSteps;
+    if ((extra == null || extra.isEmpty) && finalPointSteps == pt.steps) {
+      return pt;
+    }
+    return EvoPaceDailyPoint(
+      day: pt.day,
+      localDate: pt.localDate,
+      distanceMeters: pt.distanceMeters +
+          (extra?.fold<int>(0, (s, e) => s + e.distanceMeters) ?? 0),
+      steps: finalPointSteps,
+      movingSeconds: pt.movingSeconds +
+          (extra?.fold<int>(0, (s, e) => s + e.movingSeconds) ?? 0),
+      caloriesBurned: pt.caloriesBurned +
+          (extra?.fold<int>(0, (s, e) => s + e.caloriesBurned) ?? 0),
+      sessionsCount: pt.sessionsCount + (extra?.length ?? 0),
+    );
+  }).toList();
+
+  final monthDist = remote.monthStats.distanceMeters +
+      monthPending.fold<int>(0, (s, e) => s + e.distanceMeters);
+  final extraTodayStepsForMonth = monthPrefix == todayIso.substring(0, 7)
+      ? math.max(
+          0,
+          cachedTodaySteps -
+              remote.monthStats.dailySeries
+                  .where((pt) => pt.localDate == todayIso)
+                  .fold<int>(0, (s, pt) => s + pt.steps),
+        )
+      : 0;
+  final monthSteps = remote.monthStats.steps +
+      monthPending.fold<int>(0, (s, e) => s + e.steps) +
+      extraTodayStepsForMonth;
+
+  var bestDist = remote.personalRecords.bestRunDistanceMeters;
+  var bestTitle = remote.personalRecords.bestRunTitle;
+  var bestDate = remote.personalRecords.bestRunLocalDate;
+  for (final p in pending) {
+    if (p.distanceMeters > bestDist) {
+      bestDist = p.distanceMeters;
+      bestTitle = p.title;
+      bestDate = p.localDate;
+    }
+  }
+  final maxStepsCandidate = math.max(daySteps, cachedTodaySteps);
+  final bestSteps = maxStepsCandidate > remote.personalRecords.bestDaySteps
+      ? maxStepsCandidate
+      : remote.personalRecords.bestDaySteps;
+  final bestStepsDate = maxStepsCandidate > remote.personalRecords.bestDaySteps
+      ? (daySteps >= cachedTodaySteps ? selectedDate : todayIso)
+      : remote.personalRecords.bestDayStepsLocalDate;
+
+  return EvoPaceDashboardModel(
+    todayLocalDate: todayIso,
+    selectedDate: remote.selectedDate,
+    year: remote.year,
+    month: remote.month,
+    dayStats: EvoPaceDayStats(
+      localDate: selectedDate,
+      distanceMeters: dayDist,
+      steps: daySteps,
+      movingSeconds: dayMov,
+      caloriesBurned: dayCal,
+      runsCount: dayRuns,
+      walksCount: dayWalks,
+      sessionsCount: mergedDaySessions.length,
+      avgPaceSecondsPerKm: dayDist > 10 && dayMov > 0
+          ? (dayMov / (dayDist / 1000.0)).round()
+          : 0,
+      sessions: mergedDaySessions,
+    ),
+    monthStats: EvoPaceMonthStats(
+      year: remote.monthStats.year,
+      month: remote.monthStats.month,
+      distanceMeters: monthDist,
+      steps: monthSteps,
+      movingSeconds: remote.monthStats.movingSeconds +
+          monthPending.fold<int>(0, (s, e) => s + e.movingSeconds),
+      caloriesBurned: remote.monthStats.caloriesBurned +
+          monthPending.fold<int>(0, (s, e) => s + e.caloriesBurned),
+      runsCount: remote.monthStats.runsCount +
+          monthPending
+              .where((e) => e.activityType == EvoPaceActivityType.run)
+              .length,
+      walksCount: remote.monthStats.walksCount +
+          monthPending
+              .where((e) => e.activityType == EvoPaceActivityType.walk)
+              .length,
+      sessionsCount: remote.monthStats.sessionsCount + monthPending.length,
+      prevMonthDistanceMeters: remote.monthStats.prevMonthDistanceMeters,
+      prevMonthSteps: remote.monthStats.prevMonthSteps,
+      distanceDeltaPercent: remote.monthStats.prevMonthDistanceMeters > 0
+          ? double.parse(
+              (((monthDist - remote.monthStats.prevMonthDistanceMeters) /
+                          remote.monthStats.prevMonthDistanceMeters) *
+                      100)
+                  .toStringAsFixed(1),
+            )
+          : remote.monthStats.distanceDeltaPercent,
+      dailySeries: updatedSeries,
+    ),
+    personalRecords: EvoPaceRecords(
+      bestRunDistanceMeters: bestDist,
+      bestRunLocalDate: bestTitle != null ? bestDate : null,
+      bestRunTitle: bestTitle,
+      bestDaySteps: bestSteps,
+      bestDayStepsLocalDate: bestStepsDate,
+      bestPaceSecondsPerKm: remote.personalRecords.bestPaceSecondsPerKm,
+    ),
+  );
 });

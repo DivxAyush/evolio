@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/evolio_colors.dart';
 import 'app_bottom_sheet.dart';
 import 'app_buttons.dart';
+import 'evo_brand_marks.dart';
 
 class ProUpgradeSheet {
   ProUpgradeSheet._();
@@ -13,9 +13,11 @@ class ProUpgradeSheet {
     BuildContext context, {
     required String featureTitle,
     required String featureSubtitle,
-    IconData icon = LucideIcons.crown,
+    IconData? icon,
+    Widget? customIcon,
   }) {
     final colors = context.evolioColors;
+    final emblemColor = colors.isDark ? colors.accent : colors.primaryText;
     return AppBottomSheet.show<void>(
       context: context,
       builder: (ctx) => AppBottomSheet(
@@ -23,7 +25,7 @@ class ProUpgradeSheet {
         maxHeightFactor: 0.54,
         stickyFooter: PrimaryButton(
           label: 'Unlock Evo Pass · ₹1 / month',
-          icon: LucideIcons.crown,
+          customIcon: EvoPassLogo(size: 18, color: colors.accentText),
           onPressed: () {
             Navigator.of(ctx).pop();
             context.push('/premium');
@@ -42,11 +44,10 @@ class ProUpgradeSheet {
                     borderRadius: BorderRadius.circular(13),
                   ),
                   alignment: Alignment.center,
-                  child: Icon(
-                    icon,
-                    size: 22,
-                    color: colors.isDark ? colors.accent : colors.primaryText,
-                  ),
+                  child: customIcon ??
+                      (icon != null
+                          ? Icon(icon, size: 22, color: emblemColor)
+                          : EvoPassLogo(size: 22, color: emblemColor)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -85,7 +86,7 @@ class ProUpgradeSheet {
                 border: Border.all(color: colors.border),
               ),
               child: Text(
-                'Includes 10× EvoBite AI Scans (20/day vs 2/day Free), full Nutrition Dashboard, EvoPace Photo Flex cards, and the exclusive PRO crown & app icon.',
+                'Includes 10× EvoBite AI Scans (20/day vs 2/day Free), full Nutrition Dashboard, EvoPace Photo Flex cards, and the exclusive Pro app icon.',
                 style: Theme.of(ctx).textTheme.bodySmall,
               ),
             ),
@@ -156,92 +157,6 @@ class ProDotBadge extends StatelessWidget {
                     curve: Curves.easeOutBack,
                   )
                   .fadeIn(duration: 180.ms),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Wraps a profile avatar with a Pro green ring and a tilted green crown at
-/// top-right ONLY when the user has an active Evolio Pro membership.
-class ProAvatarFrame extends StatelessWidget {
-  const ProAvatarFrame({
-    super.key,
-    required this.isPro,
-    required this.child,
-    this.borderWidth = 2.0,
-    this.crownSize = 14,
-    this.ringPadding = 2.0,
-    this.inactiveBorderColor,
-  });
-
-  final bool isPro;
-  final Widget child;
-  final double borderWidth;
-  final double crownSize;
-  final double ringPadding;
-  final Color? inactiveBorderColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.evolioColors;
-    final proRingColor = colors.isDark ? EvolioColors.limeGreen : colors.accent;
-
-    if (!isPro) {
-      if (inactiveBorderColor == null) return child;
-      return Container(
-        padding: EdgeInsets.all(ringPadding),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: inactiveBorderColor!,
-            width: 1.2,
-          ),
-        ),
-        child: child,
-      );
-    }
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          padding: EdgeInsets.all(ringPadding),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: proRingColor,
-              width: borderWidth,
-            ),
-          ),
-          child: child,
-        ),
-        Positioned(
-          top: -6,
-          right: -5,
-          child: IgnorePointer(
-            child: Transform.rotate(
-              angle: 0.38,
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: colors.isDark
-                      ? EvolioColors.matteBlack
-                      : colors.surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: proRingColor,
-                    width: 1.2,
-                  ),
-                ),
-                child: Icon(
-                  LucideIcons.crown,
-                  size: crownSize,
-                  color: proRingColor,
-                ),
-              ),
             ),
           ),
         ),

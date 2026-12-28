@@ -18,18 +18,20 @@ class LocalPreferencesService {
   static const _proActivationKeyPrefix = 'evolio_pro_activation_key_';
   static const _proSeenFeaturesPrefix = 'evolio_pro_seen_features_';
   static const _permPromptDismissedPrefix = 'evolio_perm_prompt_dismissed_';
+  static const _proExpiryPopupPrefix = 'evolio_pro_expiry_popup_';
+  static const _proExpiryNotifPrefix = 'evolio_pro_expiry_notif_';
 
   ThemeMode getThemeMode() {
     final value = _prefs.getString(_themeKey);
     return switch (value) {
       'LIGHT' => ThemeMode.light,
-      'DARK' => ThemeMode.dark,
-      _ => ThemeMode.system,
+      'SYSTEM' => ThemeMode.system,
+      _ => ThemeMode.dark,
     };
   }
 
   String getThemePreferenceCode() {
-    return _prefs.getString(_themeKey) ?? 'SYSTEM';
+    return _prefs.getString(_themeKey) ?? 'DARK';
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -175,6 +177,46 @@ class LocalPreferencesService {
 
   Future<void> cacheUserProfile(Map<String, dynamic> userJson) async {
     await _prefs.setString(_cachedUserKey, jsonEncode(userJson));
+  }
+
+  bool hasSeenProExpiryPopupToday(
+    String userId,
+    String todayIso,
+    String expiryKey,
+  ) {
+    return _prefs.getString('$_proExpiryPopupPrefix$userId') ==
+        '$todayIso|$expiryKey';
+  }
+
+  Future<void> markProExpiryPopupSeenToday(
+    String userId,
+    String todayIso,
+    String expiryKey,
+  ) async {
+    await _prefs.setString(
+      '$_proExpiryPopupPrefix$userId',
+      '$todayIso|$expiryKey',
+    );
+  }
+
+  bool hasTriggeredProExpiryNotifToday(
+    String userId,
+    String todayIso,
+    String expiryKey,
+  ) {
+    return _prefs.getString('$_proExpiryNotifPrefix$userId') ==
+        '$todayIso|$expiryKey';
+  }
+
+  Future<void> markProExpiryNotifTriggeredToday(
+    String userId,
+    String todayIso,
+    String expiryKey,
+  ) async {
+    await _prefs.setString(
+      '$_proExpiryNotifPrefix$userId',
+      '$todayIso|$expiryKey',
+    );
   }
 
   Map<String, dynamic>? getCachedUserProfile() {

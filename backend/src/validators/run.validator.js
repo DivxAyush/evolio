@@ -18,6 +18,8 @@ export const createRunSchema = z
   .object({
     clientRunId: z.string().trim().min(4).max(120),
     title: z.string().trim().min(1).max(80).optional(),
+    activityType: z.enum(['RUN', 'WALK']).default('RUN'),
+    steps: z.number().int().min(0).max(200000).default(0),
     localDate: localDateSchema.optional(),
     startedAt: z.string().datetime(),
     endedAt: z.string().datetime(),
@@ -27,6 +29,8 @@ export const createRunSchema = z
     avgPaceSecondsPerKm: z.number().min(0).max(3600).default(0),
     bestPaceSecondsPerKm: z.number().min(0).max(3600).default(0),
     caloriesBurned: z.number().int().min(0).max(10000).default(0),
+    elevationGainMeters: z.number().min(0).max(30000).default(0),
+    maxElevationMeters: z.number().min(-500).max(10000).default(0),
     ignoredVehicleSeconds: z.number().int().min(0).max(86400).default(0),
     splits: z.array(runSplitSchema).max(250).default([]),
     routePoints: z.array(routePointSchema).max(3000).default([]),
@@ -42,3 +46,16 @@ export const runsCalendarQuerySchema = z.object({
   year: z.coerce.number().int().min(2020).max(2100).optional(),
   month: z.coerce.number().int().min(1).max(12).optional(),
 });
+
+export const runsDashboardQuerySchema = z.object({
+  date: localDateSchema.optional(),
+  year: z.coerce.number().int().min(2020).max(2100).optional(),
+  month: z.coerce.number().int().min(1).max(12).optional(),
+});
+
+export const syncStepsSchema = z
+  .object({
+    localDate: localDateSchema.optional(),
+    steps: z.number().int().min(0).max(200000),
+  })
+  .strict();

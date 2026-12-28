@@ -50,26 +50,32 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         const val EXTRA_SNAPSHOT = "snapshot"
         const val EXTRA_WEIGHT_KG = "weightKg"
         const val EXTRA_RUN_ID = "clientRunId"
+        const val EXTRA_ACTIVITY_TYPE = "activityType"
 
         private const val PREFS_NAME = "stridio_tracker_prefs"
         private const val KEY_ACTIVE_SNAPSHOT = "active_run_snapshot"
         private const val CHANNEL_ID = "evolio_smart_athletics_v1"
         private const val NOTIF_ID = 77401
 
-        // Accuracy & Running-only thresholds
+        // Accuracy & Activity-aware thresholds
         private const val MAX_ACCURACY_METERS = 15.0f // Strict satellite fix only
-        private const val GPS_UPDATE_INTERVAL_MS = 1500L // Matches 5m step threshold cleanly
+        private const val GPS_UPDATE_INTERVAL_MS = 1500L // Matches step threshold cleanly
         private const val PERSIST_INTERVAL_MS = 5000L // Throttle flash disk writes during active runs
-        private const val MIN_STEP_METERS = 5.0 // Suppress static circle wander
+        private const val MIN_STEP_METERS_RUN = 5.0 // Suppress static circle wander
+        private const val MIN_STEP_METERS_WALK = 3.2
         private const val BREAKAWAY_METERS = 12.0 // Must travel 12m away from anchor to start counting
         private const val MIN_RUNNING_SPEED_MS = 1.15 // ~4.1 km/h slow jog minimum
+        private const val MIN_WALKING_SPEED_MS = 0.45 // ~1.6 km/h slow walk minimum
         private const val MAX_ROLLING_RUNNING_MS = 6.80 // ~24.5 km/h human sprint cap
         private const val MAX_INSTANT_RUNNING_MS = 8.00 // ~28.8 km/h bike/scooter guard
         private const val RESUME_RUNNING_SPEED_MS = 6.10 // ~22.0 km/h
         private const val MAX_ROUTE_POINTS = 2400
 
-        // Accelerometer stationary desk guard
+        // Accelerometer stationary desk guard & cadence step detection
         private const val MOTION_DELTA_THRESHOLD = 1.10f // m/s^2 dynamic bounce above gravity
+        private const val STEP_PEAK_HIGH_DELTA = 1.75f
+        private const val STEP_PEAK_LOW_DELTA = 0.75f
+        private const val STEP_MIN_INTERVAL_MS = 260L
         private const val MOTION_WINDOW_MS = 4500L
         private const val MOTION_STALE_MS = 6500L
 
@@ -84,19 +90,34 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
                 .remove(KEY_ACTIVE_SNAPSHOT)
                 .apply()
         }
+
+        @Volatile
+        private var activeInstance: RunTrackingService? = null
+
+        fun stopActiveSynchronously(context: Context): String? {
+            val instance = activeInstance
+            if (instance != null && instance.status != "idle") {
+                return instance.stopAndFinalizeRun()
+            }
+            return readStoredSnapshotJson(context)
+        }
     }
 
     private lateinit var locationManager: LocationManager
     private var notificationManager: NotificationManager? = null
     private var sensorManager: SensorManager? = null
     private var accelSensor: Sensor? = null
+    private var stepDetectorSensor: Sensor? = null
+    private var stepCounterSensor: Sensor? = null
     private var hasAccelerometer: Boolean = false
+    private var hardwareStepActive: Boolean = false
     private var wakeLock: PowerManager.WakeLock? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastPersistAtMs: Long = 0L
     private var lastNotifKey: String = ""
 
     private var status: String = "idle" // idle, running, paused
+    private var activityType: String = "RUN" // RUN or WALK
     private var clientRunId: String = ""
     private var startedAtMs: Long = 0L
     private var segmentStartedAtMs: Long = 0L
@@ -104,6 +125,11 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     private var durationSeconds: Int = 0
     private var movingSeconds: Int = 0
     private var distanceMeters: Double = 0.0
+    private var sessionSteps: Int = 0
+    private var elevationGainMeters: Double = 0.0
+    private var maxElevationMeters: Double = 0.0
+    private var hasAltitudeAnchor: Boolean = false
+    private var smoothedAltitude: Double = 0.0
     private var ignoredVehicleSeconds: Int = 0
     private var bestPaceSecondsPerKm: Int = 0
     private var currentPaceSecondsPerKm: Int = 0
@@ -112,6 +138,8 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     private var vehicleDetected: Boolean = false
     private var nonVehicleStreak: Int = 0
     private var weightKg: Double = 68.0
+    private var lastStepPeakMs: Long = 0L
+    private var stepArmed: Boolean = false
 
     // Stationary & motion confirmation
     private var stationaryAnchor: Location? = null
@@ -139,6 +167,10 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
                 if (hasAccelerometer && now - lastConfirmedMotionMs > MOTION_STALE_MS) {
                     breakawayConfirmed = false
                 }
+                if (vehicleDetected && now - lastMovementMs > 12_000L) {
+                    vehicleDetected = false
+                    nonVehicleStreak = 0
+                }
 
                 val json = persistAndBuildSnapshot(now)
                 updateNotification()
@@ -150,10 +182,13 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        stepDetectorSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+        stepCounterSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
         hasAccelerometer = accelSensor != null
         createNotificationChannel()
     }
@@ -163,7 +198,8 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             ACTION_START -> {
                 val requestedWeight = intent.getDoubleExtra(EXTRA_WEIGHT_KG, 68.0)
                 val requestedId = intent.getStringExtra(EXTRA_RUN_ID)
-                startNewOrRestoreRun(requestedWeight, requestedId)
+                val requestedType = intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "RUN"
+                startNewOrRestoreRun(requestedWeight, requestedId, requestedType)
             }
             ACTION_PAUSE -> pauseRun()
             ACTION_RESUME -> resumeRun()
@@ -203,13 +239,16 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         handler.removeCallbacks(ticker)
         stopSensorsAndLocation()
         releaseWakeLock()
         super.onDestroy()
     }
 
-    private fun startNewOrRestoreRun(weight: Double, requestedId: String?) {
+    private fun startNewOrRestoreRun(weight: Double, requestedId: String?, requestedType: String) {
         val existingRaw = readStoredSnapshotJson(this)
         if (status != "idle" && existingRaw != null) {
             updateNotification()
@@ -238,6 +277,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
 
         val now = System.currentTimeMillis()
         status = "running"
+        activityType = if (requestedType.equals("WALK", ignoreCase = true)) "WALK" else "RUN"
         clientRunId = if (!requestedId.isNullOrBlank()) requestedId else UUID.randomUUID().toString()
         startedAtMs = now
         segmentStartedAtMs = now
@@ -248,6 +288,14 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         durationSeconds = 0
         movingSeconds = 0
         distanceMeters = 0.0
+        sessionSteps = 0
+        elevationGainMeters = 0.0
+        maxElevationMeters = 0.0
+        hasAltitudeAnchor = false
+        smoothedAltitude = 0.0
+        lastStepPeakMs = 0L
+        stepArmed = false
+        hardwareStepActive = false
         ignoredVehicleSeconds = 0
         bestPaceSecondsPerKm = 0
         currentPaceSecondsPerKm = 0
@@ -304,6 +352,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
 
     private fun hydrateFromJson(json: JSONObject) {
         status = json.optString("status", "paused")
+        activityType = if (json.optString("activityType", "RUN").equals("WALK", ignoreCase = true)) "WALK" else "RUN"
         clientRunId = json.optString("clientRunId", UUID.randomUUID().toString())
         startedAtMs = json.optLong("startedAtMs", System.currentTimeMillis())
         durationSeconds = json.optInt("durationSeconds", 0)
@@ -317,6 +366,11 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         }
         movingSeconds = json.optInt("movingSeconds", 0)
         distanceMeters = json.optDouble("distanceMeters", 0.0)
+        sessionSteps = json.optInt("steps", 0)
+        elevationGainMeters = json.optDouble("elevationGainMeters", 0.0)
+        maxElevationMeters = json.optDouble("maxElevationMeters", 0.0)
+        hasAltitudeAnchor = maxElevationMeters > 0.0
+        smoothedAltitude = maxElevationMeters
         ignoredVehicleSeconds = json.optInt("ignoredVehicleSeconds", 0)
         bestPaceSecondsPerKm = json.optInt("bestPaceSecondsPerKm", 0)
         currentPaceSecondsPerKm = json.optInt("currentPaceSecondsPerKm", 0)
@@ -397,7 +451,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         handler.postDelayed(ticker, 1000L)
     }
 
-    private fun stopAndFinalizeRun() {
+    private fun stopAndFinalizeRun(): String {
         val now = System.currentTimeMillis()
         if (status == "running") {
             accumulatedDurationMs += max(0L, now - segmentStartedAtMs)
@@ -417,6 +471,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             stopForeground(true)
         }
         stopSelf()
+        return finalJson
     }
 
     private fun discardRun() {
@@ -457,6 +512,14 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         if (hasAccelerometer && accelSensor != null) {
             sensorManager?.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_NORMAL)
         }
+        if (PassiveStepCounter.hasRecognitionPermission(this)) {
+            if (stepCounterSensor != null) {
+                sensorManager?.registerListener(this, stepCounterSensor, SensorManager.SENSOR_DELAY_NORMAL)
+            }
+            if (stepDetectorSensor != null) {
+                sensorManager?.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_NORMAL)
+            }
+        }
     }
 
     private fun stopSensorsAndLocation() {
@@ -469,21 +532,53 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (status != "running" || event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
+        if (status != "running" || event == null) return
+        if (event.sensor?.type == Sensor.TYPE_STEP_COUNTER) {
+            val raw = event.values.firstOrNull()?.toLong() ?: return
+            val delta = PassiveStepCounter.recordSample(applicationContext, raw)
+            if (delta > 0 && !vehicleDetected) {
+                hardwareStepActive = true
+                sessionSteps += delta
+                lastConfirmedMotionMs = System.currentTimeMillis()
+            }
+            return
+        }
+        if (event.sensor?.type == Sensor.TYPE_STEP_DETECTOR) {
+            if (!vehicleDetected && stepCounterSensor == null) {
+                hardwareStepActive = true
+                sessionSteps += event.values.size.coerceAtLeast(1)
+                lastConfirmedMotionMs = System.currentTimeMillis()
+            }
+            return
+        }
+        if (event.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
         val x = event.values[0]
         val y = event.values[1]
         val z = event.values[2]
         val mag = sqrt((x * x + y * y + z * z).toDouble()).toFloat()
         val delta = abs(mag - SensorManager.GRAVITY_EARTH)
+        val now = System.currentTimeMillis()
 
         if (delta > MOTION_DELTA_THRESHOLD) {
-            val now = System.currentTimeMillis()
             motionTimestamps.addLast(now)
             while (motionTimestamps.isNotEmpty() && now - motionTimestamps.first() > MOTION_WINDOW_MS) {
                 motionTimestamps.removeFirst()
             }
             if (motionTimestamps.size >= 2) {
                 lastConfirmedMotionMs = now
+            }
+        }
+
+        // Accelerometer cadence fallback when hardware TYPE_STEP_DETECTOR is unavailable/unpermitted.
+        if (!hardwareStepActive && !vehicleDetected) {
+            if (delta < STEP_PEAK_LOW_DELTA) {
+                stepArmed = true
+            } else if (stepArmed && delta > STEP_PEAK_HIGH_DELTA) {
+                if (now - lastStepPeakMs >= STEP_MIN_INTERVAL_MS) {
+                    sessionSteps += 1
+                    lastStepPeakMs = now
+                }
+                stepArmed = false
             }
         }
     }
@@ -559,7 +654,8 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         )
         val segMeters = results[0].toDouble()
 
-        if (segMeters < MIN_STEP_METERS) {
+        val minStepMeters = if (activityType == "WALK") MIN_STEP_METERS_WALK else MIN_STEP_METERS_RUN
+        if (segMeters < minStepMeters) {
             return
         }
 
@@ -614,12 +710,13 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             }
         }
 
-        if (effectiveSpeed < MIN_RUNNING_SPEED_MS) {
+        val minHumanSpeed = if (activityType == "WALK") MIN_WALKING_SPEED_MS else MIN_RUNNING_SPEED_MS
+        if (effectiveSpeed < minHumanSpeed) {
             return
         }
 
-        // Valid human running/jogging segment
-        val incSec = dtSec.roundToInt().coerceIn(1, 15)
+        // Valid human running/jogging segment (allow up to 30s GPS tree/tunnel recovery)
+        val incSec = dtSec.roundToInt().coerceIn(1, 30)
         distanceMeters += segMeters
         movingSeconds += incSec
         lastMovementMs = now
@@ -636,6 +733,24 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         }
 
         var completedSplit = false
+        if (location.hasAltitude()) {
+            val alt = location.altitude
+            if (!hasAltitudeAnchor) {
+                hasAltitudeAnchor = true
+                smoothedAltitude = alt
+                maxElevationMeters = alt
+            } else {
+                val prevSmooth = smoothedAltitude
+                smoothedAltitude = prevSmooth * 0.75 + alt * 0.25
+                val gainDelta = smoothedAltitude - prevSmooth
+                if (gainDelta > 1.2) {
+                    elevationGainMeters += gainDelta
+                }
+                if (smoothedAltitude > maxElevationMeters) {
+                    maxElevationMeters = smoothedAltitude
+                }
+            }
+        }
         if (distanceMeters >= nextSplitKm * 1000.0) {
             val splitDur = max(60, movingSeconds - lastSplitElapsedSec)
             splits.put(
@@ -707,24 +822,29 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         } else {
             0
         }
+        val calorieFactor = if (activityType == "WALK") 0.72 else 1.036
         val calories = if (distKm > 0.01) {
-            max(1, (weightKg * distKm * 1.036).roundToInt())
+            max(1, (weightKg * distKm * calorieFactor).roundToInt())
         } else {
             0
         }
 
         val json = JSONObject().apply {
             put("status", overrideStatus ?: status)
+            put("activityType", activityType)
             put("clientRunId", clientRunId)
             put("startedAtMs", startedAtMs)
             put("updatedAtMs", nowMs)
             put("durationSeconds", effectiveDuration)
             put("movingSeconds", movingSeconds)
             put("distanceMeters", distanceMeters.roundToInt())
+            put("steps", sessionSteps)
+            put("caloriesBurned", calories)
+            put("elevationGainMeters", elevationGainMeters.roundToInt())
+            put("maxElevationMeters", maxElevationMeters.roundToInt())
             put("avgPaceSecondsPerKm", avgPace)
             put("bestPaceSecondsPerKm", bestPaceSecondsPerKm)
             put("currentPaceSecondsPerKm", currentPaceSecondsPerKm)
-            put("caloriesBurned", calories)
             put("ignoredVehicleSeconds", ignoredVehicleSeconds)
             put("vehicleDetected", vehicleDetected)
             put("gpsLocked", gpsLocked)
@@ -781,7 +901,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     }
 
     private fun updateNotification() {
-        val key = "$status|$gpsLocked|$vehicleDetected|${distanceMeters.roundToInt()}|$durationSeconds|$currentPaceSecondsPerKm"
+        val key = "$status|$activityType|$gpsLocked|$vehicleDetected|${distanceMeters.roundToInt()}|$sessionSteps|$durationSeconds|$currentPaceSecondsPerKm"
         if (key == lastNotifKey) return
         lastNotifKey = key
         val mgr = notificationManager
@@ -817,18 +937,34 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             vehicleDetected -> "EvoPace · Vehicle speed paused"
             status == "paused" -> "EvoPace · Paused"
             !gpsLocked -> "EvoPace · Locking GPS..."
+            activityType == "WALK" -> "EvoPace · Walking"
             else -> "EvoPace · Running"
         }
+
+        val toggleActionIntent = Intent(this, RunTrackingService::class.java).apply {
+            action = if (status == "paused") ACTION_RESUME else ACTION_PAUSE
+        }
+        val togglePi = PendingIntent.getService(
+            this,
+            if (status == "paused") 103 else 102,
+            toggleActionIntent,
+            piFlags
+        )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
-            .setContentText("$distKm · $timeStr · $paceStr")
+            .setContentText("$distKm · $sessionSteps steps · $timeStr · $paceStr")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setContentIntent(pendingIntent)
+            .addAction(
+                0,
+                if (status == "paused") "Resume" else "Pause",
+                togglePi
+            )
             .build()
     }
 

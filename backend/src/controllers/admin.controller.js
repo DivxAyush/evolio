@@ -56,6 +56,20 @@ export const adminController = {
     }
   },
 
+  async deleteUser(req, res, next) {
+    try {
+      const result = await adminService.deleteUser(req.params.userId);
+      recordMetric('admin.user_deleted', 1);
+      trackServerEvent('admin_user_deleted', {}, req);
+      return sendSuccess(res, {
+        message: 'User account and all associated data permanently deleted.',
+        data: result,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
+
   async listPayments(req, res, next) {
     try {
       const payments = await adminService.listPayments(req.query);

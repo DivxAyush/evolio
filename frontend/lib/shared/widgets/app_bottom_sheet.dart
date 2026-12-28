@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
@@ -44,70 +45,87 @@ class AppBottomSheet extends StatelessWidget {
     final colors = context.evolioColors;
     final media = MediaQuery.of(context);
     final bottomInset = media.viewInsets.bottom;
+    final availableHeight =
+        math.max(220.0, media.size.height - media.padding.top - bottomInset);
+    final effectiveFactor =
+        bottomInset > 0 ? math.max(maxHeightFactor, 0.92) : maxHeightFactor;
+    final resolvedMaxHeight = math.min(
+      media.size.height * effectiveFactor,
+      availableHeight * 0.96,
+    );
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: media.size.height * maxHeightFactor,
-      ),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadii.bottomSheet),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        constraints: BoxConstraints(maxHeight: resolvedMaxHeight),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppRadii.bottomSheet),
+          ),
         ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colors.border,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: onClose ?? () => Navigator.of(context).pop(),
-                    icon: Icon(
-                      LucideIcons.x,
-                      size: 20,
-                      color: colors.secondaryText,
-                    ),
-                    tooltip: 'Close',
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  4,
-                  20,
-                  stickyFooter == null ? 20 + bottomInset : 12,
+        child: SafeArea(
+          top: false,
+          bottom: bottomInset == 0,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.border,
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                child: child,
               ),
-            ),
-            if (stickyFooter != null)
               Padding(
-                padding: EdgeInsets.fromLTRB(20, 8, 20, 16 + bottomInset),
-                child: stickyFooter!,
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: onClose ?? () => Navigator.of(context).pop(),
+                      icon: Icon(
+                        LucideIcons.x,
+                        size: 20,
+                        color: colors.secondaryText,
+                      ),
+                      tooltip: 'Close',
+                    ),
+                  ],
+                ),
               ),
-          ],
+              Flexible(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    4,
+                    20,
+                    stickyFooter == null ? 20 : 12,
+                  ),
+                  child: child,
+                ),
+              ),
+              if (stickyFooter != null)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    8,
+                    20,
+                    bottomInset > 0 ? 12 : 16,
+                  ),
+                  child: stickyFooter!,
+                ),
+            ],
+          ),
         ),
       ),
     );

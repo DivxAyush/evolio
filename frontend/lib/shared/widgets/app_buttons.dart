@@ -9,6 +9,7 @@ class PrimaryButton extends StatelessWidget {
     required this.onPressed,
     this.isLoading = false,
     this.icon,
+    this.customIcon,
     this.backgroundColor,
     this.foregroundColor,
     this.height = 52,
@@ -20,6 +21,7 @@ class PrimaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool isLoading;
   final IconData? icon;
+  final Widget? customIcon;
   final Color? backgroundColor;
   final Color? foregroundColor;
   final double height;
@@ -63,7 +65,10 @@ class PrimaryButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (icon != null) ...[
+                  if (customIcon != null) ...[
+                    customIcon!,
+                    const SizedBox(width: 8),
+                  ] else if (icon != null) ...[
                     Icon(icon, size: 18, color: fg),
                     const SizedBox(width: 8),
                   ],
@@ -89,6 +94,7 @@ class SecondaryButton extends StatelessWidget {
     required this.onPressed,
     this.isLoading = false,
     this.icon,
+    this.customIcon,
     this.destructive = false,
     this.height = 50,
     this.padding,
@@ -98,6 +104,7 @@ class SecondaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool isLoading;
   final IconData? icon;
+  final Widget? customIcon;
   final bool destructive;
   final double height;
   final EdgeInsetsGeometry? padding;
@@ -136,7 +143,10 @@ class SecondaryButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (icon != null) ...[
+                  if (customIcon != null) ...[
+                    customIcon!,
+                    const SizedBox(width: 8),
+                  ] else if (icon != null) ...[
                     Icon(icon, size: 18, color: fg),
                     const SizedBox(width: 8),
                   ],

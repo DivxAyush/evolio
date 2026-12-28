@@ -221,6 +221,27 @@ class AllTasksNotifier extends AsyncNotifier<List<TaskModel>> {
     }
     await silentRefresh();
   }
+
+  void upsertTaskLocal(TaskModel task) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final idx = current.indexWhere((t) => t.id == task.id);
+    if (idx >= 0) {
+      final next = [...current];
+      next[idx] = task;
+      state = AsyncValue.data(next);
+    } else {
+      state = AsyncValue.data([task, ...current]);
+    }
+  }
+
+  void removeTaskLocal(String taskId) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncValue.data(
+      current.where((t) => t.id != taskId).toList(),
+    );
+  }
 }
 
 final allTasksProvider =
@@ -292,7 +313,8 @@ class TasksController {
       },
     );
     final task = TaskModel.fromJson(data['task'] as Map<String, dynamic>);
-    await _afterTaskMutation(task.planId);
+    _ref.read(allTasksProvider.notifier).upsertTaskLocal(task);
+    _afterTaskMutation(task.planId, includeNutrition: category == TaskCategory.food);
     return task;
   }
 
@@ -329,8 +351,12 @@ class TasksController {
         await _ref.read(dioClientProvider).patch('/tasks/$taskId', data: body);
     final task = TaskModel.fromJson(data['task'] as Map<String, dynamic>);
     final takesEffectTomorrow = (data['takesEffectTomorrow'] as bool?) ?? false;
+    _ref.read(allTasksProvider.notifier).upsertTaskLocal(task);
     _ref.invalidate(taskDetailsProvider(taskId));
-    await _afterTaskMutation(planId ?? task.planId);
+    _afterTaskMutation(
+      planId ?? task.planId,
+      includeNutrition: category == TaskCategory.food,
+    );
     return (task: task, takesEffectTomorrow: takesEffectTomorrow);
   }
 
@@ -341,21 +367,25 @@ class TasksController {
     await _ref
         .read(dioClientProvider)
         .delete('/tasks/$taskId?immediate=true');
+    _ref.read(allTasksProvider.notifier).removeTaskLocal(taskId);
     _ref.invalidate(taskDetailsProvider(taskId));
-    await _afterTaskMutation(planId);
+    _afterTaskMutation(planId);
   }
 
-  Future<void> _afterTaskMutation(String? planId) async {
+  void _afterTaskMutation(
+    String? planId, {
+    bool includeNutrition = true,
+  }) {
     if (planId != null && planId.isNotEmpty) {
       _ref.invalidate(planTasksProvider(planId));
       _ref.invalidate(planDetailsProvider(planId));
     }
     _ref.invalidate(plansProvider);
-    await Future.wait([
-      _ref.read(allTasksProvider.notifier).silentRefresh(),
-      _ref.read(nutritionTodayProvider.notifier).silentRefresh(),
-      _ref.read(nutritionCalendarProvider.notifier).silentRefresh(),
-      _ref.read(todayTasksProvider.notifier).silentRefresh(),
-    ]);
+    unawaited(_ref.read(todayTasksProvider.notifier).silentRefresh());
+    unawaited(_ref.read(allTasksProvider.notifier).silentRefresh());
+    if (includeNutrition) {
+      unawaited(_ref.read(nutritionTodayProvider.notifier).silentRefresh());
+      unawaited(_ref.read(nutritionCalendarProvider.notifier).silentRefresh());
+    }
   }
 }

@@ -6,16 +6,19 @@ import '../core/config/app_config.dart';
 import '../core/services/connectivity_service.dart';
 import '../core/services/launch_navigation_service.dart';
 import '../core/theme/app_theme.dart';
-import '../shared/providers/achievements_provider.dart';
 import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
 import '../shared/providers/daily_provider.dart';
 import '../shared/providers/membership_provider.dart';
 import '../shared/providers/nutrition_provider.dart';
-import '../shared/providers/plans_provider.dart';
+import '../core/errors/app_exception.dart';
+import '../evopace/evopace_groups_model.dart';
+import '../evopace/evopace_groups_provider.dart';
 import '../evopace/evopace_provider.dart';
+import '../evopace/group_invite_sheet.dart';
 import '../shared/providers/pro_unlock_provider.dart';
 import '../shared/widgets/evolio_toast.dart';
+import '../shared/widgets/pro_expiry_reminder_sheet.dart';
 import '../shared/widgets/pro_welcome_modal.dart';
 import 'app_router.dart';
 
@@ -33,6 +36,12 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
   bool _proSyncInFlight = false;
   DateTime? _lastResumeSyncAt;
   bool _welcomeDialogOpen = false;
+  bool _expirySheetOpen = false;
+  bool _expirySyncInFlight = false;
+  bool _passiveStepsSyncInFlight = false;
+  bool _inviteSheetOpen = false;
+  final Set<String> _handledGroupInviteIds = <String>{};
+  Timer? _invitePollTimer;
   GoRouter? _listeningRouter;
   VoidCallback? _routerListener;
   bool _shownInitialOfflineToast = false;
@@ -59,8 +68,10 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
         ),
       );
       _reconfigureProPolling();
+      _reconfigureInvitePolling();
       _maybeShowProWelcome();
       _maybeShowInitialOfflineToast();
+      unawaited(_syncPassiveStepsSilently());
     });
   }
 
@@ -126,7 +137,47 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
       unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
     }
     unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
+    unawaited(_syncPassiveStepsSilently());
     unawaited(_syncProStatusSilently());
+  }
+
+  Future<void> _syncPassiveStepsSilently() async {
+    if (!mounted || _passiveStepsSyncInFlight) return;
+    final auth = ref.read(authProvider);
+    final user = auth.user;
+    if (auth.status != AuthStatus.authenticated ||
+        user == null ||
+        user.isAdmin) {
+      return;
+    }
+    _passiveStepsSyncInFlight = true;
+    try {
+      final native = ref.read(stridioNativeServiceProvider);
+      final passive = await native.syncPassiveSteps();
+      if (!mounted) return;
+      if (passive.todaySteps > 0) {
+        ref.read(runSummaryProvider.notifier).updateTodayStepsLocal(
+              passive.todaySteps,
+            );
+      }
+      if (!ref.read(connectivityProvider).isOnline ||
+          passive.dirtyDailySteps.isEmpty) {
+        return;
+      }
+      await ref.read(dioClientProvider).put(
+        '/runs/steps',
+        data: {'dailySteps': passive.dirtyDailySteps},
+      );
+      await native.markStepDatesSynced(passive.dirtyDailySteps.keys.toList());
+      if (!mounted) return;
+      ref.invalidate(evoPaceDashboardProvider);
+      unawaited(ref.read(runSummaryProvider.notifier).silentRefresh());
+      unawaited(ref.read(runCalendarProvider.notifier).silentRefresh());
+    } catch (_) {
+      // Offline or transient failure: Android keeps dirty days for next sync.
+    } finally {
+      _passiveStepsSyncInFlight = false;
+    }
   }
 
   void _handleLaunchTarget(LaunchTarget? target) {
@@ -148,6 +199,30 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     _proSyncTimer?.cancel();
     _proSyncTimer = null;
     _currentPollInterval = null;
+    _invitePollTimer?.cancel();
+    _invitePollTimer = null;
+  }
+
+  void _reconfigureInvitePolling() {
+    if (!mounted) return;
+    final auth = ref.read(authProvider);
+    final user = auth.user;
+    if (auth.status != AuthStatus.authenticated ||
+        user == null ||
+        user.isAdmin) {
+      _invitePollTimer?.cancel();
+      _invitePollTimer = null;
+      return;
+    }
+    _invitePollTimer ??= Timer.periodic(
+      const Duration(seconds: 45),
+      (_) {
+        if (!mounted || !ref.read(connectivityProvider).isOnline) return;
+        unawaited(
+          ref.read(pendingGroupInvitesProvider.notifier).silentRefresh(),
+        );
+      },
+    );
   }
 
   void _reconfigureProPolling() {
@@ -165,7 +240,7 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     final paymentStatus = ref.read(paymentStatusProvider).valueOrNull;
     final isPendingPayment = paymentStatus?.latestRequest?.isPending == true;
     final desiredInterval = isPendingPayment
-        ? const Duration(seconds: 6)
+        ? const Duration(seconds: 20)
         : const Duration(seconds: 60);
 
     if (_proSyncTimer != null && _currentPollInterval == desiredInterval) {
@@ -247,6 +322,223 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
     );
   }
 
+  String _isoDate(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Future<void> _syncAndMaybeShowProExpiryReminder() async {
+    if (!mounted || _expirySyncInFlight) return;
+    _expirySyncInFlight = true;
+    try {
+      final auth = ref.read(authProvider);
+      final user = auth.user;
+      final notifService = ref.read(localNotificationServiceProvider);
+      final prefs = ref.read(localPreferencesServiceProvider);
+
+      if (auth.status != AuthStatus.authenticated ||
+          user == null ||
+          user.isAdmin ||
+          !user.isProActive ||
+          user.proExpiresAt == null) {
+        unawaited(
+          notifService.syncProExpiryReminders(
+            notificationsEnabled: false,
+            isProActive: false,
+            proExpiresAt: null,
+            privateMode: false,
+            playSound: false,
+            enableVibration: false,
+            alreadyNotifiedToday: true,
+          ),
+        );
+        return;
+      }
+
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final expiryLocal = user.proExpiresAt!.toLocal();
+      final expiryDay =
+          DateTime(expiryLocal.year, expiryLocal.month, expiryLocal.day);
+      final daysLeft = expiryDay.difference(today).inDays;
+      final todayIso = _isoDate(today);
+      final expiryKey = user.proExpiresAt!.toUtc().toIso8601String();
+      final userPrefs = user.preferences;
+
+      final triggeredImmediate = await notifService.syncProExpiryReminders(
+        notificationsEnabled: userPrefs.notificationsEnabled,
+        isProActive: user.isProActive,
+        proExpiresAt: user.proExpiresAt,
+        privateMode: userPrefs.notificationPrivacy,
+        playSound: userPrefs.soundEnabled,
+        enableVibration: userPrefs.vibrationEnabled,
+        alreadyNotifiedToday: prefs.hasTriggeredProExpiryNotifToday(
+          user.id,
+          todayIso,
+          expiryKey,
+        ),
+      );
+      if (triggeredImmediate) {
+        await prefs.markProExpiryNotifTriggeredToday(
+          user.id,
+          todayIso,
+          expiryKey,
+        );
+      }
+
+      if (!mounted ||
+          _welcomeDialogOpen ||
+          _expirySheetOpen ||
+          daysLeft < 1 ||
+          daysLeft > 3 ||
+          !user.proExpiresAt!.isAfter(now)) {
+        return;
+      }
+      if (ref.read(isAppTourVisibleProvider)) return;
+
+      final router = ref.read(appRouterProvider);
+      final loc = router.routerDelegate.currentConfiguration.uri.path;
+      const blockedRoutes = {
+        '',
+        '/',
+        '/splash',
+        '/onboarding',
+        '/login',
+        '/register',
+        '/admin',
+        '/premium',
+      };
+      if (blockedRoutes.contains(loc)) return;
+
+      if (prefs.hasSeenProExpiryPopupToday(user.id, todayIso, expiryKey)) {
+        return;
+      }
+
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext == null || !navContext.mounted) return;
+
+      _expirySheetOpen = true;
+      await prefs.markProExpiryPopupSeenToday(user.id, todayIso, expiryKey);
+      if (!navContext.mounted) {
+        _expirySheetOpen = false;
+        return;
+      }
+
+      final payCfg = ref.read(paymentStatusProvider).valueOrNull;
+      try {
+        final wantsRenew = await ProExpiryReminderSheet.show(
+          navContext,
+          daysLeft: daysLeft,
+          expiresAt: user.proExpiresAt!,
+          amountInr: payCfg?.amountInr ?? 1,
+          durationDays: payCfg?.durationDays ?? 30,
+        );
+        if (wantsRenew && mounted) {
+          final currentLoc =
+              router.routerDelegate.currentConfiguration.uri.path;
+          if (currentLoc != '/premium') {
+            router.push('/premium');
+          }
+        }
+      } finally {
+        _expirySheetOpen = false;
+      }
+    } finally {
+      _expirySyncInFlight = false;
+    }
+  }
+
+  Future<void> _maybeHandlePendingGroupInvites(
+    List<EvoGroupPendingInvite> invites,
+  ) async {
+    if (!mounted || _inviteSheetOpen || invites.isEmpty) return;
+    final auth = ref.read(authProvider);
+    final user = auth.user;
+    if (auth.status != AuthStatus.authenticated ||
+        user == null ||
+        user.isAdmin) {
+      return;
+    }
+    if (ref.read(isAppTourVisibleProvider)) return;
+
+    final router = ref.read(appRouterProvider);
+    final loc = router.routerDelegate.currentConfiguration.uri.path;
+    const blockedRoutes = {
+      '',
+      '/',
+      '/splash',
+      '/onboarding',
+      '/login',
+      '/register',
+      '/admin',
+      '/premium',
+    };
+    if (blockedRoutes.contains(loc)) return;
+
+    final unseen = invites
+        .where((i) => !_handledGroupInviteIds.contains(i.id))
+        .toList();
+    if (unseen.isEmpty) return;
+
+    final first = unseen.first;
+    _handledGroupInviteIds.add(first.id);
+
+    // Fire local system notification if enabled.
+    final prefs = user.preferences;
+    if (prefs.notificationsEnabled) {
+      unawaited(
+        ref.read(localNotificationServiceProvider).showGroupInviteNotification(
+              inviteId: first.id,
+              inviterName: first.inviterName,
+              groupName: first.groupName,
+              privateMode: prefs.notificationPrivacy,
+              playSound: prefs.soundEnabled,
+              enableVibration: prefs.vibrationEnabled,
+            ),
+      );
+    }
+
+    final navContext = rootNavigatorKey.currentContext;
+    if (navContext == null || !navContext.mounted) return;
+
+    _inviteSheetOpen = true;
+    try {
+      final action = await GroupInvitePromptSheet.show(
+        navContext,
+        invite: first,
+        isPro: user.isProActive,
+      );
+      if (action == null || !mounted) return;
+      if (action == GroupInviteAction.accept && !user.isProActive) {
+        router.push('/premium');
+        return;
+      }
+      try {
+        await ref.read(pendingGroupInvitesProvider.notifier).respondInvite(
+              first.id,
+              accept: action == GroupInviteAction.accept,
+            );
+        if (navContext.mounted) {
+          EvolioToast.show(
+            navContext,
+            action == GroupInviteAction.accept
+                ? 'Joined ${first.groupName}!'
+                : 'Invitation declined.',
+          );
+          if (action == GroupInviteAction.accept) {
+            router.push('/run?tab=groups');
+          }
+        }
+      } on AppException catch (e) {
+        if (navContext.mounted) EvolioToast.error(navContext, e.message);
+      } catch (_) {}
+    } finally {
+      _inviteSheetOpen = false;
+    }
+  }
+
   @override
   void dispose() {
     _stopProPolling();
@@ -286,14 +578,20 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
                   ref.read(nutritionCalendarProvider.notifier).silentRefresh());
             }
             unawaited(ref.read(runRepositoryProvider).syncPendingRuns());
+            unawaited(
+              ref.read(pendingGroupInvitesProvider.notifier).silentRefresh(),
+            );
             unawaited(_syncProStatusSilently());
           } else if (isPendingPayment) {
             unawaited(_syncProStatusSilently());
           }
 
           unawaited(ref.read(activeRunProvider.notifier).hydrateFromNative());
+          unawaited(_syncPassiveStepsSilently());
+          unawaited(_syncAndMaybeShowProExpiryReminder());
         }
         _reconfigureProPolling();
+        _reconfigureInvitePolling();
       }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
@@ -316,6 +614,12 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           _maybeShowProWelcome();
+          unawaited(_syncAndMaybeShowProExpiryReminder());
+          unawaited(
+            _maybeHandlePendingGroupInvites(
+              ref.read(pendingGroupInvitesProvider).valueOrNull ?? const [],
+            ),
+          );
           _maybeShowInitialOfflineToast();
         });
       };
@@ -330,15 +634,39 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
 
     ref.listen<AuthState>(authProvider, (prev, next) {
       _reconfigureProPolling();
-      if (prev?.status != AuthStatus.authenticated &&
-          next.status == AuthStatus.authenticated &&
+      _reconfigureInvitePolling();
+      if (next.status == AuthStatus.unauthenticated) {
+        _handledGroupInviteIds.clear();
+        unawaited(_syncAndMaybeShowProExpiryReminder());
+        return;
+      }
+      if (next.status == AuthStatus.authenticated &&
           next.user != null &&
-          !next.user!.isAdmin) {
+          !next.user!.isAdmin &&
+          (prev?.status != AuthStatus.authenticated ||
+              prev?.user?.proExpiresAt != next.user!.proExpiresAt)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _maybeShowProWelcome();
+          unawaited(_syncPassiveStepsSilently());
+          unawaited(_syncAndMaybeShowProExpiryReminder());
+          unawaited(
+            ref.read(pendingGroupInvitesProvider.notifier).silentRefresh(),
+          );
         });
       }
     });
+
+    ref.listen<AsyncValue<List<EvoGroupPendingInvite>>>(
+      pendingGroupInvitesProvider,
+      (_, next) {
+        final list = next.valueOrNull;
+        if (list != null && list.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            unawaited(_maybeHandlePendingGroupInvites(list));
+          });
+        }
+      },
+    );
 
     ref.listen(paymentStatusProvider, (_, __) {
       _reconfigureProPolling();
@@ -348,6 +676,7 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
       if (prev == true && !next) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _maybeShowProWelcome();
+          unawaited(_syncAndMaybeShowProExpiryReminder());
         });
       }
     });

@@ -7,11 +7,11 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../../core/errors/app_exception.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/validators/form_validators.dart';
-import '../../../shared/providers/auth_provider.dart';
-import '../../../shared/widgets/app_text_fields.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/validators/form_validators.dart';
+import '../../shared/providers/auth_provider.dart';
+import '../../shared/widgets/app_text_fields.dart';
 import 'widgets/auth_surface_widgets.dart';
 import 'widgets/login_hero_carousel.dart';
 

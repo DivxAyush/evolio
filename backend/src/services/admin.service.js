@@ -15,6 +15,7 @@ import { calculateDailyNutritionTargets } from './nutrition.service.js';
 import { getDailyAiLimit } from './food-analysis.service.js';
 import { serializePaymentRequest } from './payment.service.js';
 import { serializeSupportMessage } from './support.service.js';
+import { purgeUserAccountData } from './user.service.js';
 import {
   decryptPassword,
   isEncryptedPassword,
@@ -58,7 +59,7 @@ export const adminService = {
       totalUsers,
       proUsers,
       pendingPayments,
-      approvedPayments,
+      approvedStats,
       openMessages,
       unreadPayments,
       unreadMessages,
@@ -72,7 +73,16 @@ export const adminService = {
         proExpiresAt: { $gt: now },
       }),
       PaymentRequest.countDocuments({ status: 'PENDING' }),
-      PaymentRequest.find({ status: 'APPROVED' }).select('amountInr').lean(),
+      PaymentRequest.aggregate([
+        { $match: { status: 'APPROVED' } },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            total: { $sum: '$amountInr' },
+          },
+        },
+      ]),
       SupportMessage.countDocuments({ status: 'OPEN' }),
       PaymentRequest.countDocuments({ adminRead: false }),
       SupportMessage.countDocuments({ adminRead: false }),
@@ -81,18 +91,18 @@ export const adminService = {
         .sort({ createdAt: -1 })
         .limit(5)
         .populate('userId', 'fullName email proExpiresAt')
+        .lean()
         .exec(),
       SupportMessage.find({ status: 'OPEN' })
         .sort({ createdAt: -1 })
         .limit(5)
         .populate('userId', 'fullName email')
+        .lean()
         .exec(),
     ]);
 
-    const totalApprovedRevenueInr = approvedPayments.reduce(
-      (sum, item) => sum + (Number(item.amountInr) || 0),
-      0
-    );
+    const approvedPaymentsCount = approvedStats?.[0]?.count || 0;
+    const totalApprovedRevenueInr = approvedStats?.[0]?.total || 0;
 
     return {
       stats: {
@@ -100,7 +110,7 @@ export const adminService = {
         proUsers,
         freeUsers: Math.max(0, totalUsers - proUsers),
         pendingPayments,
-        approvedPaymentsCount: approvedPayments.length,
+        approvedPaymentsCount,
         totalApprovedRevenueInr,
         openMessages,
         newSignupsCount: unreadSignups,
@@ -134,9 +144,10 @@ export const adminService = {
     }
 
     const users = await User.find(query)
-      .select('+passwordHash')
+      .select('fullName email +passwordHash proExpiresAt createdAt')
       .sort({ createdAt: -1 })
       .limit(200)
+      .lean()
       .exec();
 
     return users.map(formatAdminUser);
@@ -156,12 +167,34 @@ export const adminService = {
           ? new Date(user.proExpiresAt)
           : now;
       user.proExpiresAt = addDays(base, days);
+      user.webPortalAccess = true;
     } else {
       user.proExpiresAt = null;
+      user.webPortalAccess = false;
     }
 
     await user.save();
     return formatAdminUser(user);
+  },
+
+  async deleteUser(userId) {
+    const user = await User.findById(userId)
+      .select('_id role email fullName profileMediaId')
+      .exec();
+    if (!user || user.role === 'ADMIN') {
+      throw new NotFoundError('User not found.');
+    }
+
+    await purgeUserAccountData(
+      user._id,
+      user.profileMediaId ? [user.profileMediaId] : []
+    );
+
+    return {
+      deletedUserId: user._id.toString(),
+      email: user.email,
+      fullName: user.fullName,
+    };
   },
 
   async getUserDashboard(userId) {
@@ -232,10 +265,12 @@ export const adminService = {
       PaymentRequest.find({ userId: user._id })
         .sort({ createdAt: -1 })
         .limit(20)
+        .lean()
         .exec(),
       SupportMessage.find({ userId: user._id })
         .sort({ createdAt: -1 })
         .limit(20)
+        .lean()
         .exec(),
     ]);
 
@@ -314,51 +349,88 @@ export const adminService = {
       .sort({ createdAt: -1 })
       .limit(150)
       .populate('userId', 'fullName email proExpiresAt')
+      .lean()
       .exec();
     return list.map(serializePaymentRequest);
   },
 
   async reviewPayment(paymentId, adminId, { action, rejectionReason = '' }) {
-    const reqDoc = await PaymentRequest.findById(paymentId).exec();
-    if (!reqDoc) throw new NotFoundError('Payment request not found.');
+    const existing = await PaymentRequest.findById(paymentId)
+      .select('status userId durationDays')
+      .lean()
+      .exec();
+    if (!existing) throw new NotFoundError('Payment request not found.');
 
-    if (reqDoc.status !== 'PENDING') {
+    if (existing.status !== 'PENDING') {
       throw new ConflictError(
-        `Payment request has already been ${reqDoc.status.toLowerCase()}.`,
+        `Payment request has already been ${existing.status.toLowerCase()}.`,
         'ALREADY_REVIEWED'
       );
     }
 
     const now = new Date();
-    reqDoc.reviewedBy = adminId;
-    reqDoc.reviewedAt = now;
-    reqDoc.adminRead = true;
+    const isApprove = action === 'APPROVE';
+    const nextStatus = isApprove ? 'APPROVED' : 'REJECTED';
+    const nextReason = isApprove
+      ? ''
+      : rejectionReason.trim() || 'UTR could not be verified.';
 
-    if (action === 'APPROVE') {
-      reqDoc.status = 'APPROVED';
-      reqDoc.rejectionReason = '';
-      await reqDoc.save();
+    const paymentUpdatePromise = PaymentRequest.findOneAndUpdate(
+      { _id: paymentId, status: 'PENDING' },
+      {
+        $set: {
+          status: nextStatus,
+          rejectionReason: nextReason,
+          reviewedBy: adminId,
+          reviewedAt: now,
+          adminRead: true,
+        },
+      },
+      { new: true }
+    )
+      .populate('userId', 'fullName email proExpiresAt')
+      .lean()
+      .exec();
 
-      const user = await User.findById(reqDoc.userId).exec();
-      if (user) {
+    let updatedUserPromise = Promise.resolve(null);
+    if (isApprove) {
+      const days = existing.durationDays || 30;
+      const targetUser = await User.findById(existing.userId)
+        .select('proExpiresAt')
+        .lean()
+        .exec();
+      if (targetUser) {
         const base =
-          user.proExpiresAt && new Date(user.proExpiresAt) > now
-            ? new Date(user.proExpiresAt)
+          targetUser.proExpiresAt && new Date(targetUser.proExpiresAt) > now
+            ? new Date(targetUser.proExpiresAt)
             : now;
-        user.proExpiresAt = addDays(base, reqDoc.durationDays || 30);
-        await user.save();
+        const newExpiry = addDays(base, days);
+        updatedUserPromise = User.findByIdAndUpdate(
+          existing.userId,
+          { $set: { proExpiresAt: newExpiry, webPortalAccess: true } },
+          { new: true }
+        )
+          .select('fullName email proExpiresAt')
+          .lean()
+          .exec();
       }
-    } else {
-      reqDoc.status = 'REJECTED';
-      reqDoc.rejectionReason =
-        rejectionReason.trim() || 'UTR could not be verified.';
-      await reqDoc.save();
     }
 
-    const populated = await PaymentRequest.findById(paymentId)
-      .populate('userId', 'fullName email proExpiresAt')
-      .exec();
-    return serializePaymentRequest(populated);
+    const [updatedPayment, updatedUser] = await Promise.all([
+      paymentUpdatePromise,
+      updatedUserPromise,
+    ]);
+    if (!updatedPayment) {
+      throw new ConflictError(
+        'Payment request has already been reviewed.',
+        'ALREADY_REVIEWED'
+      );
+    }
+    if (updatedUser && updatedPayment.userId && typeof updatedPayment.userId === 'object') {
+      updatedPayment.userId.proExpiresAt = updatedUser.proExpiresAt;
+    }
+
+    return serializePaymentRequest(updatedPayment);
   },
 
   async getNotificationsFeed() {
@@ -367,16 +439,19 @@ export const adminService = {
         .sort({ createdAt: -1 })
         .limit(60)
         .populate('userId', 'fullName email proExpiresAt')
+        .lean()
         .exec(),
       SupportMessage.find({})
         .sort({ createdAt: -1 })
         .limit(60)
         .populate('userId', 'fullName email')
+        .lean()
         .exec(),
       User.find({ role: { $ne: 'ADMIN' } })
-        .select('+passwordHash')
+        .select('fullName email +passwordHash proExpiresAt createdAt adminSignupRead')
         .sort({ createdAt: -1 })
         .limit(40)
+        .lean()
         .exec(),
     ]);
 
@@ -454,21 +529,26 @@ export const adminService = {
     adminId,
     { adminReply, status = 'RESOLVED' }
   ) {
-    const doc = await SupportMessage.findById(messageId).exec();
-    if (!doc) throw new NotFoundError('Support message not found.');
-
-    doc.adminReply = adminReply.trim();
-    doc.status = status;
-    doc.repliedBy = adminId;
-    doc.adminRead = true;
+    const update = {
+      adminReply: adminReply.trim(),
+      status,
+      repliedBy: adminId,
+      adminRead: true,
+    };
     if (status === 'RESOLVED') {
-      doc.resolvedAt = new Date();
+      update.resolvedAt = new Date();
     }
-    await doc.save();
 
-    const populated = await SupportMessage.findById(messageId)
+    const populated = await SupportMessage.findByIdAndUpdate(
+      messageId,
+      { $set: update },
+      { new: true }
+    )
       .populate('userId', 'fullName email')
+      .lean()
       .exec();
+
+    if (!populated) throw new NotFoundError('Support message not found.');
     return serializeSupportMessage(populated);
   },
 };

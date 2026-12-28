@@ -98,8 +98,8 @@ export function createApp() {
     })
   );
 
-  app.use(express.json({ limit: '100kb' }));
-  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+  app.use(express.json({ limit: '512kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '512kb' }));
 
   const keepAliveHandler = (_req, res) => {
     const dbReady = mongoose.connection.readyState === 1;

@@ -6,35 +6,213 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/evolio_colors.dart';
+import '../../evopace/evopace_logo.dart';
 import '../../shared/models/payment_support_model.dart';
 import '../../shared/providers/admin_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evo_brand_marks.dart';
 import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/selectors.dart';
 import '../../shared/widgets/state_widgets.dart';
 
 /// Shared helper to confirm any Pro grant / extend / revoke / approval action.
-Future<bool> confirmAdminProAction(
+/// Keeps the confirmation sheet open with a loading spinner on the confirm button
+/// until [onConfirm] finishes, closing only on success.
+Future<bool> confirmAdminAction(
   BuildContext context, {
   required String title,
   required String message,
   required String confirmLabel,
   bool destructive = false,
+  required Future<void> Function() onConfirm,
 }) async {
   final result = await AppBottomSheet.show<bool>(
     context: context,
-    builder: (ctx) => ConfirmationSheet(
+    builder: (sheetCtx) => ConfirmationSheet(
       title: title,
       message: message,
       confirmLabel: confirmLabel,
       destructive: destructive,
-      onConfirm: () => Navigator.of(ctx).pop(true),
+      onConfirm: () async {
+        try {
+          await onConfirm();
+          if (sheetCtx.mounted) {
+            Navigator.of(sheetCtx).pop(true);
+          }
+        } on AppException catch (e) {
+          if (sheetCtx.mounted) {
+            EvolioToast.error(sheetCtx, e.message);
+          }
+        } catch (_) {
+          if (sheetCtx.mounted) {
+            EvolioToast.error(
+              sheetCtx,
+              'Request failed. Please try again.',
+            );
+          }
+        }
+      },
     ),
   );
   return result == true;
+}
+
+Future<bool> showAdminRejectPaymentSheet(
+  BuildContext context, {
+  required Future<void> Function(String reason) onSubmit,
+}) async {
+  final reasonCtrl = TextEditingController();
+  var submitting = false;
+
+  try {
+    final result = await AppBottomSheet.show<bool>(
+      context: context,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => AppBottomSheet(
+          title: 'Reject Payment',
+          maxHeightFactor: 0.46,
+          onClose: submitting ? () {} : null,
+          stickyFooter: PrimaryButton(
+            label: 'Confirm Reject',
+            isLoading: submitting,
+            backgroundColor: modalCtx.evolioColors.failure,
+            foregroundColor: Colors.white,
+            onPressed: submitting
+                ? null
+                : () async {
+                    setModalState(() => submitting = true);
+                    try {
+                      await onSubmit(reasonCtrl.text);
+                      if (sheetCtx.mounted) {
+                        Navigator.of(sheetCtx).pop(true);
+                      }
+                    } on AppException catch (e) {
+                      if (sheetCtx.mounted) {
+                        EvolioToast.error(sheetCtx, e.message);
+                      }
+                    } catch (_) {
+                      if (sheetCtx.mounted) {
+                        EvolioToast.error(
+                          sheetCtx,
+                          'Unable to reject payment right now.',
+                        );
+                      }
+                    } finally {
+                      if (modalCtx.mounted) {
+                        setModalState(() => submitting = false);
+                      }
+                    }
+                  },
+          ),
+          child: AppTextField(
+            label: 'Rejection Reason (optional)',
+            controller: reasonCtrl,
+            hintText: 'e.g. UTR not found in bank statement',
+            enabled: !submitting,
+            maxLength: 200,
+          ),
+        ),
+      ),
+    );
+    return result == true;
+  } finally {
+    reasonCtrl.dispose();
+  }
+}
+
+Future<bool> showAdminReplySupportSheet(
+  BuildContext context, {
+  required SupportMessageModel message,
+  required Future<void> Function(String reply, String status) onSubmit,
+}) async {
+  final replyCtrl = TextEditingController(text: message.adminReply);
+  var status = 'RESOLVED';
+  var submitting = false;
+
+  try {
+    final result = await AppBottomSheet.show<bool>(
+      context: context,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => AppBottomSheet(
+          title: 'Reply to ${message.user?.fullName ?? 'User'}',
+          maxHeightFactor: 0.62,
+          onClose: submitting ? () {} : null,
+          stickyFooter: PrimaryButton(
+            label: 'Send Reply',
+            icon: LucideIcons.send,
+            isLoading: submitting,
+            onPressed: submitting
+                ? null
+                : () async {
+                    if (replyCtrl.text.trim().isEmpty) return;
+                    setModalState(() => submitting = true);
+                    try {
+                      await onSubmit(replyCtrl.text, status);
+                      if (sheetCtx.mounted) {
+                        Navigator.of(sheetCtx).pop(true);
+                      }
+                    } on AppException catch (e) {
+                      if (sheetCtx.mounted) {
+                        EvolioToast.error(sheetCtx, e.message);
+                      }
+                    } catch (_) {
+                      if (sheetCtx.mounted) {
+                        EvolioToast.error(
+                          sheetCtx,
+                          'Unable to send reply right now.',
+                        );
+                      }
+                    } finally {
+                      if (modalCtx.mounted) {
+                        setModalState(() => submitting = false);
+                      }
+                    }
+                  },
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                message.subject,
+                style: Theme.of(modalCtx).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                message.message,
+                style: Theme.of(modalCtx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              AppTextField(
+                label: 'Reply',
+                requiredField: true,
+                controller: replyCtrl,
+                hintText: 'Write your reply...',
+                enabled: !submitting,
+                maxLines: 3,
+                maxLength: 1500,
+              ),
+              const SizedBox(height: 10),
+              FilterChips<String>(
+                options: const ['RESOLVED', 'OPEN'],
+                selected: status,
+                labelBuilder: (s) =>
+                    s == 'RESOLVED' ? 'Mark Resolved' : 'Keep Open',
+                onSelected: submitting
+                    ? (_) {}
+                    : (s) => setModalState(() => status = s),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return result == true;
+  } finally {
+    replyCtrl.dispose();
+  }
 }
 
 class AdminUserDetailScreen extends ConsumerWidget {
@@ -51,48 +229,42 @@ class AdminUserDetailScreen extends ConsumerWidget {
     AdminUserDetailProfile user,
     bool grant,
   ) async {
+    final wasPro = user.isPro;
     final title = !grant
         ? 'Revoke Evo Pass?'
-        : user.isPro
+        : wasPro
             ? 'Extend Evo Pass (+30 days)?'
             : 'Activate Free Evo Pass (30 days)?';
     final message = !grant
         ? 'Remove Evo Pass from ${user.fullName} (${user.email}) immediately?'
-        : user.isPro
+        : wasPro
             ? 'Extend Evo Pass for ${user.fullName} by 30 more days?'
             : 'Grant 30 days of free Evo Pass to ${user.fullName} (${user.email})?';
 
-    final confirmed = await confirmAdminProAction(
+    final ok = await confirmAdminAction(
       context,
       title: title,
       message: message,
       confirmLabel: !grant
           ? 'Revoke Pass'
-          : user.isPro
+          : wasPro
               ? 'Confirm Extend'
               : 'Activate Pass',
       destructive: !grant,
-    );
-    if (!confirmed || !context.mounted) return;
-
-    try {
-      await ref.read(adminActionsProvider).toggleUserPro(
+      onConfirm: () => ref.read(adminActionsProvider).toggleUserPro(
             userId: user.id,
             grant: grant,
-          );
-      if (!context.mounted) return;
+          ),
+    );
+    if (ok && context.mounted) {
       EvolioToast.show(
         context,
         !grant
             ? 'Pro revoked for ${user.fullName}'
-            : user.isPro
+            : wasPro
                 ? 'Extended Pro by 30 days for ${user.fullName}'
                 : 'Activated 30-day Pro for ${user.fullName}',
       );
-    } on AppException catch (e) {
-      if (context.mounted) {
-        EvolioToast.error(context, e.message);
-      }
     }
   }
 
@@ -103,64 +275,35 @@ class AdminUserDetailScreen extends ConsumerWidget {
     String action,
   ) async {
     if (action == 'APPROVE') {
-      final confirmed = await confirmAdminProAction(
+      final ok = await confirmAdminAction(
         context,
         title: 'Approve Payment & Activate Evo Pass?',
         message:
             'Confirm UTR ${payment.utr} (₹${payment.amountInr}) and activate 1-month Evo Pass for ${payment.user?.fullName ?? 'this user'}?',
         confirmLabel: 'Evo Pass',
+        onConfirm: () => ref.read(adminActionsProvider).reviewPayment(
+              paymentId: payment.id,
+              action: 'APPROVE',
+              userId: userId,
+            ),
       );
-      if (!confirmed || !context.mounted) return;
-
-      await ref.read(adminActionsProvider).reviewPayment(
-            paymentId: payment.id,
-            action: 'APPROVE',
-            userId: userId,
-          );
-      if (context.mounted) {
+      if (ok && context.mounted) {
         EvolioToast.show(context, 'Payment approved & Pro activated!');
       }
       return;
     }
 
-    final reasonCtrl = TextEditingController();
-    final ok = await AppBottomSheet.show<bool>(
-      context: context,
-      builder: (ctx) => AppBottomSheet(
-        title: 'Reject Payment',
-        maxHeightFactor: 0.46,
-        stickyFooter: PrimaryButton(
-          label: 'Confirm Reject',
-          backgroundColor: context.evolioColors.failure,
-          foregroundColor: Colors.white,
-          onPressed: () => Navigator.of(ctx).pop(true),
-        ),
-        child: AppTextField(
-          label: 'Rejection Reason (optional)',
-          controller: reasonCtrl,
-          hintText: 'e.g. UTR not matched in BharatPe',
-          maxLength: 200,
-        ),
-      ),
+    final ok = await showAdminRejectPaymentSheet(
+      context,
+      onSubmit: (reason) => ref.read(adminActionsProvider).reviewPayment(
+            paymentId: payment.id,
+            action: 'REJECT',
+            rejectionReason: reason,
+            userId: userId,
+          ),
     );
-    try {
-      if (ok == true && context.mounted) {
-        await ref.read(adminActionsProvider).reviewPayment(
-              paymentId: payment.id,
-              action: 'REJECT',
-              rejectionReason: reasonCtrl.text,
-              userId: userId,
-            );
-        if (context.mounted) {
-          EvolioToast.show(context, 'Payment rejected.');
-        }
-      }
-    } on AppException catch (e) {
-      if (context.mounted) {
-        EvolioToast.error(context, e.message);
-      }
-    } finally {
-      reasonCtrl.dispose();
+    if (ok && context.mounted) {
+      EvolioToast.show(context, 'Payment rejected.');
     }
   }
 
@@ -169,67 +312,64 @@ class AdminUserDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     SupportMessageModel msg,
   ) async {
-    final replyCtrl = TextEditingController(text: msg.adminReply);
-    var status = 'RESOLVED';
-    final ok = await AppBottomSheet.show<bool>(
+    final ok = await showAdminReplySupportSheet(
+      context,
+      message: msg,
+      onSubmit: (reply, status) =>
+          ref.read(adminActionsProvider).replySupportMessage(
+                messageId: msg.id,
+                adminReply: reply,
+                status: status,
+                userId: userId,
+              ),
+    );
+    if (ok && context.mounted) {
+      EvolioToast.show(context, 'Reply sent to user.');
+    }
+  }
+
+  Future<void> _handleDeleteUser(
+    BuildContext context,
+    WidgetRef ref,
+    AdminUserDetailProfile user,
+  ) async {
+    final deleted = await AppBottomSheet.show<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => AppBottomSheet(
-          title: 'Reply to ${msg.user?.fullName ?? 'User'}',
-          maxHeightFactor: 0.62,
-          stickyFooter: PrimaryButton(
-            label: 'Send Reply',
-            icon: LucideIcons.send,
-            onPressed: () {
-              if (replyCtrl.text.trim().isEmpty) return;
-              Navigator.of(ctx).pop(true);
-            },
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(msg.subject, style: Theme.of(ctx).textTheme.titleMedium),
-              const SizedBox(height: 4),
-              Text(msg.message, style: Theme.of(ctx).textTheme.bodySmall),
-              const SizedBox(height: 12),
-              AppTextField(
-                label: 'Reply',
-                requiredField: true,
-                controller: replyCtrl,
-                maxLines: 3,
-                maxLength: 1500,
-              ),
-              const SizedBox(height: 10),
-              FilterChips<String>(
-                options: const ['RESOLVED', 'OPEN'],
-                selected: status,
-                labelBuilder: (s) =>
-                    s == 'RESOLVED' ? 'Mark Resolved' : 'Keep Open',
-                onSelected: (s) => setModal(() => status = s),
-              ),
-            ],
-          ),
-        ),
+      builder: (sheetCtx) => ConfirmationSheet(
+        title: 'Are you sure?',
+        message:
+            'Permanently delete ${user.fullName} (${user.email})? This will erase their account, profile photo, media files, plans, tasks, runs, nutrition logs, payments, and support history from the database.',
+        confirmLabel: 'Yes, Delete Account',
+        destructive: true,
+        onConfirm: () async {
+          try {
+            await ref.read(adminActionsProvider).deleteUser(user.id);
+            if (sheetCtx.mounted) {
+              Navigator.of(sheetCtx).pop(true);
+            }
+          } on AppException catch (e) {
+            if (sheetCtx.mounted) {
+              EvolioToast.error(sheetCtx, e.message);
+            }
+          } catch (_) {
+            if (sheetCtx.mounted) {
+              EvolioToast.error(
+                sheetCtx,
+                'Unable to delete user account right now.',
+              );
+            }
+          }
+        },
       ),
     );
-    try {
-      if (ok == true && replyCtrl.text.trim().isNotEmpty && context.mounted) {
-        await ref.read(adminActionsProvider).replySupportMessage(
-              messageId: msg.id,
-              adminReply: replyCtrl.text,
-              status: status,
-              userId: userId,
-            );
-        if (context.mounted) {
-          EvolioToast.show(context, 'Reply sent to user.');
-        }
+
+    if (deleted == true && context.mounted) {
+      EvolioToast.show(context, '${user.fullName} deleted permanently.');
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/admin');
       }
-    } on AppException catch (e) {
-      if (context.mounted) {
-        EvolioToast.error(context, e.message);
-      }
-    } finally {
-      replyCtrl.dispose();
     }
   }
 
@@ -237,6 +377,7 @@ class AdminUserDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.evolioColors;
     final dashAsync = ref.watch(adminUserDashboardProvider(userId));
+    final loadedUser = dashAsync.valueOrNull?.user;
 
     return Scaffold(
       body: SafeArea(
@@ -244,14 +385,29 @@ class AdminUserDetailScreen extends ConsumerWidget {
           children: [
             AppHeader(
               title: 'User Dashboard',
-              onBack: () => context.pop(),
+              onBack: () =>
+                  context.canPop() ? context.pop() : context.go('/admin'),
+              trailing: loadedUser == null
+                  ? null
+                  : AppIconButton(
+                      icon: LucideIcons.trash2,
+                      semanticLabel: 'Delete user account',
+                      backgroundColor: colors.failure.withValues(alpha: 0.12),
+                      iconColor: colors.failure,
+                      size: 38,
+                      iconSize: 18,
+                      onPressed: () =>
+                          _handleDeleteUser(context, ref, loadedUser),
+                    ),
             ),
             Expanded(
               child: RefreshIndicator(
                 color: colors.accent,
-                onRefresh: () async =>
-                    ref.invalidate(adminUserDashboardProvider(userId)),
+                onRefresh: () =>
+                    ref.read(adminUserDashboardProvider(userId).notifier).refresh(),
                 child: dashAsync.when(
+                  skipLoadingOnReload: true,
+                  skipLoadingOnRefresh: true,
                   loading: () => const Padding(
                     padding: EdgeInsets.all(18),
                     child: LoadingSkeleton(itemCount: 5),
@@ -260,8 +416,9 @@ class AdminUserDetailScreen extends ConsumerWidget {
                     message: err is AppException
                         ? err.message
                         : 'Unable to load user dashboard.',
-                    onRetry: () =>
-                        ref.invalidate(adminUserDashboardProvider(userId)),
+                    onRetry: () => ref
+                        .read(adminUserDashboardProvider(userId).notifier)
+                        .refresh(silent: false),
                   ),
                   data: (dash) {
                     final u = dash.user;
@@ -417,7 +574,10 @@ class AdminUserDetailScreen extends ConsumerWidget {
                                       label: u.isPro
                                           ? 'Extend +30d'
                                           : 'Give Free Pro (30d)',
-                                      icon: LucideIcons.crown,
+                                      customIcon: EvoPassLogo(
+                                        size: 18,
+                                        color: colors.accentText,
+                                      ),
                                       height: 42,
                                       onPressed: () =>
                                           _handleTogglePro(context, ref, u, true),
@@ -476,12 +636,20 @@ class AdminUserDetailScreen extends ConsumerWidget {
                               value: '${t.aiScansToday}/${t.aiDailyLimit}',
                               sub: '${t.aiTotalScans} total lifetime scans',
                               icon: LucideIcons.scanLine,
+                              customIcon: EvoBiteLogo(
+                                size: 15,
+                                color: colors.secondaryText,
+                              ),
                             ),
                             _UserMetricTile(
                               label: 'EvoPace',
                               value: '${t.runsCount} runs',
                               sub: '$totalKm km · ${t.totalRunCalories} kcal',
                               icon: LucideIcons.footprints,
+                              customIcon: SmartAthleticsLogo(
+                                size: 15,
+                                color: colors.secondaryText,
+                              ),
                             ),
                             _UserMetricTile(
                               label: 'Plans & Meals',
@@ -565,7 +733,10 @@ class AdminUserDetailScreen extends ConsumerWidget {
                                           flex: 2,
                                           child: PrimaryButton(
                                             label: 'Evo Pass',
-                                            icon: LucideIcons.crown,
+                                            customIcon: EvoPassLogo(
+                                              size: 18,
+                                              color: colors.accentText,
+                                            ),
                                             height: 40,
                                             onPressed: () => _reviewPayment(
                                               context,
@@ -752,6 +923,60 @@ class AdminUserDetailScreen extends ConsumerWidget {
                             ),
                           ),
                         ],
+
+                        const SizedBox(height: 22),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: colors.failure.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: colors.failure.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    LucideIcons.triangleAlert,
+                                    size: 16,
+                                    color: colors.failure,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Danger Zone',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          color: colors.failure,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Delete ${u.fullName}\'s account permanently along with their profile photo and all database records.',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.secondaryText),
+                              ),
+                              const SizedBox(height: 12),
+                              SecondaryButton(
+                                label: 'Delete User Account',
+                                icon: LucideIcons.trash2,
+                                destructive: true,
+                                height: 44,
+                                onPressed: () =>
+                                    _handleDeleteUser(context, ref, u),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     );
                   },
@@ -771,12 +996,14 @@ class _UserMetricTile extends StatelessWidget {
     required this.value,
     required this.sub,
     required this.icon,
+    this.customIcon,
   });
 
   final String label;
   final String value;
   final String sub;
   final IconData icon;
+  final Widget? customIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -805,7 +1032,7 @@ class _UserMetricTile extends StatelessWidget {
                       ),
                 ),
               ),
-              Icon(icon, size: 14, color: colors.secondaryText),
+              customIcon ?? Icon(icon, size: 14, color: colors.secondaryText),
             ],
           ),
           Text(

@@ -78,5 +78,11 @@ dailyTaskSchema.index(
   { unique: true }
 );
 dailyTaskSchema.index({ userId: 1, planId: 1, localDate: 1 });
+dailyTaskSchema.index({
+  userId: 1,
+  localDate: 1,
+  isCompleted: 1,
+  'taskSnapshot.category': 1,
+});
 
 export const DailyTask = mongoose.model('DailyTask', dailyTaskSchema);

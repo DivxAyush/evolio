@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/evolio_colors.dart';
+import '../../evopace/evopace_logo.dart';
 import 'app_buttons.dart';
+import 'evo_brand_marks.dart';
 
 class ProWelcomeModal extends StatelessWidget {
   const ProWelcomeModal({
@@ -30,9 +31,9 @@ class ProWelcomeModal extends StatelessWidget {
       context: context,
       useRootNavigator: true,
       barrierDismissible: true,
-      barrierLabel: 'Welcome to Evo Pass',
+      barrierLabel: 'Evo Pass active',
       barrierColor: Colors.black.withValues(alpha: 0.65),
-      transitionDuration: const Duration(milliseconds: 280),
+      transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (dialogCtx, _, __) {
         return SafeArea(
           child: Center(
@@ -53,13 +54,13 @@ class ProWelcomeModal extends StatelessWidget {
       transitionBuilder: (ctx, anim, _, child) {
         final curved = CurvedAnimation(
           parent: anim,
-          curve: Curves.easeOutBack,
+          curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeIn,
         );
         return FadeTransition(
           opacity: anim,
           child: ScaleTransition(
-            scale: Tween<double>(begin: 0.90, end: 1.0).animate(curved),
+            scale: Tween<double>(begin: 0.95, end: 1.0).animate(curved),
             child: child,
           ),
         );
@@ -71,291 +72,324 @@ class ProWelcomeModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    final cleanName = firstName.trim().isEmpty ? 'Champion' : firstName.trim();
+    final cleanName = firstName.trim().isEmpty ? 'Member' : firstName.trim();
     final validityText = proExpiresAt != null
-        ? 'Active till ${DateFormat('dd MMM yyyy').format(proExpiresAt!.toLocal())}'
-        : 'Evo Pass Active';
-
-    const perks = [
-      (
-        icon: LucideIcons.scanLine,
-        title: 'EvoBite AI · 10×',
-        subtitle: '20 meal scans/day (10× more than Free) with instant macros',
-      ),
-      (
-        icon: LucideIcons.flame,
-        title: 'Nutrition Dashboard',
-        subtitle: 'Daily calorie targets, macros & Monthly Insights',
-      ),
-      (
-        icon: LucideIcons.camera,
-        title: 'EvoPace Photo Flex',
-        subtitle: 'Share your run stats & route on any photo',
-      ),
-      (
-        icon: LucideIcons.sparkles,
-        title: 'Exclusive PRO App Icon',
-        subtitle: 'Your launcher icon now carries the PRO badge',
-      ),
-    ];
+        ? DateFormat('dd MMM yyyy').format(proExpiresAt!.toLocal())
+        : 'Monthly plan';
+    final markColor = colors.isDark ? colors.accent : colors.primaryText;
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
+      constraints: const BoxConstraints(maxWidth: 400),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: colors.surface,
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(
-            color: colors.accent.withValues(alpha: 0.55),
-            width: 1.5,
-          ),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: colors.border),
           boxShadow: [
             BoxShadow(
-              color: colors.accent.withValues(alpha: colors.isDark ? 0.14 : 0.16),
-              blurRadius: 32,
+              color: Colors.black.withValues(alpha: colors.isDark ? 0.45 : 0.14),
+              blurRadius: 28,
               offset: const Offset(0, 12),
             ),
           ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Crown halo emblem
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.accent.withValues(alpha: 0.14),
-                  ),
-                )
-                    .animate()
-                    .scale(
-                      begin: const Offset(0.65, 0.65),
-                      duration: 420.ms,
-                      curve: Curves.easeOutBack,
-                    )
-                    .fadeIn(duration: 280.ms),
-                Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.accent,
-                    boxShadow: [
-                      BoxShadow(
-                        color: colors.accent.withValues(alpha: 0.35),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
+            // Physical pass card header with perforated tear-seam
+            Container(
+              color: colors.progressCard,
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      EvoPassLogo(
+                        size: 20,
+                        color: colors.accent,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'EVO PASS',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: colors.progressCardText,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'ACTIVE',
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: colors.accentText,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 10,
+                                    letterSpacing: 0.7,
+                                  ),
+                        ),
                       ),
                     ],
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    LucideIcons.crown,
-                    size: 25,
-                    color: colors.accentText,
-                  ),
-                )
-                    .animate()
-                    .scale(
-                      begin: const Offset(0.55, 0.55),
-                      duration: 460.ms,
-                      curve: Curves.elasticOut,
-                    )
-                    .fadeIn(duration: 240.ms),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            // Membership pill
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color: colors.accent.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: colors.accent.withValues(alpha: 0.45),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    LucideIcons.badgeCheck,
-                    size: 13,
-                    color: colors.isDark ? colors.accent : colors.success,
-                  ),
-                  const SizedBox(width: 6),
+                  const SizedBox(height: 16),
                   Text(
-                    'EVO PASS MEMBER',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.isDark ? colors.accent : colors.primaryText,
+                    '$cleanName, your pass is live.',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          color: colors.progressCardText,
                           fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
+                          letterSpacing: -0.4,
+                          height: 1.15,
                         ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Text(
+                        'Valid until',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.progressCardText
+                                  .withValues(alpha: 0.62),
+                            ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        validityText,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.progressCardText,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ).animate().fadeIn(delay: 80.ms, duration: 240.ms),
+            ),
 
-            const SizedBox(height: 10),
-            Text(
-              'Welcome to Evo Pass, $cleanName!',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    height: 1.2,
-                  ),
-            )
-                .animate()
-                .fadeIn(delay: 120.ms, duration: 260.ms)
-                .slideY(begin: 0.12, end: 0),
-
-            const SizedBox(height: 6),
-            Text(
-              'You are now an official Evo Pass Member. Your premium wellness toolkit is live and ready to explore.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: colors.secondaryText,
-                    height: 1.35,
-                  ),
-            ).animate().fadeIn(delay: 160.ms, duration: 260.ms),
-
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: colors.elevatedSurface,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: colors.border),
+            // Notched ticket perforation seam between pass card and details
+            SizedBox(
+              height: 16,
+              child: CustomPaint(
+                painter: _PassPerforationPainter(
+                  topColor: colors.progressCard,
+                  bottomColor: colors.surface,
+                  notchColor: colors.surface,
+                  dashColor: colors.progressCardText.withValues(alpha: 0.22),
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+            ),
+
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    LucideIcons.calendarCheck,
-                    size: 14,
-                    color: colors.isDark ? colors.accent : colors.success,
-                  ),
-                  const SizedBox(width: 6),
                   Text(
-                    validityText,
+                    'INCLUDED ACCESS',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.primaryText,
+                          color: colors.mutedText,
+                          fontSize: 10.5,
+                          letterSpacing: 0.8,
                           fontWeight: FontWeight.w700,
                         ),
                   ),
-                ],
-              ),
-            ).animate().fadeIn(delay: 200.ms, duration: 240.ms),
-
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.elevatedSurface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: colors.border),
-              ),
-              child: Column(
-                children: [
-                  for (var i = 0; i < perks.length; i++) ...[
-                    Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: colors.accent.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            perks[i].icon,
-                            size: 16,
-                            color: colors.isDark
-                                ? colors.accent
-                                : colors.primaryText,
-                          ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PassAccessCell(
+                          iconWidget: EvoBiteLogo(size: 18, color: markColor),
+                          title: 'EvoBite AI',
+                          detail: '20 scans / day',
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                perks[i].title,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                              Text(
-                                perks[i].subtitle,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelSmall
-                                    ?.copyWith(color: colors.secondaryText),
-                              ),
-                            ],
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _PassAccessCell(
+                          iconWidget: Icon(
+                            LucideIcons.flame,
+                            size: 18,
+                            color: markColor,
                           ),
+                          title: 'Nutrition',
+                          detail: 'Macros & trends',
                         ),
-                        Icon(
-                          LucideIcons.check,
-                          size: 16,
-                          color: colors.isDark ? colors.accent : colors.success,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PassAccessCell(
+                          iconWidget: SmartAthleticsLogo(
+                            size: 18,
+                            color: markColor,
+                          ),
+                          title: 'EvoPace',
+                          detail: 'Photo Flex cards',
                         ),
-                      ],
-                    )
-                        .animate()
-                        .fadeIn(delay: (220 + i * 65).ms, duration: 240.ms)
-                        .slideX(begin: 0.06, end: 0),
-                    if (i < perks.length - 1) const SizedBox(height: 8),
-                  ],
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _PassAccessCell(
+                          iconWidget: EvoPassLogo(size: 18, color: markColor),
+                          title: 'Launcher Badge',
+                          detail: 'PRO app icon',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFEF4444),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'New tabs are marked with a dot in your nav bar.',
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: colors.secondaryText,
+                                  ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  PrimaryButton(
+                    label: 'Continue',
+                    customIcon: EvoPassLogo(size: 18, color: colors.accentText),
+                    onPressed: onContinue,
+                  ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFEF4444),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    'Follow the red dots on unlocked icons to explore new features.',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.secondaryText,
-                        ),
-                  ),
-                ),
-              ],
-            ).animate().fadeIn(delay: 460.ms, duration: 240.ms),
-
-            const SizedBox(height: 16),
-            PrimaryButton(
-              label: 'Explore Evo Pass',
-              icon: LucideIcons.sparkles,
-              onPressed: onContinue,
-            ).animate().fadeIn(delay: 500.ms, duration: 240.ms),
           ],
         ),
       ),
     );
   }
+}
+
+class _PassAccessCell extends StatelessWidget {
+  const _PassAccessCell({
+    required this.iconWidget,
+    required this.title,
+    required this.detail,
+  });
+
+  final Widget iconWidget;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: colors.elevatedSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          iconWidget,
+          const SizedBox(height: 8),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.secondaryText,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PassPerforationPainter extends CustomPainter {
+  const _PassPerforationPainter({
+    required this.topColor,
+    required this.bottomColor,
+    required this.notchColor,
+    required this.dashColor,
+  });
+
+  final Color topColor;
+  final Color bottomColor;
+  final Color notchColor;
+  final Color dashColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height / 2;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, midY),
+      Paint()..color = topColor,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, midY, size.width, size.height - midY),
+      Paint()..color = bottomColor,
+    );
+
+    final notchPaint = Paint()..color = notchColor;
+    final notchR = size.height * 0.48;
+    canvas.drawCircle(Offset(0, midY), notchR, notchPaint);
+    canvas.drawCircle(Offset(size.width, midY), notchR, notchPaint);
+
+    final dashPaint = Paint()
+      ..color = dashColor
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+
+    const dashWidth = 5.0;
+    const dashGap = 5.0;
+    var x = notchR + 8;
+    final maxX = size.width - notchR - 8;
+    while (x < maxX) {
+      final endX = (x + dashWidth).clamp(0.0, maxX);
+      canvas.drawLine(Offset(x, midY), Offset(endX, midY), dashPaint);
+      x += dashWidth + dashGap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PassPerforationPainter oldDelegate) =>
+      oldDelegate.topColor != topColor ||
+      oldDelegate.bottomColor != bottomColor ||
+      oldDelegate.notchColor != notchColor ||
+      oldDelegate.dashColor != dashColor;
 }

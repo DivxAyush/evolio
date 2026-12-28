@@ -28,12 +28,17 @@ class PaymentStatusNotifier extends AsyncNotifier<PaymentConfigStatus> {
   }
 
   Future<void> refresh() async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    if (!state.hasValue) {
+      state = const AsyncValue.loading();
+    }
+    final next = await AsyncValue.guard(() async {
       final cfg = await _fetch();
-      await ref.read(authProvider.notifier).refreshProfile();
+      await ref.read(authProvider.notifier).silentRefreshProfile();
       return cfg;
     });
+    if (next.hasValue || !state.hasValue) {
+      state = next;
+    }
   }
 
   /// Polls payment config silently and only triggers state/profile updates
@@ -130,8 +135,13 @@ class SupportMessagesNotifier extends AsyncNotifier<List<SupportMessageModel>> {
   }
 
   Future<void> refresh() async {
-    state = const AsyncValue.loading();
-    state = await AsyncValue.guard(_fetch);
+    if (!state.hasValue) {
+      state = const AsyncValue.loading();
+    }
+    final next = await AsyncValue.guard(_fetch);
+    if (next.hasValue || !state.hasValue) {
+      state = next;
+    }
   }
 
   Future<SupportMessageModel> sendMessage({

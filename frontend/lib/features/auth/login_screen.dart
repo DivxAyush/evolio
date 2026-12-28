@@ -6,10 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../../core/errors/app_exception.dart';
-import '../../../core/validators/form_validators.dart';
-import '../../../shared/providers/auth_provider.dart';
-import '../../../shared/widgets/app_text_fields.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/validators/form_validators.dart';
+import '../../shared/providers/auth_provider.dart';
+import '../../shared/widgets/app_text_fields.dart';
 import 'widgets/auth_surface_widgets.dart';
 import 'widgets/login_hero_carousel.dart';
 

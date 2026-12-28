@@ -56,5 +56,7 @@ const supportMessageSchema = new mongoose.Schema(
 
 supportMessageSchema.index({ status: 1, createdAt: -1 });
 supportMessageSchema.index({ userId: 1, createdAt: -1 });
+supportMessageSchema.index({ adminRead: 1 });
+supportMessageSchema.index({ createdAt: -1 });
 
 export const SupportMessage = mongoose.model('SupportMessage', supportMessageSchema);

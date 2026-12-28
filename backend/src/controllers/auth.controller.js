@@ -60,4 +60,22 @@ export const authController = {
       return next(err);
     }
   },
+
+  async checkWebPortalAccess(req, res, next) {
+    try {
+      return sendSuccess(res, {
+        statusCode: 200,
+        message: 'Web Portal access granted.',
+        data: {
+          webPortalAccess: Boolean(
+            req.user?.webPortalAccess || req.user?.isPro || req.user?.isAdmin
+          ),
+          isPro: Boolean(req.user?.isPro),
+          proExpiresAt: req.user?.proExpiresAt || null,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  },
 };

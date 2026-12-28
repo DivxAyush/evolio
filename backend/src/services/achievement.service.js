@@ -106,6 +106,7 @@ export async function reconcilePlanAchievements(plan, now = new Date()) {
   }
 
   const createdRecords = [];
+  const pendingDocs = [];
 
   for (const localDate of candidateDates) {
     // Select unique applicable task versions for this localDate
@@ -139,29 +140,42 @@ export async function reconcilePlanAchievements(plan, now = new Date()) {
         ? ACHIEVEMENT_STATUS.ACHIEVED
         : ACHIEVEMENT_STATUS.MISSED;
 
-    try {
-      await Achievement.updateOne(
-        { userId: plan.userId, planId: plan._id, localDate },
-        {
-          $setOnInsert: {
-            userId: plan.userId,
-            planId: plan._id,
-            localDate,
-            totalTasks,
-            completedTasks,
-            missedTasks,
-            status,
-            evaluatedAt: now,
-          },
-        },
-        { upsert: true }
-      );
-      createdRecords.push({ localDate, status, totalTasks, completedTasks, missedTasks });
-    } catch (err) {
-      if (err?.code !== 11000) {
-        throw err;
-      }
-    }
+    pendingDocs.push({
+      userId: plan.userId,
+      planId: plan._id,
+      localDate,
+      totalTasks,
+      completedTasks,
+      missedTasks,
+      status,
+      evaluatedAt: now,
+    });
+  }
+
+  if (pendingDocs.length > 0) {
+    await Promise.all(
+      pendingDocs.map(async (doc) => {
+        try {
+          await Achievement.updateOne(
+            { userId: doc.userId, planId: doc.planId, localDate: doc.localDate },
+            { $setOnInsert: doc },
+            { upsert: true }
+          );
+          createdRecords.push({
+            localDate: doc.localDate,
+            status: doc.status,
+            totalTasks: doc.totalTasks,
+            completedTasks: doc.completedTasks,
+            missedTasks: doc.missedTasks,
+          });
+        } catch (err) {
+          if (err?.code !== 11000) {
+            throw err;
+          }
+        }
+      })
+    );
+    createdRecords.sort((a, b) => a.localDate.localeCompare(b.localDate));
   }
 
   return createdRecords;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/evolio_colors.dart';
+import 'evo_brand_marks.dart';
 import 'pro_upgrade_gate.dart';
 
 class FloatingTabBar extends StatelessWidget {
@@ -65,6 +66,11 @@ class FloatingTabBar extends StatelessWidget {
             children: List.generate(_items.length, (index) {
               final item = _items[index];
               final selected = index == currentIndex;
+              final iconColor = selected
+                  ? colors.accentText
+                  : (colors.isDark
+                      ? colors.mutedText
+                      : colors.secondaryText);
               return Semantics(
                 button: true,
                 selected: selected,
@@ -93,14 +99,14 @@ class FloatingTabBar extends StatelessWidget {
                             color: selected ? colors.accent : Colors.transparent,
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(
-                            item.icon,
-                            size: 21,
-                            color: selected
-                                ? colors.accentText
-                                : (colors.isDark
-                                    ? colors.mutedText
-                                    : colors.secondaryText),
+                          child: Center(
+                            child: index == 2
+                                ? EvoBiteLogo(size: 21, color: iconColor)
+                                : Icon(
+                                    item.icon,
+                                    size: 21,
+                                    color: iconColor,
+                                  ),
                           ),
                         ),
                       ),

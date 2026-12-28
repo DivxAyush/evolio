@@ -302,32 +302,20 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Gender (optional)',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: colors.secondaryText,
-                            ),
-                      ),
-                      const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        value: _gender,
-                        hint: const Text('Select'),
-                        items: const [
-                          DropdownMenuItem(value: 'MALE', child: Text('Male')),
-                          DropdownMenuItem(
-                              value: 'FEMALE', child: Text('Female')),
-                          DropdownMenuItem(
-                              value: 'OTHER', child: Text('Other')),
-                        ],
-                        onChanged: (v) => setState(() {
-                          _gender = v;
-                          _syncAutoControllersIfUnlocked();
-                        }),
-                      ),
+                  child: AppSelectField<String>(
+                    label: 'Gender (optional)',
+                    sheetTitle: 'Select Gender',
+                    hintText: 'Select',
+                    value: _gender,
+                    options: const [
+                      AppSelectOption(value: 'MALE', label: 'Male'),
+                      AppSelectOption(value: 'FEMALE', label: 'Female'),
+                      AppSelectOption(value: 'OTHER', label: 'Other'),
                     ],
+                    onChanged: (v) => setState(() {
+                      _gender = v;
+                      _syncAutoControllersIfUnlocked();
+                    }),
                   ),
                 ),
               ],

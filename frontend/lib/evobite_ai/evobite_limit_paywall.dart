@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../shared/widgets/evo_brand_marks.dart';
 
 class EvoBiteLimitPaywall extends StatelessWidget {
   const EvoBiteLimitPaywall({
@@ -171,9 +172,8 @@ class EvoBiteLimitPaywall extends StatelessWidget {
                             children: [
                               const Row(
                                 children: [
-                                  Icon(
-                                    LucideIcons.lock,
-                                    size: 16,
+                                  EvoPassLogo(
+                                    size: 17,
                                     color: _lime,
                                   ),
                                   SizedBox(width: 7),

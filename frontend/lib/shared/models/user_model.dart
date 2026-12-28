@@ -64,7 +64,7 @@ class NutritionTargets {
 
 class UserPreferences {
   const UserPreferences({
-    this.themePreference = 'SYSTEM',
+    this.themePreference = 'DARK',
     this.notificationsEnabled = true,
     this.taskRemindersEnabled = true,
     this.dailyReminderEnabled = false,
@@ -85,7 +85,7 @@ class UserPreferences {
 
   factory UserPreferences.fromJson(Map<String, dynamic> json) {
     return UserPreferences(
-      themePreference: (json['themePreference'] as String?) ?? 'SYSTEM',
+      themePreference: (json['themePreference'] as String?) ?? 'DARK',
       notificationsEnabled: (json['notificationsEnabled'] as bool?) ?? true,
       taskRemindersEnabled: (json['taskRemindersEnabled'] as bool?) ?? true,
       dailyReminderEnabled: (json['dailyReminderEnabled'] as bool?) ?? false,
@@ -122,11 +122,13 @@ class UserPreferences {
 class UserModel {
   const UserModel({
     required this.id,
+    this.userCode,
     required this.fullName,
     required this.email,
     required this.timezone,
     this.role = 'USER',
     this.isPro = false,
+    this.webPortalAccess = false,
     this.proExpiresAt,
     this.profileMediaId,
     this.heightCm,
@@ -139,11 +141,13 @@ class UserModel {
   });
 
   final String id;
+  final String? userCode;
   final String fullName;
   final String email;
   final String timezone;
   final String role;
   final bool isPro;
+  final bool webPortalAccess;
   final DateTime? proExpiresAt;
   final String? profileMediaId;
   final double? heightCm;
@@ -160,6 +164,9 @@ class UserModel {
       !isAdmin &&
       isPro &&
       (proExpiresAt == null || proExpiresAt!.isAfter(DateTime.now()));
+
+  bool get hasWebPortalAccess =>
+      isAdmin || isProActive || webPortalAccess;
 
   String get firstName {
     final parts = fullName.trim().split(RegExp(r'\s+'));
@@ -178,11 +185,13 @@ class UserModel {
     final rawExpiry = json['proExpiresAt'] as String?;
     return UserModel(
       id: (json['id'] as String?) ?? '',
+      userCode: json['userCode'] as String?,
       fullName: (json['fullName'] as String?) ?? '',
       email: (json['email'] as String?) ?? '',
       timezone: (json['timezone'] as String?) ?? 'Asia/Kolkata',
       role: (json['role'] as String?) ?? 'USER',
       isPro: (json['isPro'] as bool?) ?? false,
+      webPortalAccess: (json['webPortalAccess'] as bool?) ?? false,
       proExpiresAt: rawExpiry != null ? DateTime.tryParse(rawExpiry) : null,
       profileMediaId: json['profileMediaId'] as String?,
       heightCm: (json['heightCm'] as num?)?.toDouble(),
@@ -200,10 +209,12 @@ class UserModel {
   }
 
   UserModel copyWith({
+    String? userCode,
     String? fullName,
     String? timezone,
     String? role,
     bool? isPro,
+    bool? webPortalAccess,
     DateTime? proExpiresAt,
     bool clearProExpiry = false,
     String? profileMediaId,
@@ -218,11 +229,13 @@ class UserModel {
   }) {
     return UserModel(
       id: id,
+      userCode: userCode ?? this.userCode,
       fullName: fullName ?? this.fullName,
       email: email,
       timezone: timezone ?? this.timezone,
       role: role ?? this.role,
       isPro: isPro ?? this.isPro,
+      webPortalAccess: webPortalAccess ?? this.webPortalAccess,
       proExpiresAt: clearProExpiry ? null : (proExpiresAt ?? this.proExpiresAt),
       profileMediaId:
           clearProfileMedia ? null : (profileMediaId ?? this.profileMediaId),

@@ -20,6 +20,7 @@ class LocalNotificationService {
   NotificationTapCallback? _onTap;
   Map<String, dynamic>? _pendingColdStartPayload;
   Future<void> _reconcileChain = Future.value();
+  _ProExpiryScheduleConfig? _proExpiryConfig;
 
   static const String _taskChannelId = 'evolio_task_reminders_v2';
   static const String _taskChannelName = 'Task Reminders';
@@ -29,6 +30,10 @@ class LocalNotificationService {
   static const String _dailyChannelName = 'Daily Completion Reminder';
   static const String _dailyChannelDesc =
       'Compact check-in reminder when today still has incomplete tasks.';
+  static const String _membershipChannelId = 'evolio_membership_v1';
+  static const String _membershipChannelName = 'Evo Pass Reminders';
+  static const String _membershipChannelDesc =
+      'Daily renewal alerts during the final 3 days of your Evo Pass.';
 
   static const int _rollingWindowDays = 14;
   static const int _maxScheduledAlarms = 180;
@@ -121,6 +126,18 @@ class LocalNotificationService {
           ledColor: _accentColor,
         ),
       );
+      await androidImpl?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _membershipChannelId,
+          _membershipChannelName,
+          description: _membershipChannelDesc,
+          importance: Importance.high,
+          playSound: true,
+          enableVibration: true,
+          enableLights: true,
+          ledColor: _accentColor,
+        ),
+      );
     }
 
     _initialized = true;
@@ -156,6 +173,40 @@ class LocalNotificationService {
         ),
       ),
       payload: jsonEncode({'type': 'DAILY_SUMMARY', 'isTest': true}),
+    );
+  }
+
+  Future<void> showGroupInviteNotification({
+    required String inviteId,
+    required String inviterName,
+    required String groupName,
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+  }) async {
+    await initialize();
+    final title = privateMode
+        ? 'New EvoPace Invite'
+        : '$inviterName invited you';
+    final body = privateMode
+        ? 'Tap to view your pending group invitation.'
+        : 'Join "$groupName" on EvoPace and accept to start competing.';
+    await _plugin.show(
+      stableNotificationId('group_invite:$inviteId'),
+      title,
+      body,
+      NotificationDetails(
+        android: _buildDailyDetails(
+          privateMode: privateMode,
+          playSound: playSound,
+          enableVibration: enableVibration,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: playSound,
+        ),
+      ),
+      payload: jsonEncode({'type': 'ROUTE', 'route': '/run?tab=groups'}),
     );
   }
 
@@ -610,6 +661,196 @@ class LocalNotificationService {
         }
       }
     }
+
+    if (_proExpiryConfig != null) {
+      await _scheduleProExpiryInternal(
+        config: _proExpiryConfig!,
+        mode: mode,
+        now: now,
+        today: today,
+        triggerImmediateToday: false,
+      );
+    }
+  }
+
+  /// Schedules once-daily notifications for the final 3 days before Evo Pass
+  /// expires (3 days left, 2 days left, 1 day left). Returns true if an
+  /// immediate notification for today was dispatched right now.
+  Future<bool> syncProExpiryReminders({
+    required bool notificationsEnabled,
+    required bool isProActive,
+    required DateTime? proExpiresAt,
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+    required bool alreadyNotifiedToday,
+  }) async {
+    await initialize();
+    if (!notificationsEnabled || !isProActive || proExpiresAt == null) {
+      _proExpiryConfig = null;
+      await _cancelProExpiryAlarms();
+      return false;
+    }
+
+    final now = tz.TZDateTime.now(tz.local);
+    final today = DateTime(now.year, now.month, now.day);
+    final expiryLocal = proExpiresAt.toLocal();
+    final expiryDay =
+        DateTime(expiryLocal.year, expiryLocal.month, expiryLocal.day);
+    final daysRemaining = expiryDay.difference(today).inDays;
+
+    if (!proExpiresAt.isAfter(now) || daysRemaining <= 0) {
+      _proExpiryConfig = null;
+      await _cancelProExpiryAlarms();
+      return false;
+    }
+
+    final config = _ProExpiryScheduleConfig(
+      proExpiresAt: proExpiresAt,
+      privateMode: privateMode,
+      playSound: playSound,
+      enableVibration: enableVibration,
+    );
+    _proExpiryConfig = config;
+    final mode = await _resolveScheduleMode();
+    return _scheduleProExpiryInternal(
+      config: config,
+      mode: mode,
+      now: now,
+      today: today,
+      triggerImmediateToday: !alreadyNotifiedToday,
+    );
+  }
+
+  Future<void> _cancelProExpiryAlarms() async {
+    for (final offset in const [1, 2, 3]) {
+      await _plugin.cancel(stableNotificationId('pro_expiry_day:$offset'));
+    }
+  }
+
+  Future<bool> _scheduleProExpiryInternal({
+    required _ProExpiryScheduleConfig config,
+    required AndroidScheduleMode mode,
+    required tz.TZDateTime now,
+    required DateTime today,
+    required bool triggerImmediateToday,
+  }) async {
+    final expiryLocal = config.proExpiresAt.toLocal();
+    final expiryDay =
+        DateTime(expiryLocal.year, expiryLocal.month, expiryLocal.day);
+    var showedImmediate = false;
+
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        _membershipChannelId,
+        _membershipChannelName,
+        channelDescription: _membershipChannelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+        color: _accentColor,
+        subText: 'Evo Pass',
+        category: AndroidNotificationCategory.reminder,
+        visibility: config.privateMode
+            ? NotificationVisibility.private
+            : NotificationVisibility.public,
+        styleInformation: const DefaultStyleInformation(true, true),
+        playSound: config.playSound,
+        enableVibration: config.enableVibration,
+        autoCancel: true,
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentSound: config.playSound,
+      ),
+    );
+
+    const monthNames = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final expiryLabel =
+        '${expiryLocal.day} ${monthNames[expiryLocal.month - 1]} ${expiryLocal.year}';
+
+    for (final offset in const [3, 2, 1]) {
+      final id = stableNotificationId('pro_expiry_day:$offset');
+      final targetDate = expiryDay.subtract(Duration(days: offset));
+      if (targetDate.isBefore(today)) {
+        await _plugin.cancel(id);
+        continue;
+      }
+
+      final String title;
+      final String body;
+      if (config.privateMode) {
+        title = 'Evolio';
+        body = 'You have an Evo Pass renewal reminder.';
+      } else if (offset == 1) {
+        title = 'Evo Pass ends tomorrow';
+        body =
+            'Your pass expires on $expiryLabel. Renew today to keep your Pro features uninterrupted.';
+      } else {
+        title = 'Evo Pass ends in $offset days';
+        body =
+            'Your pass expires on $expiryLabel. Renew anytime before it ends.';
+      }
+
+      final payload = jsonEncode({
+        'type': 'ROUTE',
+        'route': '/premium',
+        'daysLeft': offset,
+      });
+
+      final isToday = targetDate.year == today.year &&
+          targetDate.month == today.month &&
+          targetDate.day == today.day;
+
+      if (isToday) {
+        final morningSlot = tz.TZDateTime(
+          tz.local,
+          today.year,
+          today.month,
+          today.day,
+          9,
+          30,
+        );
+        if (morningSlot.isAfter(now)) {
+          await _safeZonedSchedule(
+            id: id,
+            title: title,
+            body: body,
+            scheduled: morningSlot,
+            details: details,
+            mode: mode,
+            payload: payload,
+          );
+        } else if (triggerImmediateToday) {
+          await _plugin.show(id, title, body, details, payload: payload);
+          showedImmediate = true;
+        }
+      } else {
+        final scheduled = tz.TZDateTime(
+          tz.local,
+          targetDate.year,
+          targetDate.month,
+          targetDate.day,
+          9,
+          30,
+        );
+        if (scheduled.isAfter(now)) {
+          await _safeZonedSchedule(
+            id: id,
+            title: title,
+            body: body,
+            scheduled: scheduled,
+            details: details,
+            mode: mode,
+            payload: payload,
+          );
+        }
+      }
+    }
+
+    return showedImmediate;
   }
 
   DateTime? _parseDateOnly(String raw) {
@@ -664,4 +905,18 @@ class ScheduledTaskReminderInput {
   final bool reminderEnabled;
   final String? reminderTime;
   final bool completedToday;
+}
+
+class _ProExpiryScheduleConfig {
+  const _ProExpiryScheduleConfig({
+    required this.proExpiresAt,
+    required this.privateMode,
+    required this.playSound,
+    required this.enableVibration,
+  });
+
+  final DateTime proExpiresAt;
+  final bool privateMode;
+  final bool playSound;
+  final bool enableVibration;
 }

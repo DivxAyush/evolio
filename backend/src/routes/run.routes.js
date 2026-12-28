@@ -7,7 +7,9 @@ import { objectIdSchema } from '../validators/common.validator.js';
 import {
   createRunSchema,
   runsCalendarQuerySchema,
+  runsDashboardQuerySchema,
   runsQuerySchema,
+  syncStepsSchema,
 } from '../validators/run.validator.js';
 
 const router = Router();
@@ -26,6 +28,18 @@ router.post(
 );
 
 router.get('/summary', runController.getSummary);
+
+router.get(
+  '/dashboard',
+  validate({ query: runsDashboardQuerySchema }),
+  runController.getDashboard
+);
+
+router.put(
+  '/steps',
+  validate({ body: syncStepsSchema }),
+  runController.syncSteps
+);
 
 router.get(
   '/calendar',

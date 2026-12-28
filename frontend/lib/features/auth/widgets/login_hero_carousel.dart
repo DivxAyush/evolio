@@ -481,6 +481,15 @@ class _HeroSlidePage extends StatelessWidget {
     required this.showMountainElevationLabel,
   });
 
+  // Gentle desaturation (0.74) + softened contrast/exposure (0.84, +10 lift)
+  // so hero photography blends calmly into the dark auth palette.
+  static const ColorFilter _mutedPhotoFilter = ColorFilter.matrix(<double>[
+    0.6680, 0.1562, 0.0158, 0.0, 10.0,
+    0.0464, 0.7778, 0.0158, 0.0, 10.0,
+    0.0464, 0.1562, 0.6374, 0.0, 10.0,
+    0.0,    0.0,    0.0,    1.0,  0.0,
+  ]);
+
   final int slideIndex;
   final LoginSlideSpec spec;
   final double width;
@@ -498,16 +507,21 @@ class _HeroSlidePage extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            spec.assetPath,
-            fit: BoxFit.cover,
-            alignment: spec.alignment,
-            width: width,
-            height: height,
-            gaplessPlayback: true,
+          ColorFiltered(
+            colorFilter: _mutedPhotoFilter,
+            child: Image.asset(
+              spec.assetPath,
+              fit: BoxFit.cover,
+              alignment: spec.alignment,
+              width: width,
+              height: height,
+              opacity: const AlwaysStoppedAnimation<double>(0.88),
+              gaplessPlayback: true,
+            ),
           ),
 
-          // Soft top scrim behind wordmark + bottom fade into charcoal panel.
+          // Muted top-to-bottom veil: softens highlight glare, tones down lighting,
+          // and fades smoothly into the obsidian auth panel.
           const IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -515,11 +529,11 @@ class _HeroSlidePage extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Color(0x99000000),
-                    Colors.transparent,
-                    Colors.transparent,
-                    Color(0x38070908),
-                    Color(0xF0080A09),
+                    Color(0xA8000000),
+                    Color(0x3D090A0A),
+                    Color(0x45090A0A),
+                    Color(0x6E070908),
+                    Color(0xF2080A09),
                     Color(0xFF090A0A),
                   ],
                   stops: [0.0, 0.24, 0.54, 0.65, 0.89, 1.0],

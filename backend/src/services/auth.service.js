@@ -16,6 +16,61 @@ import {
   safeEqualString,
 } from '../utils/password-crypto.js';
 
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const CODE_DIGITS = '23456789';
+
+export function generateUserCode() {
+  const chars = [];
+  for (let i = 0; i < 3; i += 1) {
+    chars.push(CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]);
+    chars.push(CODE_DIGITS[crypto.randomInt(CODE_DIGITS.length)]);
+  }
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return `EV${chars.join('')}`;
+}
+
+export async function allocateUniqueUserCode() {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const candidate = generateUserCode();
+    try {
+      const exists = await User.exists({ userCode: candidate });
+      if (!exists) return candidate;
+    } catch {
+      return candidate;
+    }
+  }
+  return `EV${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+export async function ensureUserCode(user) {
+  if (!user || user.userCode || !user._id) return user;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const code = generateUserCode();
+    try {
+      const updated = await User.findOneAndUpdate(
+        {
+          _id: user._id,
+          $or: [{ userCode: null }, { userCode: { $exists: false } }],
+        },
+        { $set: { userCode: code } },
+        { new: true }
+      )
+        .lean()
+        .exec();
+      if (updated?.userCode) return updated;
+      const fresh = await userRepository.findById(user._id);
+      if (fresh?.userCode) return fresh;
+    } catch (err) {
+      if (err?.code === 11000) continue;
+      return { ...user, userCode: user.userCode || code };
+    }
+  }
+  return user;
+}
+
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
@@ -50,14 +105,17 @@ export function serializeUser(user) {
   const role = user.role || 'USER';
   const proExpiresAt = user.proExpiresAt ? new Date(user.proExpiresAt) : null;
   const isPro = Boolean(proExpiresAt && proExpiresAt.getTime() > Date.now());
+  const webPortalAccess = Boolean(role === 'ADMIN' || isPro || user.webPortalAccess);
 
   return {
     id: user._id.toString(),
+    userCode: user.userCode || null,
     fullName: user.fullName,
     email: user.email,
     role,
     isAdmin: role === 'ADMIN',
     isPro,
+    webPortalAccess,
     proExpiresAt: proExpiresAt ? proExpiresAt.toISOString() : null,
     profileMediaId: user.profileMediaId ? user.profileMediaId.toString() : null,
     timezone: user.timezone,
@@ -131,9 +189,11 @@ export const authService = {
       throw new ConflictError('An account with this email already exists.');
     }
 
+    const userCode = await allocateUniqueUserCode();
     const user = await userRepository.create({
       fullName: fullName.trim(),
       email: normalizedEmail,
+      userCode,
       passwordHash: encryptPassword(password),
       timezone: timezone || env.DEFAULT_TIMEZONE,
       heightCm,
@@ -173,9 +233,10 @@ export const authService = {
       });
     }
 
-    const tokens = await issueTokenPair(user);
+    const hydratedUser = await ensureUserCode(user);
+    const tokens = await issueTokenPair(hydratedUser);
     return {
-      user: serializeUser(user),
+      user: serializeUser(hydratedUser),
       tokens,
     };
   },
@@ -207,9 +268,10 @@ export const authService = {
       throw new UnauthorizedError('Account not found.', 'UNAUTHORIZED');
     }
 
-    const tokens = await issueTokenPair(user);
+    const hydratedUser = await ensureUserCode(user);
+    const tokens = await issueTokenPair(hydratedUser);
     return {
-      user: serializeUser(user),
+      user: serializeUser(hydratedUser),
       tokens,
     };
   },
