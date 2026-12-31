@@ -128,9 +128,9 @@ class _EvoBiteLogoPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final stroke = (w * 0.095).clamp(1.4, 3.6);
+    final stroke = (w * 0.088).clamp(1.5, 4.2);
 
-    final bracketPaint = Paint()
+    final strokePaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
@@ -138,70 +138,83 @@ class _EvoBiteLogoPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
 
-    // Subtle 4-corner AI food-scan viewfinder brackets.
-    final corners = [
-      Path()
-        ..moveTo(w * 0.12, h * 0.28)
-        ..lineTo(w * 0.12, h * 0.15)
-        ..quadraticBezierTo(w * 0.12, h * 0.10, w * 0.17, h * 0.10)
-        ..lineTo(w * 0.30, h * 0.10),
-      Path()
-        ..moveTo(w * 0.70, h * 0.10)
-        ..lineTo(w * 0.83, h * 0.10)
-        ..quadraticBezierTo(w * 0.88, h * 0.10, w * 0.88, h * 0.15)
-        ..lineTo(w * 0.88, h * 0.28),
-      Path()
-        ..moveTo(w * 0.12, h * 0.72)
-        ..lineTo(w * 0.12, h * 0.85)
-        ..quadraticBezierTo(w * 0.12, h * 0.90, w * 0.17, h * 0.90)
-        ..lineTo(w * 0.30, h * 0.90),
-      Path()
-        ..moveTo(w * 0.70, h * 0.90)
-        ..lineTo(w * 0.83, h * 0.90)
-        ..quadraticBezierTo(w * 0.88, h * 0.90, w * 0.88, h * 0.85)
-        ..lineTo(w * 0.88, h * 0.72),
-    ];
-    for (final c in corners) {
-      canvas.drawPath(c, bracketPaint);
-    }
-
-    // Crisp filled bitten-fruit emblem inside the scanner frame (Path.combine cuts bite cleanly).
-    final fruitBody = Path()
-      ..moveTo(w * 0.50, h * 0.36)
-      ..cubicTo(w * 0.58, h * 0.33, w * 0.72, h * 0.37, w * 0.72, h * 0.55)
-      ..cubicTo(w * 0.72, h * 0.71, w * 0.62, h * 0.80, w * 0.54, h * 0.79)
-      ..quadraticBezierTo(w * 0.50, h * 0.77, w * 0.46, h * 0.79)
-      ..cubicTo(w * 0.38, h * 0.80, w * 0.28, h * 0.71, w * 0.28, h * 0.55)
-      ..cubicTo(w * 0.28, h * 0.37, w * 0.42, h * 0.33, w * 0.50, h * 0.36)
-      ..close();
-
-    final biteCutout = Path()
-      ..addOval(
-        Rect.fromCircle(
-          center: Offset(w * 0.73, h * 0.51),
-          radius: w * 0.115,
-        ),
-      );
-
-    final bittenFruit = Path.combine(
-      PathOperation.difference,
-      fruitBody,
-      biteCutout,
-    );
-
     final fillPaint = Paint()
       ..color = color
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
-    canvas.drawPath(bittenFruit, fillPaint);
 
-    // Sleek tilted leaf above the fruit.
-    final leaf = Path()
-      ..moveTo(w * 0.50, h * 0.32)
-      ..quadraticBezierTo(w * 0.51, h * 0.20, w * 0.63, h * 0.20)
-      ..quadraticBezierTo(w * 0.60, h * 0.32, w * 0.50, h * 0.32)
+    // Camera outline with smooth top prism bump matching the finalized EvoBite emblem.
+    final cameraBody = Path()
+      ..moveTo(w * 0.27, h * 0.28)
+      ..lineTo(w * 0.32, h * 0.28)
+      ..cubicTo(
+        w * 0.35,
+        h * 0.28,
+        w * 0.36,
+        h * 0.19,
+        w * 0.41,
+        h * 0.19,
+      )
+      ..lineTo(w * 0.59, h * 0.19)
+      ..cubicTo(
+        w * 0.64,
+        h * 0.19,
+        w * 0.65,
+        h * 0.28,
+        w * 0.68,
+        h * 0.28,
+      )
+      ..lineTo(w * 0.78, h * 0.28)
+      ..quadraticBezierTo(w * 0.89, h * 0.28, w * 0.89, h * 0.39)
+      ..lineTo(w * 0.89, h * 0.71)
+      ..quadraticBezierTo(w * 0.89, h * 0.82, w * 0.78, h * 0.82)
+      ..lineTo(w * 0.22, h * 0.82)
+      ..quadraticBezierTo(w * 0.11, h * 0.82, w * 0.11, h * 0.71)
+      ..lineTo(w * 0.11, h * 0.39)
+      ..quadraticBezierTo(w * 0.11, h * 0.28, w * 0.22, h * 0.28)
       ..close();
-    canvas.drawPath(leaf, fillPaint);
+    canvas.drawPath(cameraBody, strokePaint);
+
+    // Top-right flash / sensor dot.
+    canvas.drawCircle(
+      Offset(w * 0.77, h * 0.41),
+      (w * 0.045).clamp(0.9, 2.5),
+      fillPaint,
+    );
+
+    // Solid tilted organic leaf inside the camera frame with a crisp vein cutout.
+    final leafBody = Path()
+      ..moveTo(w * 0.32, h * 0.71)
+      ..cubicTo(
+        w * 0.29,
+        h * 0.50,
+        w * 0.44,
+        h * 0.37,
+        w * 0.66,
+        h * 0.39,
+      )
+      ..cubicTo(
+        w * 0.67,
+        h * 0.61,
+        w * 0.53,
+        h * 0.74,
+        w * 0.32,
+        h * 0.71,
+      )
+      ..close();
+
+    final leafVein = Path()
+      ..moveTo(w * 0.35, h * 0.68)
+      ..quadraticBezierTo(w * 0.45, h * 0.54, w * 0.57, h * 0.47)
+      ..quadraticBezierTo(w * 0.47, h * 0.57, w * 0.37, h * 0.69)
+      ..close();
+
+    final leafWithVein = Path.combine(
+      PathOperation.difference,
+      leafBody,
+      leafVein,
+    );
+    canvas.drawPath(leafWithVein, fillPaint);
   }
 
   @override
