@@ -30,7 +30,7 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
   String _selectedPlanId = 'YEARLY'; // YEARLY (₹299) | MONTHLY (₹39)
   double _dragOffset = 0;
   int _carouselPage = 0;
-  final PageController _carouselCtrl = PageController(viewportFraction: 0.87);
+  final PageController _carouselCtrl = PageController(viewportFraction: 0.88);
 
   @override
   void dispose() {
@@ -115,130 +115,142 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
 
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final topGap = (screenH * 0.075).clamp(topInset + 16.0, 96.0);
     final sheetBg =
         colors.isDark ? const Color(0xFF0A0B0A) : colors.background;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: AnimatedContainer(
-        duration: Duration(milliseconds: _dragOffset > 0 ? 0 : 200),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.translationValues(0, _dragOffset, 0),
-        decoration: BoxDecoration(
-          color: sheetBg,
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(_dragOffset > 2 ? 28 : 0),
+      body: Column(
+        children: [
+          GestureDetector(
+            onTap: _closeSheet,
+            behavior: HitTestBehavior.opaque,
+            child: SizedBox(height: topGap, width: double.infinity),
           ),
-          boxShadow: _dragOffset > 2
-              ? [
+          Expanded(
+            child: AnimatedContainer(
+              duration: Duration(milliseconds: _dragOffset > 0 ? 0 : 200),
+              curve: Curves.easeOutCubic,
+              transform: Matrix4.translationValues(0, _dragOffset, 0),
+              decoration: BoxDecoration(
+                color: sheetBg,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+                boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    blurRadius: 32,
-                    offset: const Offset(0, -6),
+                    color: Colors.black.withValues(alpha: 0.42),
+                    blurRadius: 28,
+                    offset: const Offset(0, -4),
                   ),
-                ]
-              : null,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            Expanded(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (n) {
-                  if (n is OverscrollNotification &&
-                      n.overscroll < 0 &&
-                      n.metrics.pixels <= 0) {
-                    setState(() {
-                      _dragOffset =
-                          (_dragOffset - n.overscroll).clamp(0.0, 360.0);
-                    });
-                    return true;
-                  }
-                  if (n is ScrollEndNotification && _dragOffset > 0) {
-                    if (_dragOffset > 85) {
-                      _closeSheet();
-                    } else {
-                      setState(() => _dragOffset = 0);
-                    }
-                  }
-                  return false;
-                },
-                child: Listener(
-                  onPointerUp: (_) {
-                    if (_dragOffset > 85) {
-                      _closeSheet();
-                    } else if (_dragOffset > 0) {
-                      setState(() => _dragOffset = 0);
-                    }
-                  },
-                  child: ListView(
-                    padding: EdgeInsets.zero,
-                    physics: const ClampingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
-                    children: [
-                      // 1. Full-Bleed Curved Hero Banner (Drag down anywhere or tap X)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onVerticalDragUpdate: (details) {
-                          if (details.delta.dy > 0 || _dragOffset > 0) {
-                            setState(() {
-                              _dragOffset = (_dragOffset + details.delta.dy)
-                                  .clamp(0.0, 360.0);
-                            });
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (n) {
+                        if (n is OverscrollNotification &&
+                            n.overscroll < 0 &&
+                            n.metrics.pixels <= 0) {
+                          setState(() {
+                            _dragOffset =
+                                (_dragOffset - n.overscroll).clamp(0.0, 360.0);
+                          });
+                          return true;
+                        }
+                        if (n is ScrollEndNotification && _dragOffset > 0) {
+                          if (_dragOffset > 85) {
+                            _closeSheet();
+                          } else {
+                            setState(() => _dragOffset = 0);
                           }
-                        },
-                        onVerticalDragEnd: (details) {
-                          final v = details.primaryVelocity ?? 0;
-                          if (_dragOffset > 80 || v > 500) {
+                        }
+                        return false;
+                      },
+                      child: Listener(
+                        onPointerUp: (_) {
+                          if (_dragOffset > 85) {
                             _closeSheet();
                           } else if (_dragOffset > 0) {
                             setState(() => _dragOffset = 0);
                           }
                         },
-                        child: _HeroGradientBanner(
-                          topInset: topInset,
-                          isProActive: isProActive,
-                          validTill:
-                              expiry != null ? _formatDate(expiry) : null,
-                          onClose: _closeSheet,
-                        ),
-                      ),
+                        child: ListView(
+                          padding: EdgeInsets.zero,
+                          physics: const ClampingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          children: [
+                            // 1. Curved Hero Banner (Drag down anywhere to close)
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onVerticalDragUpdate: (details) {
+                                if (details.delta.dy > 0 || _dragOffset > 0) {
+                                  setState(() {
+                                    _dragOffset = (_dragOffset + details.delta.dy)
+                                        .clamp(0.0, 360.0);
+                                  });
+                                }
+                              },
+                              onVerticalDragEnd: (details) {
+                                final v = details.primaryVelocity ?? 0;
+                                if (_dragOffset > 80 || v > 500) {
+                                  _closeSheet();
+                                } else if (_dragOffset > 0) {
+                                  setState(() => _dragOffset = 0);
+                                }
+                              },
+                              child: _HeroGradientBanner(
+                                isProActive: isProActive,
+                                validTill: expiry != null
+                                    ? _formatDate(expiry)
+                                    : null,
+                              ),
+                            ),
 
-                      const SizedBox(height: 18),
+                            const SizedBox(height: 18),
 
-                      // 2. Horizontal 5-Card Showcase Carousel
-                      SizedBox(
-                        height: 244,
-                        child: PageView(
-                          controller: _carouselCtrl,
-                          padEnds: false,
-                          onPageChanged: (idx) =>
-                              setState(() => _carouselPage = idx),
-                          children: const [
-                            Padding(
-                              padding: EdgeInsets.only(left: 16, right: 10),
-                              child: _ShowcaseAiCard(),
+                            // 2. Centered Horizontal 5-Card Showcase Carousel
+                            SizedBox(
+                              height: 244,
+                              child: PageView(
+                                controller: _carouselCtrl,
+                                padEnds: true,
+                                onPageChanged: (idx) =>
+                                    setState(() => _carouselPage = idx),
+                                children: const [
+                                  Padding(
+                                    padding:
+                                        EdgeInsets.symmetric(horizontal: 6),
+                                    child: _ShowcaseAiCard(),
+                                  ),
+                                  Padding(
+                                    padding:
+                                        EdgeInsets.symmetric(horizontal: 6),
+                                    child: _ShowcasePaceCard(),
+                                  ),
+                                  Padding(
+                                    padding:
+                                        EdgeInsets.symmetric(horizontal: 6),
+                                    child: _ShowcaseNutritionCard(),
+                                  ),
+                                  Padding(
+                                    padding:
+                                        EdgeInsets.symmetric(horizontal: 6),
+                                    child: _ShowcaseBadgesCard(),
+                                  ),
+                                  Padding(
+                                    padding:
+                                        EdgeInsets.symmetric(horizontal: 6),
+                                    child: _ShowcaseFlexCard(),
+                                  ),
+                                ],
+                              ),
                             ),
-                            Padding(
-                              padding: EdgeInsets.only(right: 10),
-                              child: _ShowcasePaceCard(),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.only(right: 10),
-                              child: _ShowcaseNutritionCard(),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.only(right: 10),
-                              child: _ShowcaseBadgesCard(),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.only(right: 16),
-                              child: _ShowcaseFlexCard(),
-                            ),
-                          ],
-                        ),
-                      ),
                       const SizedBox(height: 10),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -557,22 +569,21 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
           ],
         ),
       ),
+    ),
+        ],
+      ),
     );
   }
 }
 
 class _HeroGradientBanner extends StatelessWidget {
   const _HeroGradientBanner({
-    required this.topInset,
     required this.isProActive,
-    required this.onClose,
     this.validTill,
   });
 
-  final double topInset;
   final bool isProActive;
   final String? validTill;
-  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -586,7 +597,7 @@ class _HeroGradientBanner extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      height: 184 + topInset,
+      height: 174,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -599,7 +610,7 @@ class _HeroGradientBanner extends StatelessWidget {
           // Abstract geometric accent shapes matching reference top-right motif
           Positioned(
             right: -6,
-            top: topInset - 26,
+            top: -26,
             child: Transform.rotate(
               angle: 0.42,
               child: Container(
@@ -614,7 +625,7 @@ class _HeroGradientBanner extends StatelessWidget {
           ),
           Positioned(
             right: 22,
-            top: topInset + 44,
+            top: 44,
             child: Container(
               width: 48,
               height: 48,
@@ -632,38 +643,16 @@ class _HeroGradientBanner extends StatelessWidget {
           ),
           // Subtle top drag pill indicator
           Positioned(
-            top: topInset + 8,
+            top: 10,
             left: 0,
             right: 0,
             child: Center(
               child: Container(
-                width: 38,
+                width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.38),
+                  color: Colors.white.withValues(alpha: 0.42),
                   borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-            ),
-          ),
-          // Circular X Close Button (top-left)
-          Positioned(
-            top: topInset + 14,
-            left: 16,
-            child: GestureDetector(
-              onTap: onClose,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.20),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  LucideIcons.x,
-                  size: 18,
-                  color: Colors.white,
                 ),
               ),
             ),

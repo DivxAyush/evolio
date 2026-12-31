@@ -2008,6 +2008,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('was not approved'), findsNothing);
+    expect(find.byIcon(LucideIcons.x), findsNothing);
     expect(find.text('Whole meals from one snap'), findsOneWidget);
 
     final pageView = find.byType(PageView);

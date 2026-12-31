@@ -221,7 +221,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           key: state.pageKey,
           opaque: false,
           barrierDismissible: true,
-          barrierColor: Colors.black.withValues(alpha: 0.62),
+          barrierColor: Colors.black.withValues(alpha: 0.46),
           transitionDuration: const Duration(milliseconds: 280),
           reverseTransitionDuration: const Duration(milliseconds: 220),
           transitionsBuilder: (context, animation, _, child) {
