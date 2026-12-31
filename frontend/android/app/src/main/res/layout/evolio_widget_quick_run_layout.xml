@@ -7,6 +7,7 @@
         android:id="@+id/widget_bitmap_canvas"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:src="@drawable/widget_preview_quick_run"
         android:scaleType="fitCenter"
         android:contentDescription="@string/app_widget_cd" />
 </FrameLayout>

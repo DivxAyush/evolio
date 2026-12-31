@@ -2,7 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:description="@string/widget_ring_mini_desc"
-    android:initialLayout="@layout/evolio_bitmap_widget_square"
+    android:initialLayout="@layout/evolio_widget_ring_mini_layout"
     android:minWidth="110dp"
     android:minHeight="110dp"
     android:previewImage="@drawable/widget_preview_ring_mini"
