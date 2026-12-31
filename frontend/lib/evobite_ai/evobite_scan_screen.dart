@@ -55,10 +55,15 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       if (controller != null && controller.value.isInitialized) {
-        _controller = null;
+        if (mounted) {
+          setState(() => _controller = null);
+        } else {
+          _controller = null;
+        }
         controller.dispose();
       }
     } else if (state == AppLifecycleState.resumed) {
+      if (!mounted) return;
       final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
       if (isCurrentRoute && _controller == null && !_initializing) {
         _initCamera();

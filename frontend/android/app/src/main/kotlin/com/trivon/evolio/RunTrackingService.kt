@@ -313,7 +313,11 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         nextSplitKm = 1
         lastSplitElapsedSec = 0
 
-        promoteToForeground()
+        if (!promoteToForeground()) {
+            status = "idle"
+            stopSelf()
+            return
+        }
         acquireWakeLock()
         startSensorsAndLocation()
         val snap = persistAndBuildSnapshot(now, forcePersist = true)
@@ -337,7 +341,11 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
             }
             if (status == st) return // Already running cleanly
             hydrateFromJson(parsed)
-            promoteToForeground()
+            if (!promoteToForeground()) {
+                status = "idle"
+                stopSelf()
+                return
+            }
             if (status == "running") {
                 acquireWakeLock()
                 startSensorsAndLocation()
@@ -510,14 +518,20 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         }
 
         if (hasAccelerometer && accelSensor != null) {
-            sensorManager?.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_NORMAL)
+            try {
+                sensorManager?.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_NORMAL)
+            } catch (_: Exception) {}
         }
         if (PassiveStepCounter.hasRecognitionPermission(this)) {
             if (stepCounterSensor != null) {
-                sensorManager?.registerListener(this, stepCounterSensor, SensorManager.SENSOR_DELAY_NORMAL)
+                try {
+                    sensorManager?.registerListener(this, stepCounterSensor, SensorManager.SENSOR_DELAY_NORMAL)
+                } catch (_: Exception) {}
             }
             if (stepDetectorSensor != null) {
-                sensorManager?.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_NORMAL)
+                try {
+                    sensorManager?.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_NORMAL)
+                } catch (_: Exception) {}
             }
         }
     }
@@ -891,12 +905,28 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         }
     }
 
-    private fun promoteToForeground() {
+    private fun promoteToForeground(): Boolean {
+        val hasFine = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            return false
+        }
         val notif = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        } else {
-            startForeground(NOTIF_ID, notif)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -904,11 +934,13 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         val key = "$status|$activityType|$gpsLocked|$vehicleDetected|${distanceMeters.roundToInt()}|$sessionSteps|$durationSeconds|$currentPaceSecondsPerKm"
         if (key == lastNotifKey) return
         lastNotifKey = key
-        val mgr = notificationManager
-            ?: (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).also {
-                notificationManager = it
-            }
-        mgr.notify(NOTIF_ID, buildNotification())
+        try {
+            val mgr = notificationManager
+                ?: (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).also {
+                    notificationManager = it
+                }
+            mgr.notify(NOTIF_ID, buildNotification())
+        } catch (_: Exception) {}
     }
 
     private fun buildNotification(): Notification {

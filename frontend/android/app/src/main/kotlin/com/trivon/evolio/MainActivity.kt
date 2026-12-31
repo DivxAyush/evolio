@@ -50,7 +50,9 @@ class MainActivity : FlutterActivity() {
         private const val REQ_BG_LOCATION_PERM = 9032
     }
 
-    private var pendingPermResult: MethodChannel.Result? = null
+    private val pendingPermResults = mutableListOf<MethodChannel.Result>()
+    private var isRequestingPerms: Boolean = false
+    private var engineAttached: Boolean = false
     private var eventSink: EventChannel.EventSink? = null
     private var snapshotReceiver: BroadcastReceiver? = null
     private var navChannel: MethodChannel? = null
@@ -66,6 +68,7 @@ class MainActivity : FlutterActivity() {
     private val mediaExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        engineAttached = true
         super.configureFlutterEngine(flutterEngine)
 
         flutterEngine.platformViewsController.registry.registerViewFactory(
@@ -102,22 +105,42 @@ class MainActivity : FlutterActivity() {
                     }
                     "requestIgnoreBatteryOptimization" -> {
                         requestBatteryExemption()
-                        result.success(true)
+                        safeSuccess(result, true)
                     }
                     "openLocationSettings" -> {
-                        startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                        result.success(true)
+                        val opened = try {
+                            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            true
+                        } catch (_: Exception) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_SETTINGS))
+                                true
+                            } catch (_: Exception) {
+                                false
+                            }
+                        }
+                        safeSuccess(result, opened)
                     }
                     "openAppSettings" -> {
-                        val intent = Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", packageName, null)
-                        )
-                        startActivity(intent)
-                        result.success(true)
+                        val opened = try {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null)
+                            )
+                            startActivity(intent)
+                            true
+                        } catch (_: Exception) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_SETTINGS))
+                                true
+                            } catch (_: Exception) {
+                                false
+                            }
+                        }
+                        safeSuccess(result, opened)
                     }
                     "getLastKnownPosition" -> {
-                        result.success(getBestLastKnownPosition())
+                        safeSuccess(result, getBestLastKnownPosition())
                     }
                     "getCurrentPosition" -> {
                         fetchCurrentPosition(result)
@@ -134,33 +157,47 @@ class MainActivity : FlutterActivity() {
                                 putExtra(RunTrackingService.EXTRA_RUN_ID, clientRunId)
                             }
                         }
-                        ContextCompat.startForegroundService(this, intent)
-                        result.success(true)
+                        val started = try {
+                            ContextCompat.startForegroundService(this, intent)
+                            true
+                        } catch (_: Exception) {
+                            false
+                        }
+                        safeSuccess(result, started)
                     }
                     "pauseRun" -> {
-                        val intent = Intent(this, RunTrackingService::class.java).apply {
-                            action = RunTrackingService.ACTION_PAUSE
-                        }
-                        startService(intent)
-                        result.success(true)
+                        try {
+                            val intent = Intent(this, RunTrackingService::class.java).apply {
+                                action = RunTrackingService.ACTION_PAUSE
+                            }
+                            startService(intent)
+                        } catch (_: Exception) {}
+                        safeSuccess(result, true)
                     }
                     "resumeRun" -> {
-                        val intent = Intent(this, RunTrackingService::class.java).apply {
-                            action = RunTrackingService.ACTION_RESUME
+                        val resumed = try {
+                            val intent = Intent(this, RunTrackingService::class.java).apply {
+                                action = RunTrackingService.ACTION_RESUME
+                            }
+                            ContextCompat.startForegroundService(this, intent)
+                            true
+                        } catch (_: Exception) {
+                            false
                         }
-                        ContextCompat.startForegroundService(this, intent)
-                        result.success(true)
+                        safeSuccess(result, resumed)
                     }
                     "stopRun" -> {
                         val snapshot = RunTrackingService.stopActiveSynchronously(this)
-                        result.success(snapshot)
+                        safeSuccess(result, snapshot)
                     }
                     "discardRun" -> {
-                        val intent = Intent(this, RunTrackingService::class.java).apply {
-                            action = RunTrackingService.ACTION_DISCARD
-                        }
-                        startService(intent)
-                        result.success(true)
+                        try {
+                            val intent = Intent(this, RunTrackingService::class.java).apply {
+                                action = RunTrackingService.ACTION_DISCARD
+                            }
+                            startService(intent)
+                        } catch (_: Exception) {}
+                        safeSuccess(result, true)
                     }
                     "getActiveRunSnapshot" -> {
                         result.success(RunTrackingService.readStoredSnapshotJson(this))
@@ -212,9 +249,13 @@ class MainActivity : FlutterActivity() {
                                 "evopace_flex_${System.currentTimeMillis()}.mp4"
                             ).absolutePath
                             mediaExecutor.execute {
-                                val ok = FlexVideoExporter.export(videoPath, overlayBytes, outPath)
+                                val ok = try {
+                                    FlexVideoExporter.export(videoPath, overlayBytes, outPath)
+                                } catch (_: Exception) {
+                                    false
+                                }
                                 runOnUiThread {
-                                    result.success(if (ok) outPath else null)
+                                    safeSuccess(result, if (ok) outPath else null)
                                 }
                             }
                         }
@@ -236,7 +277,7 @@ class MainActivity : FlutterActivity() {
                                         directory = Environment.DIRECTORY_MOVIES
                                     )
                                 } else false
-                                runOnUiThread { result.success(ok) }
+                                runOnUiThread { safeSuccess(result, ok) }
                             }
                         }
                     }
@@ -256,7 +297,8 @@ class MainActivity : FlutterActivity() {
                     "syncPassiveSteps" -> {
                         PassiveStepCounter.flushAndRead(applicationContext) { todaySteps, dirtyMap ->
                             runOnUiThread {
-                                result.success(
+                                safeSuccess(
+                                    result,
                                     mapOf(
                                         "todaySteps" to todaySteps,
                                         "dirtyDailySteps" to dirtyMap
@@ -516,7 +558,7 @@ class MainActivity : FlutterActivity() {
                 if (!completed) {
                     completed = true
                     cancellation.cancel()
-                    result.success(cached)
+                    safeSuccess(result, cached)
                 }
             }
             timeoutHandler.postDelayed(fallbackRunnable, 3500L)
@@ -526,9 +568,9 @@ class MainActivity : FlutterActivity() {
                         completed = true
                         timeoutHandler.removeCallbacks(fallbackRunnable)
                         if (loc != null) {
-                            result.success(mapOf("lat" to loc.latitude, "lng" to loc.longitude))
+                            safeSuccess(result, mapOf("lat" to loc.latitude, "lng" to loc.longitude))
                         } else {
-                            result.success(cached)
+                            safeSuccess(result, cached)
                         }
                     }
                 }
@@ -536,11 +578,46 @@ class MainActivity : FlutterActivity() {
                 if (!completed) {
                     completed = true
                     timeoutHandler.removeCallbacks(fallbackRunnable)
-                    result.success(cached)
+                    safeSuccess(result, cached)
                 }
             }
         } else {
-            result.success(cached)
+            safeSuccess(result, cached)
+        }
+    }
+
+    private fun safeSuccess(result: MethodChannel.Result?, value: Any?) {
+        if (result == null || !engineAttached || isDestroyed) return
+        try {
+            result.success(value)
+        } catch (_: Exception) {}
+    }
+
+    private fun currentLocationPermMap(): Map<String, Any> {
+        val fine = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarse = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val bg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else {
+            true
+        }
+        return mapOf(
+            "foregroundGranted" to (fine || coarse),
+            "fineGranted" to fine,
+            "backgroundGranted" to bg,
+            "gpsEnabled" to isGpsEnabled(),
+            "batteryIgnored" to isBatteryOptimizationIgnored()
+        )
+    }
+
+    private fun flushPendingPermResults() {
+        isRequestingPerms = false
+        if (pendingPermResults.isEmpty()) return
+        val payload = currentLocationPermMap()
+        val copy = pendingPermResults.toList()
+        pendingPermResults.clear()
+        for (res in copy) {
+            safeSuccess(res, payload)
         }
     }
 
@@ -548,9 +625,12 @@ class MainActivity : FlutterActivity() {
         val fine = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
         val missingActivity = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             !hasPermission(Manifest.permission.ACTIVITY_RECOGNITION)
+
         if (!fine || missingActivity) {
+            pendingPermResults.add(result)
+            if (isRequestingPerms) return
+            isRequestingPerms = true
             bypassNextStopIconSwap = true
-            pendingPermResult = result
             val perms = mutableListOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION
@@ -565,32 +645,34 @@ class MainActivity : FlutterActivity() {
             ) {
                 perms.add(Manifest.permission.POST_NOTIFICATIONS)
             }
-            ActivityCompat.requestPermissions(this, perms.toTypedArray(), REQ_LOCATION_PERM)
+            try {
+                ActivityCompat.requestPermissions(this, perms.toTypedArray(), REQ_LOCATION_PERM)
+            } catch (_: Exception) {
+                flushPendingPermResults()
+            }
             return
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             !hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         ) {
+            pendingPermResults.add(result)
+            if (isRequestingPerms) return
+            isRequestingPerms = true
             bypassNextStopIconSwap = true
-            pendingPermResult = result
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
-                REQ_BG_LOCATION_PERM
-            )
+            try {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+                    REQ_BG_LOCATION_PERM
+                )
+            } catch (_: Exception) {
+                flushPendingPermResults()
+            }
             return
         }
 
-        result.success(
-            mapOf(
-                "foregroundGranted" to true,
-                "fineGranted" to true,
-                "backgroundGranted" to true,
-                "gpsEnabled" to isGpsEnabled(),
-                "batteryIgnored" to isBatteryOptimizationIgnored()
-            )
-        )
+        safeSuccess(result, currentLocationPermMap())
     }
 
     override fun onRequestPermissionsResult(
@@ -599,50 +681,29 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        val pending = pendingPermResult ?: return
+        if (pendingPermResults.isEmpty()) {
+            isRequestingPerms = false
+            return
+        }
 
         if (requestCode == REQ_LOCATION_PERM) {
             val fine = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-            val coarse = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (fine &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 !hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             ) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
-                    REQ_BG_LOCATION_PERM
-                )
-                return
+                try {
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+                        REQ_BG_LOCATION_PERM
+                    )
+                    return
+                } catch (_: Exception) {}
             }
-            pendingPermResult = null
-            pending.success(
-                mapOf(
-                    "foregroundGranted" to (fine || coarse),
-                    "fineGranted" to fine,
-                    "backgroundGranted" to (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q),
-                    "gpsEnabled" to isGpsEnabled(),
-                    "batteryIgnored" to isBatteryOptimizationIgnored()
-                )
-            )
+            flushPendingPermResults()
         } else if (requestCode == REQ_BG_LOCATION_PERM) {
-            val fine = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-            val coarse = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-            val bg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            } else {
-                true
-            }
-            pendingPermResult = null
-            pending.success(
-                mapOf(
-                    "foregroundGranted" to (fine || coarse),
-                    "fineGranted" to fine,
-                    "backgroundGranted" to bg,
-                    "gpsEnabled" to isGpsEnabled(),
-                    "batteryIgnored" to isBatteryOptimizationIgnored()
-                )
-            )
+            flushPendingPermResults()
         }
     }
 
@@ -712,44 +773,48 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun shareMediaFile(file: File, mimeType: String, target: String): String {
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        return try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
 
-        if (target == "instagram_story") {
-            val storyIntent = Intent("com.instagram.share.ADD_TO_STORY").apply {
-                setDataAndType(uri, mimeType)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                if (mimeType.startsWith("image/")) {
-                    putExtra("top_background_color", "#0A0A0A")
-                    putExtra("bottom_background_color", "#0A0A0A")
+            if (target == "instagram_story") {
+                val storyIntent = Intent("com.instagram.share.ADD_TO_STORY").apply {
+                    setDataAndType(uri, mimeType)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (mimeType.startsWith("image/")) {
+                        putExtra("top_background_color", "#0A0A0A")
+                        putExtra("bottom_background_color", "#0A0A0A")
+                    }
+                }
+                if (storyIntent.resolveActivity(packageManager) != null) {
+                    grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(storyIntent)
+                    return "instagram_story"
                 }
             }
-            if (storyIntent.resolveActivity(packageManager) != null) {
-                grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                startActivity(storyIntent)
-                return "instagram_story"
-            }
-        }
 
-        if (target == "whatsapp") {
-            val waIntent = Intent(Intent.ACTION_SEND).apply {
+            if (target == "whatsapp") {
+                val waIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    setPackage("com.whatsapp")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                if (waIntent.resolveActivity(packageManager) != null) {
+                    startActivity(waIntent)
+                    return "whatsapp"
+                }
+            }
+
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
-                setPackage("com.whatsapp")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            if (waIntent.resolveActivity(packageManager) != null) {
-                startActivity(waIntent)
-                return "whatsapp"
-            }
+            startActivity(Intent.createChooser(shareIntent, "Share EvoPace Result"))
+            "chooser"
+        } catch (_: Exception) {
+            "failed"
         }
-
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = mimeType
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(shareIntent, "Share EvoPace Result"))
-        return "chooser"
     }
 
     private fun readVideoMetadata(videoPath: String): Map<String, Any> {
@@ -985,6 +1050,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        engineAttached = false
+        flushPendingPermResults()
         positionCancellation?.cancel()
         positionTimeoutHandler?.removeCallbacksAndMessages(null)
         mediaExecutor.shutdownNow()

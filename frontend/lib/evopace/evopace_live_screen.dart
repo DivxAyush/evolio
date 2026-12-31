@@ -40,27 +40,29 @@ class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await ref.read(activeRunProvider.notifier).hydrateFromNative();
-      final native = ref.read(stridioNativeServiceProvider);
-      final cached = await native.getLastKnownPosition();
-      if (mounted && cached != null) {
-        setState(() => _initialCenter = LatLng(cached.lat, cached.lng));
-      }
-      final perm = await native.checkPermissions();
-      if (!perm.foregroundGranted && mounted) {
-        final localPrefs = ref.read(localPreferencesServiceProvider);
-        if (!localPrefs.isPermissionPromptDismissed('location_auto')) {
-          await localPrefs.setPermissionPromptDismissed(
-            'location_auto',
-            true,
-          );
-          await native.requestPermissions();
+      try {
+        await ref.read(activeRunProvider.notifier).hydrateFromNative();
+        final native = ref.read(stridioNativeServiceProvider);
+        final cached = await native.getLastKnownPosition();
+        if (mounted && cached != null) {
+          setState(() => _initialCenter = LatLng(cached.lat, cached.lng));
         }
-      }
-      final live = await native.getCurrentPosition();
-      if (mounted && live != null) {
-        setState(() => _initialCenter = LatLng(live.lat, live.lng));
-      }
+        final perm = await native.checkPermissions();
+        if (!perm.foregroundGranted && mounted) {
+          final localPrefs = ref.read(localPreferencesServiceProvider);
+          if (!localPrefs.isPermissionPromptDismissed('location_auto')) {
+            await localPrefs.setPermissionPromptDismissed(
+              'location_auto',
+              true,
+            );
+            await native.requestPermissions();
+          }
+        }
+        final live = await native.getCurrentPosition();
+        if (mounted && live != null) {
+          setState(() => _initialCenter = LatLng(live.lat, live.lng));
+        }
+      } catch (_) {}
     });
   }
 
