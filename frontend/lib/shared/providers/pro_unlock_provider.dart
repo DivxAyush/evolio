@@ -16,9 +16,7 @@ enum ProFeatureDot {
   final String storageKey;
 }
 
-String proActivationKeyForUser(UserModel user) {
-  return user.proExpiresAt?.toUtc().toIso8601String() ?? 'unlimited';
-}
+String proActivationKeyForUser(UserModel user) => user.proActivationKey;
 
 class ProUnlockState {
   const ProUnlockState({

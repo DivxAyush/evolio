@@ -165,6 +165,9 @@ class UserModel {
       isPro &&
       (proExpiresAt == null || proExpiresAt!.isAfter(DateTime.now()));
 
+  String get proActivationKey =>
+      proExpiresAt?.toUtc().toIso8601String() ?? 'unlimited';
+
   bool get hasWebPortalAccess =>
       isAdmin || isProActive || webPortalAccess;
 

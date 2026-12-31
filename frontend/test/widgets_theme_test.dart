@@ -160,11 +160,77 @@ class _FakeSlowDioClient extends DioClient {
     }
     return {};
   }
+
+  DateTime? proLoginExpiry;
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path, {
+    dynamic data,
+    CancelToken? cancelToken,
+  }) async {
+    if (path == '/auth/login') {
+      final expiryIso = proLoginExpiry?.toUtc().toIso8601String();
+      return {
+        'tokens': {
+          'accessToken': 'test-access-token',
+          'refreshToken': 'test-refresh-token',
+        },
+        'user': {
+          'id': 'u-pro-login',
+          'fullName': 'Ayush Pro',
+          'email': 'ayush@example.com',
+          'timezone': 'Asia/Kolkata',
+          'isPro': proLoginExpiry != null,
+          'proExpiresAt': expiryIso,
+          'role': 'USER',
+          'preferences': {'themePreference': 'DARK'},
+        },
+      };
+    }
+    return {};
+  }
+}
+
+class _InMemorySecureStorage extends SecureStorageService {
+  String? _a;
+  String? _r;
+  String? _u;
+
+  @override
+  Future<void> saveSession({
+    required String accessToken,
+    required String refreshToken,
+    required String userId,
+  }) async {
+    _a = accessToken;
+    _r = refreshToken;
+    _u = userId;
+  }
+
+  @override
+  Future<String?> getAccessToken() async => _a;
+
+  @override
+  Future<String?> getRefreshToken() async => _r;
+
+  @override
+  Future<String?> getUserId() async => _u;
+
+  @override
+  Future<void> clearSession() async {
+    _a = null;
+    _r = null;
+    _u = null;
+  }
 }
 
 class _NoopNotificationService extends LocalNotificationService {
   @override
   Future<void> initialize({NotificationTapCallback? onTap}) async {}
+
+  @override
+  Future<void> cancelAll() async {}
 
   @override
   Future<void> cancelTaskOccurrence({
@@ -1444,5 +1510,55 @@ void main() {
       {'soundEnabled': true},
     ]);
     expect(container.read(preferencesProvider).soundEnabled, isTrue);
+  });
+
+  test('Login with an already-Pro ID never re-triggers ProWelcomeModal, while post-login Pro upgrade triggers it once', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final secure = _InMemorySecureStorage();
+    final existingExpiry = DateTime.now().add(const Duration(days: 20));
+    final fakeDio = _FakeSlowDioClient()..proLoginExpiry = existingExpiry;
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        secureStorageServiceProvider.overrideWithValue(secure),
+        dioClientProvider.overrideWithValue(fakeDio),
+        localNotificationServiceProvider
+            .overrideWithValue(_NoopNotificationService()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    // Log in with an already-Pro account (simulating logout->login or fresh install)
+    await container
+        .read(authProvider.notifier)
+        .login(email: 'ayush@example.com', password: 'password123');
+
+    var unlock = container.read(proUnlockProvider);
+    expect(unlock.isProActive, isTrue);
+    expect(unlock.pendingWelcome, isFalse);
+
+    // Logout & re-login -> still no welcome popup
+    await container.read(authProvider.notifier).logout(callApi: false);
+    expect(container.read(authProvider).status, AuthStatus.unauthenticated);
+    await container
+        .read(authProvider.notifier)
+        .login(email: 'ayush@example.com', password: 'password123');
+
+    unlock = container.read(proUnlockProvider);
+    expect(unlock.isProActive, isTrue);
+    expect(unlock.pendingWelcome, isFalse);
+
+    // Simulate purchasing/extending Pro right after login (new future expiry)
+    final renewedExpiry = DateTime.now().add(const Duration(days: 385));
+    final curUser = container.read(userProvider)!;
+    container
+        .read(authProvider.notifier)
+        .updateLocalUser(curUser.copyWith(isPro: true, proExpiresAt: renewedExpiry));
+
+    unlock = container.read(proUnlockProvider);
+    expect(unlock.isProActive, isTrue);
+    expect(unlock.pendingWelcome, isTrue);
   });
 }

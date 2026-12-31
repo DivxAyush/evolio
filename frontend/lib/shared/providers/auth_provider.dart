@@ -223,6 +223,22 @@ class AuthNotifier extends Notifier<AuthState> {
       await prefs.setAppTourPending(user.id, true);
     } else if (!isNewUser) {
       await prefs.setAppTourPending(user.id, false);
+      // Signing in with an already-Pro account must not re-show the one-time
+      // purchase welcome modal; only fresh post-login Pro activation shows it.
+      if (user.isProActive && !user.isAdmin) {
+        final proKey = user.proActivationKey;
+        await prefs.setProCelebratedKey(user.id, proKey);
+        if (prefs.getProActivationKey(user.id) != proKey) {
+          await prefs.setProActivationKey(user.id, proKey);
+          await prefs.setProSeenFeatures(user.id, const {
+            'ai_food_scan',
+            'nutrition_dashboard',
+            'smart_athletics',
+            'photo_flex',
+            'evolio_pro',
+          });
+        }
+      }
     }
     _syncThemeFromUser(user);
     _syncPlatformStateForUser(user);
