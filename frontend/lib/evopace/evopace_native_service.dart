@@ -203,17 +203,18 @@ class StridioNativeService {
     return getLastKnownPosition();
   }
 
-  Future<void> startRun({
+  Future<bool> startRun({
     required double weightKg,
     required String clientRunId,
     String activityType = 'RUN',
   }) async {
-    if (!_isAndroid) return;
-    await _methodChannel.invokeMethod('startRun', {
+    if (!_isAndroid) return false;
+    final ok = await _methodChannel.invokeMethod<bool>('startRun', {
       'weightKg': weightKg,
       'clientRunId': clientRunId,
       'activityType': activityType,
     });
+    return ok ?? false;
   }
 
   Future<void> pauseRun() async {

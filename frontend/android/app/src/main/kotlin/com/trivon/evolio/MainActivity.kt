@@ -51,6 +51,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private val pendingPermResults = mutableListOf<MethodChannel.Result>()
+    private val pendingResumeActions = mutableListOf<() -> Unit>()
+    private var isActivityResumed: Boolean = false
     private var isRequestingPerms: Boolean = false
     private var engineAttached: Boolean = false
     private var eventSink: EventChannel.EventSink? = null
@@ -146,10 +148,16 @@ class MainActivity : FlutterActivity() {
                         fetchCurrentPosition(result)
                     }
                     "startRun" -> {
+                        val hasLoc = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
+                            hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        if (!hasLoc) {
+                            safeSuccess(result, false)
+                            return@setMethodCallHandler
+                        }
                         val weightKg = call.argument<Double>("weightKg") ?: 68.0
                         val clientRunId = call.argument<String>("clientRunId")
                         val activityType = call.argument<String>("activityType") ?: "RUN"
-                        val intent = Intent(this, RunTrackingService::class.java).apply {
+                        val serviceIntent = Intent(this, RunTrackingService::class.java).apply {
                             action = RunTrackingService.ACTION_START
                             putExtra(RunTrackingService.EXTRA_WEIGHT_KG, weightKg)
                             putExtra(RunTrackingService.EXTRA_ACTIVITY_TYPE, activityType)
@@ -157,13 +165,20 @@ class MainActivity : FlutterActivity() {
                                 putExtra(RunTrackingService.EXTRA_RUN_ID, clientRunId)
                             }
                         }
-                        val started = try {
-                            ContextCompat.startForegroundService(this, intent)
-                            true
-                        } catch (_: Exception) {
-                            false
+                        runWhenResumed {
+                            val started = try {
+                                bypassNextStopIconSwap = true
+                                if (isActivityResumed) {
+                                    startService(serviceIntent)
+                                } else {
+                                    ContextCompat.startForegroundService(this, serviceIntent)
+                                }
+                                true
+                            } catch (_: Exception) {
+                                false
+                            }
+                            safeSuccess(result, started)
                         }
-                        safeSuccess(result, started)
                     }
                     "pauseRun" -> {
                         try {
@@ -175,16 +190,22 @@ class MainActivity : FlutterActivity() {
                         safeSuccess(result, true)
                     }
                     "resumeRun" -> {
-                        val resumed = try {
-                            val intent = Intent(this, RunTrackingService::class.java).apply {
-                                action = RunTrackingService.ACTION_RESUME
+                        runWhenResumed {
+                            val resumed = try {
+                                val intent = Intent(this, RunTrackingService::class.java).apply {
+                                    action = RunTrackingService.ACTION_RESUME
+                                }
+                                if (isActivityResumed) {
+                                    startService(intent)
+                                } else {
+                                    ContextCompat.startForegroundService(this, intent)
+                                }
+                                true
+                            } catch (_: Exception) {
+                                false
                             }
-                            ContextCompat.startForegroundService(this, intent)
-                            true
-                        } catch (_: Exception) {
-                            false
+                            safeSuccess(result, resumed)
                         }
-                        safeSuccess(result, resumed)
                     }
                     "stopRun" -> {
                         val snapshot = RunTrackingService.stopActiveSynchronously(this)
@@ -475,16 +496,29 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        isActivityResumed = true
         bypassNextStopIconSwap = false
+        if (pendingResumeActions.isNotEmpty()) {
+            val actions = pendingResumeActions.toList()
+            pendingResumeActions.clear()
+            for (act in actions) {
+                try {
+                    act()
+                } catch (_: Exception) {}
+            }
+        }
         PassiveStepCounter.schedulePeriodicRollover(applicationContext)
         PassiveStepCounter.startLiveObserver(applicationContext)
         val snap = RunTrackingService.readStoredSnapshotJson(this)
         if (!snap.isNullOrEmpty()) {
-            eventSink?.success(snap)
+            try {
+                eventSink?.success(snap)
+            } catch (_: Exception) {}
         }
     }
 
     override fun onPause() {
+        isActivityResumed = false
         PassiveStepCounter.stopLiveObserver()
         super.onPause()
     }
@@ -521,11 +555,21 @@ class MainActivity : FlutterActivity() {
     private fun requestBatteryExemption() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || isBatteryOptimizationIgnored()) return
         try {
+            bypassNextStopIconSwap = true
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:$packageName")
             }
             startActivity(intent)
         } catch (_: Exception) {}
+    }
+
+    private fun runWhenResumed(action: () -> Unit) {
+        if (isDestroyed || isFinishing) return
+        if (isActivityResumed) {
+            action()
+            return
+        }
+        pendingResumeActions.add(action)
     }
 
     private fun getBestLastKnownPosition(): Map<String, Double>? {
@@ -967,7 +1011,9 @@ class MainActivity : FlutterActivity() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val json = intent?.getStringExtra(RunTrackingService.EXTRA_SNAPSHOT) ?: return
-                eventSink?.success(json)
+                try {
+                    eventSink?.success(json)
+                } catch (_: Exception) {}
             }
         }
         snapshotReceiver = receiver
@@ -1069,6 +1115,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         engineAttached = false
+        pendingResumeActions.clear()
         flushPendingPermResults()
         positionCancellation?.cancel()
         positionTimeoutHandler?.removeCallbacksAndMessages(null)

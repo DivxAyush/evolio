@@ -52,7 +52,7 @@ class ActiveRunNotifier extends Notifier<ActiveRunSnapshot> {
     return ref.read(stridioNativeServiceProvider).requestPermissions();
   }
 
-  Future<void> startRun({
+  Future<bool> startRun({
     EvoPaceActivityType activityType = EvoPaceActivityType.run,
   }) async {
     final user = ref.read(userProvider);
@@ -60,12 +60,13 @@ class ActiveRunNotifier extends Notifier<ActiveRunSnapshot> {
     final prefix = activityType == EvoPaceActivityType.walk ? 'walk' : 'run';
     final clientRunId =
         '${prefix}_${DateTime.now().millisecondsSinceEpoch}_${(user?.id ?? 'u').hashCode}';
-    await ref.read(stridioNativeServiceProvider).startRun(
+    final started = await ref.read(stridioNativeServiceProvider).startRun(
           weightKg: weightKg,
           clientRunId: clientRunId,
           activityType: activityType.apiValue,
         );
     await hydrateFromNative();
+    return started;
   }
 
   Future<void> pauseRun() async {

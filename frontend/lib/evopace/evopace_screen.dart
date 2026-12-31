@@ -80,15 +80,17 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
         return;
       }
 
-      if (!perm.batteryIgnored) {
-        await native.requestIgnoreBatteryOptimization();
-      }
-
-      await ref
+      final started = await ref
           .read(activeRunProvider.notifier)
           .startRun(activityType: EvoPaceActivityType.run);
-      if (mounted) {
+      if (!mounted) return;
+      if (started) {
         context.push('/run/live');
+      } else {
+        EvolioToast.error(
+          context,
+          'Please allow location access to start tracking.',
+        );
       }
     } finally {
       if (mounted) setState(() => _starting = false);

@@ -97,19 +97,21 @@ class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
         return;
       }
 
-      if (!perm.batteryIgnored) {
-        await native.requestIgnoreBatteryOptimization();
-      }
-
       final pos = await native.getLastKnownPosition();
       if (!mounted) return;
       if (pos != null) {
         setState(() => _initialCenter = LatLng(pos.lat, pos.lng));
       }
 
-      await ref
+      final started = await ref
           .read(activeRunProvider.notifier)
           .startRun(activityType: _selectedMode);
+      if (!started && mounted) {
+        EvolioToast.error(
+          context,
+          'Please allow location access to start tracking.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _starting = false);
     }

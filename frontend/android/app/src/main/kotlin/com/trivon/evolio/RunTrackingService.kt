@@ -984,7 +984,7 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_evolio_widget_logo)
             .setContentTitle(title)
             .setContentText("$distKm · $sessionSteps steps · $timeStr · $paceStr")
             .setOngoing(true)
@@ -1001,11 +1001,13 @@ class RunTrackingService : Service(), LocationListener, SensorEventListener {
     }
 
     private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Evolio:SmartAthleticsWakeLock").apply {
-            acquire(4 * 60 * 60 * 1000L)
-        }
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Evolio:SmartAthleticsWakeLock").apply {
+                acquire(4 * 60 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun releaseWakeLock() {
