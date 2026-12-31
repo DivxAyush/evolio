@@ -27,6 +27,8 @@ class NotificationSettingsScreen extends ConsumerStatefulWidget {
 
 class _NotificationSettingsScreenState
     extends ConsumerState<NotificationSettingsScreen> {
+  final ScrollController _scrollController =
+      ScrollController(keepScrollOffset: false);
   bool _osPermissionGranted = true;
   bool _exactAlarmsAllowed = true;
 
@@ -34,6 +36,12 @@ class _NotificationSettingsScreenState
   void initState() {
     super.initState();
     _checkOsPermissions();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _checkOsPermissions() async {
@@ -108,8 +116,128 @@ class _NotificationSettingsScreenState
             ),
             Expanded(
               child: ListView(
+                controller: _scrollController,
+                primary: false,
                 padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
                 children: [
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(22),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: colors.isDark
+                            ? const [
+                                Color(0xFF1D3557),
+                                Color(0xFF122338),
+                                Color(0xFF0A141E),
+                              ]
+                            : const [
+                                Color(0xFF234D7E),
+                                Color(0xFF183457),
+                                Color(0xFF0F2138),
+                              ],
+                      ),
+                      border: Border.all(
+                        color: const Color(0xFF60A5FA).withValues(alpha: 0.30),
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          right: -30,
+                          top: -30,
+                          child: Container(
+                            width: 142,
+                            height: 142,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: EvolioColors.limeGreen
+                                    .withValues(alpha: 0.24),
+                                width: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 6,
+                          bottom: -24,
+                          child: Transform.rotate(
+                            angle: -0.42,
+                            child: Container(
+                              width: 98,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF60A5FA)
+                                    .withValues(alpha: 0.24),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 18,
+                          top: 18,
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: EvolioColors.limeGreen,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              LucideIcons.bellRing,
+                              size: 20,
+                              color: Colors.black,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 18, 86, 18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Precision Rhythm',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: EvolioColors.limeGreen,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Smart Reminders',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Control sounds, haptics & lock-screen delivery.',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: Colors.white.withValues(alpha: 0.8),
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   if (!_osPermissionGranted || !_exactAlarmsAllowed) ...[
                     Container(
                       padding: const EdgeInsets.all(14),

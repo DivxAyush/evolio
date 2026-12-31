@@ -36,6 +36,7 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
   String _signupSubFilter = 'ALL'; // ALL | NEW | DELETED
   String _querySubFilter = 'ALL'; // ALL | OPEN | RESOLVED
   bool _refreshing = false;
+  DateTime? _lastBackPressAt;
 
   Future<void> _persistTheme(ThemeMode mode) async {
     await ref.read(themeProvider.notifier).setThemeMode(mode);
@@ -53,11 +54,26 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
     }
   }
 
-  Future<void> _cycleTheme() async {
-    final current = ref.read(themeProvider);
-    final next =
-        current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    await _persistTheme(next);
+  Future<bool> _handleAdminBack() async {
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return false;
+    }
+    if (_tabIndex != 0) {
+      setState(() => _tabIndex = 0);
+      return true;
+    }
+    final now = DateTime.now();
+    if (_lastBackPressAt != null &&
+        now.difference(_lastBackPressAt!) < const Duration(seconds: 2)) {
+      await SystemNavigator.pop();
+      return true;
+    }
+    _lastBackPressAt = now;
+    if (mounted) {
+      EvolioToast.show(context, 'Press back again to exit');
+    }
+    return true;
   }
 
   Future<void> _refreshAll({bool showToast = false}) async {
@@ -116,14 +132,7 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
 
     final tabTitles = ['Executive Overview', 'Members', 'Notifications', 'Settings'];
 
-    return PopScope(
-      canPop: _tabIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _tabIndex != 0) {
-          setState(() => _tabIndex = 0);
-        }
-      },
-      child: Scaffold(
+    final scaffold = Scaffold(
         extendBody: true,
         body: SafeArea(
           bottom: false,
@@ -203,16 +212,6 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
                               color: colors.primaryText,
                             ),
                     ),
-                    const SizedBox(width: 8),
-                    _HeaderActionChip(
-                      tooltip: 'Switch theme',
-                      onTap: _cycleTheme,
-                      child: Icon(
-                        colors.isDark ? LucideIcons.sun : LucideIcons.moon,
-                        size: 17,
-                        color: colors.primaryText,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -261,58 +260,76 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
             ],
           ),
         ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            child: Container(
-              height: 66,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(
-                color: colors.surface.withValues(alpha: 0.96),
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: colors.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: colors.isDark ? 0.45 : 0.10),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
+            bottomNavigationBar: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                child: Container(
+                  height: 66,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: colors.surface.withValues(alpha: 0.96),
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: colors.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black
+                            .withValues(alpha: colors.isDark ? 0.45 : 0.10),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  _AdminNavIcon(
-                    icon: LucideIcons.layoutDashboard,
-                    label: 'Overview',
-                    selected: _tabIndex == 0,
-                    onTap: () => setState(() => _tabIndex = 0),
+                  child: Row(
+                    children: [
+                      _AdminNavIcon(
+                        icon: LucideIcons.layoutDashboard,
+                        label: 'Overview',
+                        selected: _tabIndex == 0,
+                        onTap: () => setState(() => _tabIndex = 0),
+                      ),
+                      _AdminNavIcon(
+                        icon: LucideIcons.users,
+                        label: 'Members',
+                        selected: _tabIndex == 1,
+                        onTap: () => setState(() => _tabIndex = 1),
+                      ),
+                      _AdminNavIcon(
+                        icon: LucideIcons.bell,
+                        label: 'Alerts',
+                        selected: _tabIndex == 2,
+                        badgeCount: unreadCount,
+                        onTap: () => setState(() => _tabIndex = 2),
+                      ),
+                      _AdminNavIcon(
+                        icon: LucideIcons.settings,
+                        label: 'Settings',
+                        selected: _tabIndex == 3,
+                        onTap: () => setState(() => _tabIndex = 3),
+                      ),
+                    ],
                   ),
-                  _AdminNavIcon(
-                    icon: LucideIcons.users,
-                    label: 'Members',
-                    selected: _tabIndex == 1,
-                    onTap: () => setState(() => _tabIndex = 1),
-                  ),
-                  _AdminNavIcon(
-                    icon: LucideIcons.bell,
-                    label: 'Alerts',
-                    selected: _tabIndex == 2,
-                    badgeCount: unreadCount,
-                    onTap: () => setState(() => _tabIndex = 2),
-                  ),
-                  _AdminNavIcon(
-                    icon: LucideIcons.settings,
-                    label: 'Settings',
-                    selected: _tabIndex == 3,
-                    onTap: () => setState(() => _tabIndex = 3),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
-      ),
+          );
+
+    final popProtected = PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          unawaited(_handleAdminBack());
+        }
+      },
+      child: scaffold,
     );
+
+    if (Router.maybeOf(context) != null) {
+      return BackButtonListener(
+        onBackButtonPressed: _handleAdminBack,
+        child: popProtected,
+      );
+    }
+    return popProtected;
   }
 }
 
@@ -483,6 +500,7 @@ class _AdminDashboardTab extends ConsumerWidget {
         data: (dash) {
           final stats = dash.stats;
           return ListView(
+            primary: false,
             padding: const EdgeInsets.fromLTRB(18, 2, 18, 114),
             children: [
               _MonthlyIncomeHeroCard(
@@ -720,36 +738,47 @@ class _MonthlyIncomeHeroCardState extends State<_MonthlyIncomeHeroCard> {
         children: [
           Row(
             children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      LucideIcons.trendingUp,
-                      size: 13,
-                      color: colors.isDark ? colors.accent : colors.primaryText,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'MONTHLY INCOME · $displayedLabel',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: colors.isDark
-                                ? colors.accent
-                                : colors.primaryText,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                          ),
-                    ),
-                  ],
+              Flexible(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: colors.accent.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LucideIcons.trendingUp,
+                        size: 13,
+                        color: colors.isDark
+                            ? colors.accent
+                            : colors.primaryText,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'MONTHLY INCOME · $displayedLabel',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(
+                                color: colors.isDark
+                                    ? colors.accent
+                                    : colors.primaryText,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -760,6 +789,8 @@ class _MonthlyIncomeHeroCardState extends State<_MonthlyIncomeHeroCard> {
                 ),
                 child: Text(
                   'Lifetime ₹${stats.totalApprovedRevenueInr}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -1202,6 +1233,7 @@ class _AdminUsersTabState extends ConsumerState<_AdminUsersTab> {
                   );
                 }
                 return ListView.builder(
+                  primary: false,
                   padding: const EdgeInsets.fromLTRB(18, 2, 18, 114),
                   itemCount: users.length,
                   itemBuilder: (context, index) {
@@ -1677,6 +1709,7 @@ class _AdminAlertsTab extends ConsumerWidget {
 
                 if (filtered.isEmpty) {
                   return ListView(
+                    primary: false,
                     padding: const EdgeInsets.fromLTRB(18, 24, 18, 114),
                     children: [
                       EmptyState(
@@ -1698,6 +1731,7 @@ class _AdminAlertsTab extends ConsumerWidget {
                 }
 
                 return ListView.builder(
+                  primary: false,
                   padding: const EdgeInsets.fromLTRB(18, 0, 18, 114),
                   itemCount: filtered.length,
                   itemBuilder: (context, index) {
@@ -2388,6 +2422,7 @@ class _AdminSettingsTab extends ConsumerWidget {
     final themeMode = ref.watch(themeProvider);
 
     return ListView(
+      primary: false,
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 114),
       children: [
         // Admin Identity & Security Card

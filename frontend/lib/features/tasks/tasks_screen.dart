@@ -23,6 +23,15 @@ class TasksScreen extends ConsumerStatefulWidget {
 }
 
 class _TasksScreenState extends ConsumerState<TasksScreen> {
+  final ScrollController _scrollController =
+      ScrollController(keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   Future<void> _openCreateTask() async {
     await TaskFormSheet.show(context);
   }
@@ -41,6 +50,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           color: colors.accent,
           onRefresh: () => ref.read(allTasksProvider.notifier).refresh(),
           child: CustomScrollView(
+            controller: _scrollController,
+            primary: false,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(

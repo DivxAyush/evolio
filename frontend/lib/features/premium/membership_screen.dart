@@ -180,6 +180,7 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                           }
                         },
                         child: ListView(
+                          primary: false,
                           padding: EdgeInsets.zero,
                           physics: const ClampingScrollPhysics(
                             parent: AlwaysScrollableScrollPhysics(),

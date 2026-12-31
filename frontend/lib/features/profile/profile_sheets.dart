@@ -844,32 +844,44 @@ class _SheetMotifOrbits extends StatelessWidget {
     return Stack(
       children: [
         Positioned(
-          right: -18,
-          top: -18,
+          right: -34,
+          top: -34,
           child: Container(
-            width: 108,
-            height: 108,
+            width: 158,
+            height: 158,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: EvolioColors.limeGreen.withValues(alpha: 0.25),
-                width: 10,
+                color: EvolioColors.limeGreen.withValues(alpha: 0.28),
+                width: 14,
               ),
             ),
           ),
         ),
         Positioned(
-          right: 20,
-          bottom: 16,
+          right: -14,
+          bottom: -26,
           child: Transform.rotate(
-            angle: -0.35,
+            angle: -0.45,
             child: Container(
-              width: 54,
-              height: 22,
+              width: 112,
+              height: 44,
               decoration: BoxDecoration(
-                color: EvolioColors.limeGreen.withValues(alpha: 0.35),
+                color: EvolioColors.limeGreen.withValues(alpha: 0.26),
                 borderRadius: BorderRadius.circular(999),
               ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 16,
+          top: 22,
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: EvolioColors.limeGreen.withValues(alpha: 0.45),
+              shape: BoxShape.circle,
             ),
           ),
         ),
@@ -886,29 +898,45 @@ class _SheetMotifDiamond extends StatelessWidget {
     return Stack(
       children: [
         Positioned(
-          right: 12,
-          top: -10,
+          right: -22,
+          top: -26,
           child: Transform.rotate(
             angle: 0.785,
             child: Container(
-              width: 68,
-              height: 68,
+              width: 122,
+              height: 122,
               decoration: BoxDecoration(
                 color: EvolioColors.limeGreen.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(22),
                 border: Border.all(
-                  color: EvolioColors.limeGreen.withValues(alpha: 0.35),
+                  color: EvolioColors.limeGreen.withValues(alpha: 0.42),
+                  width: 2.2,
                 ),
               ),
             ),
           ),
         ),
         Positioned(
+          right: 4,
+          bottom: -18,
+          child: Transform.rotate(
+            angle: 0.785,
+            child: Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                color: EvolioColors.limeGreen.withValues(alpha: 0.24),
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
           right: 18,
-          bottom: 14,
+          bottom: 16,
           child: Container(
-            width: 24,
-            height: 24,
+            width: 34,
+            height: 34,
             decoration: const BoxDecoration(
               color: EvolioColors.limeGreen,
               shape: BoxShape.circle,
@@ -928,37 +956,57 @@ class _SheetMotifShield extends StatelessWidget {
     return Stack(
       children: [
         Positioned(
-          right: -10,
-          bottom: -14,
+          right: -28,
+          bottom: -32,
           child: Transform.rotate(
-            angle: 0.25,
+            angle: 0.26,
             child: Container(
-              width: 78,
-              height: 92,
+              width: 132,
+              height: 148,
               decoration: BoxDecoration(
-                color: const Color(0xFF2DD4BF).withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(22),
+                color: const Color(0xFF2DD4BF).withValues(alpha: 0.20),
+                borderRadius: BorderRadius.circular(32),
+                border: Border.all(
+                  color: const Color(0xFF5EEAD4).withValues(alpha: 0.32),
+                  width: 2,
+                ),
               ),
             ),
           ),
         ),
         Positioned(
-          right: 18,
-          top: 16,
+          right: 10,
+          top: -20,
           child: Container(
-            width: 34,
-            height: 34,
+            width: 84,
+            height: 84,
             decoration: BoxDecoration(
-              color: const Color(0xFF2DD4BF).withValues(alpha: 0.28),
               shape: BoxShape.circle,
               border: Border.all(
-                color: const Color(0xFF5EEAD4).withValues(alpha: 0.65),
+                color: const Color(0xFF2DD4BF).withValues(alpha: 0.25),
+                width: 8,
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 16,
+          top: 16,
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: const Color(0xFF2DD4BF).withValues(alpha: 0.30),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: const Color(0xFF5EEAD4).withValues(alpha: 0.7),
+                width: 1.8,
               ),
             ),
             alignment: Alignment.center,
             child: const Icon(
               LucideIcons.shieldCheck,
-              size: 16,
+              size: 21,
               color: Colors.white,
             ),
           ),

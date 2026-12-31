@@ -365,6 +365,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
         await ref.read(runSummaryProvider.notifier).refresh();
       },
       child: ListView(
+        primary: false,
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
         children: [
           // Section header + action launcher card modeled on reference screenshot #3

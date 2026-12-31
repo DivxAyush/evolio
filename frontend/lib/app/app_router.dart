@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../features/achievements/achievements_screen.dart';
@@ -30,6 +31,7 @@ import '../shared/providers/auth_provider.dart';
 import '../shared/providers/core_providers.dart';
 import '../shared/providers/pro_unlock_provider.dart';
 import '../shared/widgets/app_tour_overlay.dart';
+import '../shared/widgets/evolio_toast.dart';
 import '../shared/widgets/floating_tab_bar.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -91,8 +93,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/admin/users/:userId',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => AdminUserDetailScreen(
-          userId: state.pathParameters['userId']!,
+        builder: (context, state) => _BackToHomeGuard(
+          fallbackRoute: '/admin',
+          child: AdminUserDetailScreen(
+            userId: state.pathParameters['userId']!,
+          ),
         ),
       ),
       ShellRoute(
@@ -263,6 +268,7 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
   int _tourStep = 0;
   String? _tourCheckedUserId;
   bool _isAnimatingPage = false;
+  DateTime? _lastBackPressAt;
 
   static const _routes = ['/home', '/tasks', '/nutrition', '/profile'];
 
@@ -430,6 +436,32 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
     }
   }
 
+  Future<bool> _handleSystemBack() async {
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return false;
+    }
+    if (_showTour) {
+      unawaited(_dismissTour());
+      return true;
+    }
+    if (_pageIndex != 0) {
+      unawaited(_animateToPage(0));
+      return true;
+    }
+    final now = DateTime.now();
+    if (_lastBackPressAt != null &&
+        now.difference(_lastBackPressAt!) < const Duration(seconds: 2)) {
+      await SystemNavigator.pop();
+      return true;
+    }
+    _lastBackPressAt = now;
+    if (mounted) {
+      EvolioToast.show(context, 'Press back again to exit');
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(userProvider, (_, next) {
@@ -450,31 +482,12 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
     };
 
     return BackButtonListener(
-      onBackButtonPressed: () async {
-        final route = ModalRoute.of(context);
-        if (route != null && !route.isCurrent) {
-          return false;
-        }
-        if (_showTour) {
-          unawaited(_dismissTour());
-          return true;
-        }
-        if (_pageIndex != 0) {
-          unawaited(_animateToPage(0));
-          return true;
-        }
-        return false;
-      },
+      onBackButtonPressed: _handleSystemBack,
       child: PopScope(
-        canPop: !_showTour && _pageIndex == 0,
+        canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          if (_showTour) {
-            _dismissTour();
-            return;
-          }
-          if (_pageIndex != 0) {
-            _animateToPage(0);
+          if (!didPop) {
+            unawaited(_handleSystemBack());
           }
         },
         child: Stack(
@@ -517,33 +530,44 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
 }
 
 class _BackToHomeGuard extends StatelessWidget {
-  const _BackToHomeGuard({required this.child});
+  const _BackToHomeGuard({
+    required this.child,
+    this.fallbackRoute = '/home',
+  });
 
   final Widget child;
+  final String fallbackRoute;
 
   @override
   Widget build(BuildContext context) {
-    return BackButtonListener(
-      onBackButtonPressed: () async {
-        final route = ModalRoute.of(context);
-        if (route != null && !route.isCurrent) {
-          return false;
-        }
-        if (!context.canPop()) {
-          context.go('/home');
-          return true;
-        }
-        return false;
+    final router = GoRouter.of(context);
+    return ListenableBuilder(
+      listenable: router.routerDelegate,
+      builder: (context, _) {
+        final canPopRoute = router.canPop();
+        return BackButtonListener(
+          onBackButtonPressed: () async {
+            final route = ModalRoute.of(context);
+            if (route != null && !route.isCurrent) {
+              return false;
+            }
+            if (!router.canPop()) {
+              router.go(fallbackRoute);
+              return true;
+            }
+            return false;
+          },
+          child: PopScope(
+            canPop: canPopRoute,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && !router.canPop()) {
+                router.go(fallbackRoute);
+              }
+            },
+            child: child,
+          ),
+        );
       },
-      child: PopScope(
-        canPop: context.canPop(),
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) {
-            context.go('/home');
-          }
-        },
-        child: child,
-      ),
     );
   }
 }

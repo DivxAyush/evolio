@@ -17,8 +17,10 @@ import 'package:evolio/shared/models/daily_model.dart';
 import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/storage/secure_storage_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
+import 'package:evolio/features/admin/admin_shell_screen.dart';
 import 'package:evolio/features/home/home_screen.dart';
 import 'package:evolio/features/profile/contact_us_screen.dart';
+import 'package:evolio/features/profile/notification_settings_screen.dart';
 import 'package:evolio/features/profile/profile_sheets.dart';
 import 'package:evolio/evopace/evopace_badges.dart';
 import 'package:evolio/evopace/evopace_screen.dart';
@@ -2060,5 +2062,163 @@ void main() {
     expect(find.text('Fair & Clear.'), findsOneWidget);
     expect(find.text('Privacy First.'), findsOneWidget);
     expect(find.text('evolio.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Splash animation runs runner phases and settles cleanly on logo and tagline',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const SplashScreen(),
+        ),
+      ),
+    );
+
+    // Mid-animation (curvy track phase) draws CustomPaint ball/track.
+    await tester.pump(const Duration(milliseconds: 850));
+    expect(find.byType(CustomPaint), findsWidgets);
+
+    // Complete full intro without infinite tickers hanging pumpAndSettle.
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(find.byType(EvolioLogo), findsOneWidget);
+    expect(find.text('evolio.'), findsOneWidget);
+    expect(find.text('Become better. Every day.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'AdminShellScreen omits header theme/exit icons and handles Android back across tabs',
+      (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+
+    final testRouter = GoRouter(
+      initialLocation: '/admin',
+      routes: [
+        GoRoute(
+          path: '/admin',
+          builder: (_, __) => const AdminShellScreen(),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(sp),
+          authProvider.overrideWith(
+            () => _TestAuthNotifier(
+              const AuthState(
+                status: AuthStatus.unauthenticated,
+                onboardingCompleted: true,
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.darkTheme,
+          routerConfig: testRouter,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Executive Overview'), findsOneWidget);
+    expect(find.byTooltip('Switch theme'), findsNothing);
+    expect(find.byIcon(LucideIcons.sun), findsNothing);
+    expect(find.byIcon(LucideIcons.moon), findsNothing);
+    expect(find.byIcon(LucideIcons.logOut), findsNothing);
+
+    // Switch to Members tab, then press system Back -> returns to Overview tab.
+    await tester.tap(find.text('Members'));
+    await tester.pumpAndSettle();
+    expect(find.text('Members'), findsWidgets);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Executive Overview'), findsOneWidget);
+
+    // First back press on Overview shows exit confirmation toast without closing.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Press back again to exit'), findsOneWidget);
+  });
+
+  testWidgets(
+      'NotificationSettingsScreen and BodyProfileSheet render enlarged geometric hero cards without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const NotificationSettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Smart Reminders'), findsOneWidget);
+    expect(find.text('Precision Rhythm'), findsOneWidget);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('body_hero_scope'),
+        overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const Scaffold(body: BodyProfileSheet()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Daily Macro Engine'), findsOneWidget);
+    expect(find.text('Fuel & Physique'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Scrollable tabs stay isolated from shared PrimaryScrollController',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    final primaryCtrl = ScrollController(initialScrollOffset: 320);
+    addTearDown(primaryCtrl.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: PrimaryScrollController(
+            controller: primaryCtrl,
+            child: const NotificationSettingsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final listScrollable = tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
+    expect(listScrollable.position.pixels, 0.0);
   });
 }

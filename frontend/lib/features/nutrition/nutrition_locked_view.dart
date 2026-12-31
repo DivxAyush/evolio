@@ -149,6 +149,7 @@ class NutritionLockedView extends StatelessWidget {
                       child: Align(
                         alignment: Alignment.bottomCenter,
                         child: SingleChildScrollView(
+                          primary: false,
                           physics: const ClampingScrollPhysics(),
                           padding: EdgeInsets.fromLTRB(
                             14,
@@ -440,6 +441,7 @@ class _BlurredDashboardMockup extends StatelessWidget {
         : colors.progressCard.withValues(alpha: 0.85);
 
     return SingleChildScrollView(
+      primary: false,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(18, 6, 18, 40),
       child: Column(

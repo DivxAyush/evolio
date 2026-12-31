@@ -435,6 +435,7 @@ class AdminUserDetailScreen extends ConsumerWidget {
                         (t.totalRunDistanceMeters / 1000).toStringAsFixed(2);
 
                     return ListView(
+                      primary: false,
                       padding: const EdgeInsets.fromLTRB(18, 6, 18, 32),
                       children: [
                         // Identity & Pro Status Card

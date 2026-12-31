@@ -218,6 +218,123 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: colors.isDark
+                      ? const [
+                          Color(0xFF433814),
+                          Color(0xFF27240D),
+                          Color(0xFF141509),
+                        ]
+                      : const [
+                          Color(0xFF705818),
+                          Color(0xFF47390F),
+                          Color(0xFF261F09),
+                        ],
+                ),
+                border: Border.all(
+                  color: EvolioColors.limeGreen.withValues(alpha: 0.28),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -28,
+                    top: -28,
+                    child: Transform.rotate(
+                      angle: 0.45,
+                      child: Container(
+                        width: 132,
+                        height: 132,
+                        decoration: BoxDecoration(
+                          color: EvolioColors.limeGreen.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(32),
+                          border: Border.all(
+                            color:
+                                EvolioColors.limeGreen.withValues(alpha: 0.36),
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 16,
+                    bottom: -24,
+                    child: Container(
+                      width: 82,
+                      height: 82,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color:
+                              const Color(0xFFFBBF24).withValues(alpha: 0.36),
+                          width: 10,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 18,
+                    top: 16,
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: EvolioColors.limeGreen,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        LucideIcons.flame,
+                        size: 20,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 78, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Fuel & Physique',
+                          style:
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: EvolioColors.limeGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Daily Macro Engine',
+                          style:
+                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Auto-calculates calories & protein or lets you customize.',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.8),
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
             if (_error != null) ...[
               FieldError(message: _error!),
               const SizedBox(height: 12),

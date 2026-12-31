@@ -21,8 +21,22 @@ import '../../shared/widgets/state_widgets.dart';
 import '../profile/body_profile_sheet.dart';
 import 'nutrition_locked_view.dart';
 
-class NutritionScreen extends ConsumerWidget {
+class NutritionScreen extends ConsumerStatefulWidget {
   const NutritionScreen({super.key});
+
+  @override
+  ConsumerState<NutritionScreen> createState() => _NutritionScreenState();
+}
+
+class _NutritionScreenState extends ConsumerState<NutritionScreen> {
+  final ScrollController _scrollController =
+      ScrollController(keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   Future<void> _openManualLogSheet(BuildContext context) async {
     await AppBottomSheet.show(
@@ -39,7 +53,7 @@ class NutritionScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = context.evolioColors;
     final user = ref.watch(userProvider);
     final nutritionAsync = ref.watch(nutritionTodayProvider);
@@ -70,6 +84,8 @@ class NutritionScreen extends ConsumerWidget {
             ]);
           },
           child: CustomScrollView(
+            controller: _scrollController,
+            primary: false,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(

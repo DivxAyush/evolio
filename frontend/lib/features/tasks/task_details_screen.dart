@@ -139,6 +139,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   final nutrition = task.nutrition;
 
                   return ListView(
+                    primary: false,
                     padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
                     children: [
                       if (task.mediaContentPath != null &&

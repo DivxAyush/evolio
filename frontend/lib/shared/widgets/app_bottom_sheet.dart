@@ -103,6 +103,7 @@ class AppBottomSheet extends StatelessWidget {
               ),
               Flexible(
                 child: SingleChildScrollView(
+                  primary: false,
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: EdgeInsets.fromLTRB(

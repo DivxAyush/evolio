@@ -73,7 +73,8 @@ class _ContactUsScreenState extends ConsumerState<ContactUsScreen> {
           children: [
             AppHeader(
               title: 'Contact Us',
-              onBack: () => context.pop(),
+              onBack: () =>
+                  context.canPop() ? context.pop() : context.go('/profile'),
             ),
             Expanded(
               child: RefreshIndicator(
@@ -81,6 +82,7 @@ class _ContactUsScreenState extends ConsumerState<ContactUsScreen> {
                 onRefresh: () =>
                     ref.read(supportMessagesProvider.notifier).refresh(),
                 child: ListView(
+                  primary: false,
                   padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
                   children: [
                     // Rich Forest-Lime gradient banner with distinct geometric motif
@@ -110,52 +112,52 @@ class _ContactUsScreenState extends ConsumerState<ContactUsScreen> {
                       clipBehavior: Clip.antiAlias,
                       child: Stack(
                         children: [
-                          // Geometric element 1: Tilted striped stadium bar
+                          // Geometric element 1: Large tilted stadium capsule
                           Positioned(
-                            right: 26,
-                            top: -22,
+                            right: 12,
+                            top: -38,
                             child: Transform.rotate(
                               angle: -0.52,
                               child: Container(
-                                width: 42,
-                                height: 140,
+                                width: 72,
+                                height: 186,
                                 decoration: BoxDecoration(
-                                  color: colors.accent.withValues(alpha: 0.16),
+                                  color: colors.accent.withValues(alpha: 0.18),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                               ),
                             ),
                           ),
-                          // Geometric element 2: Hollow glowing orbit ring + message dot
+                          // Geometric element 2: Large hollow glowing orbit ring + message dot
                           Positioned(
-                            right: -12,
-                            bottom: -18,
+                            right: -28,
+                            bottom: -34,
                             child: Container(
-                              width: 82,
-                              height: 82,
+                              width: 128,
+                              height: 128,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: colors.accent.withValues(alpha: 0.45),
-                                  width: 8,
+                                  color: colors.accent.withValues(alpha: 0.42),
+                                  width: 12,
                                 ),
                               ),
                             ),
                           ),
                           Positioned(
-                            right: 20,
+                            right: 18,
                             top: 18,
                             child: Container(
-                              width: 36,
-                              height: 36,
+                              width: 46,
+                              height: 46,
                               decoration: BoxDecoration(
                                 color: colors.accent,
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(14),
                               ),
                               alignment: Alignment.center,
                               child: Icon(
                                 LucideIcons.messageSquareHeart,
-                                size: 18,
+                                size: 22,
                                 color: colors.accentText,
                               ),
                             ),

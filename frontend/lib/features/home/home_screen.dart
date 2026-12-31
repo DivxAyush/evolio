@@ -43,8 +43,16 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final ScrollController _scrollController =
+      ScrollController(keepScrollOffset: false);
   _HomeCategoryFilter _filter = _HomeCategoryFilter.all;
   bool _checkedNotifPermission = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -207,6 +215,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           color: colors.accent,
           onRefresh: _onRefresh,
           child: CustomScrollView(
+            controller: _scrollController,
+            primary: false,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(

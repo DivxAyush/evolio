@@ -164,6 +164,7 @@ class _FoodResultScreenState extends ConsumerState<FoodResultScreen> {
             ),
             Expanded(
               child: ListView(
+                primary: false,
                 padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
                 children: [
                   if (file != null) ...[

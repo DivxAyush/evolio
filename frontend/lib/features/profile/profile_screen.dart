@@ -21,8 +21,22 @@ import '../../shared/widgets/settings_widgets.dart';
 import 'body_profile_sheet.dart';
 import 'profile_sheets.dart';
 
-class ProfileScreen extends ConsumerWidget {
+class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  final ScrollController _scrollController =
+      ScrollController(keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   String _themeLabel(ThemeMode mode) {
     return switch (mode) {
@@ -90,7 +104,7 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = context.evolioColors;
     final user = ref.watch(userProvider);
     final prefs = ref.watch(preferencesProvider);
@@ -109,6 +123,8 @@ class ProfileScreen extends ConsumerWidget {
       body: SafeArea(
         bottom: false,
         child: ListView(
+          controller: _scrollController,
+          primary: false,
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 114),
           children: [
             // Page Heading

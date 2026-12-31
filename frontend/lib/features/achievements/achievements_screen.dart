@@ -44,6 +44,7 @@ class AchievementsScreen extends ConsumerWidget {
                   await ref.read(calendarProvider.future);
                 },
                 child: ListView(
+                  primary: false,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
                   children: [
                     if (!context.canPop()) ...[

@@ -251,7 +251,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     );
 
     return PopScope(
-      canPop: _step == 0 && !isSubmitting,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
           _handleBack();
