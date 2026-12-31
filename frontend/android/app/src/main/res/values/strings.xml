@@ -4,9 +4,6 @@
     <string name="widget_tasks_label">Remaining Tasks</string>
     <string name="widget_tasks_description">View today\'s remaining Evolio tasks right on your home screen.</string>
 
-    <string name="widget_streak_wide_label">Mascot Streak (4x2)</string>
-    <string name="widget_streak_wide_desc">Keep your streak lit with expressive Evolio mascot mood and 5-day progress.</string>
-
     <string name="widget_streak_mini_label">Mascot Face (2x2)</string>
     <string name="widget_streak_mini_desc">Expressive mascot face showing your live daily streak status.</string>
 

@@ -11,7 +11,6 @@ import android.widget.RemoteViews
 
 object EvolioWidgetRegistry {
     fun refreshAll(context: Context) {
-        StreakMascotWideWidgetProvider.refresh(context)
         StreakMascotMiniWidgetProvider.refresh(context)
         EnergyStepsRingWideWidgetProvider.refresh(context)
         QuickActionsGridWidgetProvider.refresh(context)
@@ -58,43 +57,6 @@ object EvolioWidgetRegistry {
             )
             manager.updateAppWidget(id, views)
         }
-    }
-}
-
-class StreakMascotWideWidgetProvider : AppWidgetProvider() {
-    companion object {
-        fun refresh(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(
-                ComponentName(context, StreakMascotWideWidgetProvider::class.java)
-            )
-            updateWidgets(context, manager, ids)
-        }
-
-        private fun updateWidgets(
-            context: Context,
-            manager: AppWidgetManager,
-            ids: IntArray
-        ) {
-            EvolioWidgetRegistry.updateBitmapWidget(
-                context = context,
-                manager = manager,
-                widgetIds = ids,
-                layoutResId = R.layout.evolio_bitmap_widget_wide,
-                imageViewId = R.id.widget_bitmap_canvas,
-                route = "/home",
-                requestOffset = 21000,
-                render = EvolioWidgetCanvas::renderStreakMascotWide
-            )
-        }
-    }
-
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        updateWidgets(context, appWidgetManager, appWidgetIds)
     }
 }
 
