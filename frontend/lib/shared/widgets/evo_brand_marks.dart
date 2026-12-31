@@ -128,9 +128,9 @@ class _EvoBiteLogoPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final stroke = (w * 0.085).clamp(1.25, 3.4);
+    final stroke = (w * 0.095).clamp(1.4, 3.6);
 
-    final paint = Paint()
+    final bracketPaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
@@ -138,50 +138,70 @@ class _EvoBiteLogoPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
 
-    // Top-left & bottom-right diagonal scan brackets.
-    final tlBracket = Path()
-      ..moveTo(w * 0.11, h * 0.33)
-      ..lineTo(w * 0.11, h * 0.17)
-      ..quadraticBezierTo(w * 0.11, h * 0.11, w * 0.17, h * 0.11)
-      ..lineTo(w * 0.33, h * 0.11);
-    canvas.drawPath(tlBracket, paint);
+    // Subtle 4-corner AI food-scan viewfinder brackets.
+    final corners = [
+      Path()
+        ..moveTo(w * 0.12, h * 0.28)
+        ..lineTo(w * 0.12, h * 0.15)
+        ..quadraticBezierTo(w * 0.12, h * 0.10, w * 0.17, h * 0.10)
+        ..lineTo(w * 0.30, h * 0.10),
+      Path()
+        ..moveTo(w * 0.70, h * 0.10)
+        ..lineTo(w * 0.83, h * 0.10)
+        ..quadraticBezierTo(w * 0.88, h * 0.10, w * 0.88, h * 0.15)
+        ..lineTo(w * 0.88, h * 0.28),
+      Path()
+        ..moveTo(w * 0.12, h * 0.72)
+        ..lineTo(w * 0.12, h * 0.85)
+        ..quadraticBezierTo(w * 0.12, h * 0.90, w * 0.17, h * 0.90)
+        ..lineTo(w * 0.30, h * 0.90),
+      Path()
+        ..moveTo(w * 0.70, h * 0.90)
+        ..lineTo(w * 0.83, h * 0.90)
+        ..quadraticBezierTo(w * 0.88, h * 0.90, w * 0.88, h * 0.85)
+        ..lineTo(w * 0.88, h * 0.72),
+    ];
+    for (final c in corners) {
+      canvas.drawPath(c, bracketPaint);
+    }
 
-    final brBracket = Path()
-      ..moveTo(w * 0.67, h * 0.89)
-      ..lineTo(w * 0.83, h * 0.89)
-      ..quadraticBezierTo(w * 0.89, h * 0.89, w * 0.89, h * 0.83)
-      ..lineTo(w * 0.89, h * 0.67);
-    canvas.drawPath(brBracket, paint);
-
-    // Center nutrition bowl silhouette.
-    final bowl = Path()
-      ..moveTo(w * 0.24, h * 0.51)
-      ..lineTo(w * 0.76, h * 0.51)
-      ..cubicTo(
-        w * 0.76,
-        h * 0.70,
-        w * 0.64,
-        h * 0.78,
-        w * 0.50,
-        h * 0.78,
-      )
-      ..cubicTo(
-        w * 0.36,
-        h * 0.78,
-        w * 0.24,
-        h * 0.70,
-        w * 0.24,
-        h * 0.51,
-      )
+    // Crisp filled bitten-fruit emblem inside the scanner frame (Path.combine cuts bite cleanly).
+    final fruitBody = Path()
+      ..moveTo(w * 0.50, h * 0.36)
+      ..cubicTo(w * 0.58, h * 0.33, w * 0.72, h * 0.37, w * 0.72, h * 0.55)
+      ..cubicTo(w * 0.72, h * 0.71, w * 0.62, h * 0.80, w * 0.54, h * 0.79)
+      ..quadraticBezierTo(w * 0.50, h * 0.77, w * 0.46, h * 0.79)
+      ..cubicTo(w * 0.38, h * 0.80, w * 0.28, h * 0.71, w * 0.28, h * 0.55)
+      ..cubicTo(w * 0.28, h * 0.37, w * 0.42, h * 0.33, w * 0.50, h * 0.36)
       ..close();
-    canvas.drawPath(bowl, paint);
 
-    // Minimal slanted leaf/sprout accent above the bowl.
+    final biteCutout = Path()
+      ..addOval(
+        Rect.fromCircle(
+          center: Offset(w * 0.73, h * 0.51),
+          radius: w * 0.115,
+        ),
+      );
+
+    final bittenFruit = Path.combine(
+      PathOperation.difference,
+      fruitBody,
+      biteCutout,
+    );
+
+    final fillPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    canvas.drawPath(bittenFruit, fillPaint);
+
+    // Sleek tilted leaf above the fruit.
     final leaf = Path()
-      ..moveTo(w * 0.46, h * 0.40)
-      ..quadraticBezierTo(w * 0.47, h * 0.24, w * 0.63, h * 0.23)
-      ..quadraticBezierTo(w * 0.61, h * 0.38, w * 0.46, h * 0.40);
-    canvas.drawPath(leaf, paint);
+      ..moveTo(w * 0.50, h * 0.32)
+      ..quadraticBezierTo(w * 0.51, h * 0.20, w * 0.63, h * 0.20)
+      ..quadraticBezierTo(w * 0.60, h * 0.32, w * 0.50, h * 0.32)
+      ..close();
+    canvas.drawPath(leaf, fillPaint);
   }
 
   @override

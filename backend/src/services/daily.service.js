@@ -350,15 +350,14 @@ export const dailyService = {
       };
     }
 
-    await reconcilePlanAchievements(selectedPlan, now);
-
     const todayLocalDate = getTodayLocalDate(selectedPlan.timezone, now);
     const targetDate = date || todayLocalDate;
     const isToday = targetDate === todayLocalDate;
     const inRange =
       targetDate >= selectedPlan.startDate && targetDate <= selectedPlan.endDate;
 
-    const [tasks, versions, dailyRecords, weeklyStrip, user] = await Promise.all([
+    const [, tasks, versions, dailyRecords, user, runSummary] = await Promise.all([
+      reconcilePlanAchievements(selectedPlan, now),
       taskRepository.findTasksByPlan(selectedPlan._id, userId),
       inRange
         ? taskRepository.findApplicableVersionsForDate(
@@ -374,14 +373,14 @@ export const dailyService = {
             targetDate
           )
         : Promise.resolve([]),
-      buildWeeklyStrip(selectedPlan, todayLocalDate),
       userRepository.findById(userId).catch(() => null),
+      runService.getDashboardRunSummary(userId, selectedPlan.timezone, targetDate, now),
     ]);
 
-    const [missedAlerts, nutritionSummary, runSummary] = await Promise.all([
+    const [weeklyStrip, missedAlerts, nutritionSummary] = await Promise.all([
+      buildWeeklyStrip(selectedPlan, todayLocalDate),
       computeUnreadMissedAlerts(userId, selectedPlan._id, todayLocalDate, user),
       computeQuickNutritionSummary(userId, targetDate, user),
-      runService.getDashboardRunSummary(userId, selectedPlan.timezone, targetDate, now),
     ]);
 
     const taskById = new Map(tasks.map((t) => [t._id.toString(), t]));

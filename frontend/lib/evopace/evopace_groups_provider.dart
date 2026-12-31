@@ -96,12 +96,50 @@ final evoGroupsProvider =
     AsyncNotifierProvider<EvoGroupsNotifier, List<EvoGroupSummary>>(
         EvoGroupsNotifier.new);
 
-final evoGroupDetailProvider =
-    FutureProvider.autoDispose.family<EvoGroupDetail, String>(
-  (ref, groupId) async {
+class EvoGroupDetailNotifier
+    extends AutoDisposeFamilyAsyncNotifier<EvoGroupDetail, String> {
+  bool _disposed = false;
+
+  @override
+  Future<EvoGroupDetail> build(String arg) async {
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
     final userId = ref.read(userProvider)?.id;
     final prefs = ref.read(localPreferencesServiceProvider);
-    final cacheKey = 'evo_group_$groupId';
+    final cacheKey = 'evo_group_$arg';
+
+    if (userId != null) {
+      final cached = prefs.getCachedScopedJson(userId, cacheKey);
+      if (cached != null && cached['group'] is Map<String, dynamic>) {
+        unawaited(_silentRefresh(arg, userId, cacheKey));
+        return EvoGroupDetail.fromJson(
+          cached['group'] as Map<String, dynamic>,
+        );
+      }
+    }
+
+    return _fetch(arg, userId, cacheKey);
+  }
+
+  Future<void> _silentRefresh(
+    String groupId,
+    String userId,
+    String cacheKey,
+  ) async {
+    try {
+      final fresh = await _fetch(groupId, userId, cacheKey);
+      if (!_disposed) {
+        state = AsyncValue.data(fresh);
+      }
+    } catch (_) {}
+  }
+
+  Future<EvoGroupDetail> _fetch(
+    String groupId,
+    String? userId,
+    String cacheKey,
+  ) async {
+    final prefs = ref.read(localPreferencesServiceProvider);
     try {
       final data = await ref.read(dioClientProvider).get('/groups/$groupId');
       if (userId != null) {
@@ -119,7 +157,12 @@ final evoGroupDetailProvider =
       }
       rethrow;
     }
-  },
+  }
+}
+
+final evoGroupDetailProvider = AsyncNotifierProvider.autoDispose
+    .family<EvoGroupDetailNotifier, EvoGroupDetail, String>(
+  EvoGroupDetailNotifier.new,
 );
 
 class PendingGroupInvitesNotifier

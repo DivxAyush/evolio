@@ -8,6 +8,37 @@ export function isUserProActive(user, now = new Date()) {
   return new Date(user.proExpiresAt).getTime() > now.getTime();
 }
 
+const AUTH_CACHE_TTL_MS = 12_000;
+const authUserCache = new Map();
+
+export function invalidateAuthUserCache(userId) {
+  if (userId) authUserCache.delete(userId.toString());
+}
+
+async function fetchAuthUser(userId) {
+  const canCache = env.NODE_ENV !== 'test';
+  const key = userId.toString();
+  if (canCache) {
+    const cached = authUserCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.user;
+    }
+  }
+  const user = await User.findById(userId, null, { lean: true }).select(
+    '_id email fullName timezone role proExpiresAt webPortalAccess'
+  );
+  if (canCache && user) {
+    if (authUserCache.size > 250) {
+      authUserCache.clear();
+    }
+    authUserCache.set(key, {
+      user,
+      expiresAt: Date.now() + AUTH_CACHE_TTL_MS,
+    });
+  }
+  return user;
+}
+
 export async function requireAuth(req, _res, next) {
   try {
     const authHeader = req.headers.authorization;
@@ -34,9 +65,7 @@ export async function requireAuth(req, _res, next) {
       return next(new UnauthorizedError('Invalid access token.', 'INVALID_TOKEN'));
     }
 
-    const user = await User.findById(payload.sub, null, { lean: true }).select(
-      '_id email fullName timezone role proExpiresAt webPortalAccess'
-    );
+    const user = await fetchAuthUser(payload.sub);
     if (!user) {
       return next(new UnauthorizedError('Account not found.', 'UNAUTHORIZED'));
     }

@@ -37,7 +37,6 @@ class StridioScreen extends ConsumerStatefulWidget {
 class _StridioScreenState extends ConsumerState<StridioScreen> {
   late int _topTab; // 0 = Dashboard, 1 = Groups
   bool _isMonthMode = false;
-  EvoPaceActivityType _selectedMode = EvoPaceActivityType.walk;
   bool _starting = false;
 
   @override
@@ -94,9 +93,9 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
 
       await ref
           .read(activeRunProvider.notifier)
-          .startRun(activityType: _selectedMode);
+          .startRun(activityType: EvoPaceActivityType.run);
       if (mounted) {
-        context.push('/run/live?mode=${_selectedMode.apiValue.toLowerCase()}');
+        context.push('/run/live');
       }
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -355,17 +354,14 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                   ),
                   child: Row(
                     children: [
-                      if (activeRun.activityType == EvoPaceActivityType.walk)
-                        WalkingShoeIcon(size: 20, color: colors.accentText)
-                      else
-                        RunningShoeIcon(size: 20, color: colors.accentText),
+                      RunningShoeIcon(size: 20, color: colors.accentText),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Live ${activeRun.activityType.label} in progress',
+                              'Live Run in progress',
                               style: Theme.of(context)
                                   .textTheme
                                   .titleSmall
@@ -400,69 +396,75 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
             ),
             const SizedBox(height: 14),
           ] else ...[
-            // Start Activity Mode Picker (Walk vs Run, NO MAP on Dashboard)
+            // Sleek Running-Only Hero Launcher Card
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: colors.border),
+                color: colors.progressCard,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: colors.accent.withValues(alpha: 0.25),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'START ACTIVITY',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.mutedText,
-                          letterSpacing: 0.9,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(
-                        child: _ActivityModeCard(
-                          label: 'Walking',
-                          subtitle: 'Steps & distance',
-                          selected: _selectedMode == EvoPaceActivityType.walk,
-                          icon: WalkingShoeIcon(
-                            size: 26,
-                            color: _selectedMode == EvoPaceActivityType.walk
-                                ? colors.accent
-                                : colors.secondaryText,
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: colors.accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(
+                            color: colors.accent.withValues(alpha: 0.35),
                           ),
-                          onTap: () => setState(
-                              () => _selectedMode = EvoPaceActivityType.walk),
+                        ),
+                        alignment: Alignment.center,
+                        child: RunningShoeIcon(
+                          size: 22,
+                          color: colors.accent,
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: _ActivityModeCard(
-                          label: 'Running',
-                          subtitle: 'Pace & route',
-                          selected: _selectedMode == EvoPaceActivityType.run,
-                          icon: RunningShoeIcon(
-                            size: 26,
-                            color: _selectedMode == EvoPaceActivityType.run
-                                ? colors.accent
-                                : colors.secondaryText,
-                          ),
-                          onTap: () => setState(
-                              () => _selectedMode = EvoPaceActivityType.run),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Track Your Run',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    color: colors.progressCardText,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'GPS route, live splits & passive steps sync',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: colors.progressCardText
+                                        .withValues(alpha: 0.68),
+                                  ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   PrimaryButton(
-                    label: _selectedMode == EvoPaceActivityType.walk
-                        ? 'Start Walking'
-                        : 'Start Running',
-                    customIcon: _selectedMode == EvoPaceActivityType.walk
-                        ? WalkingShoeIcon(size: 19, color: colors.accentText)
-                        : RunningShoeIcon(size: 19, color: colors.accentText),
+                    label: 'Start Running',
+                    customIcon: RunningShoeIcon(
+                      size: 19,
+                      color: colors.accentText,
+                    ),
                     isLoading: _starting,
                     onPressed: _startActivity,
                   ),
@@ -558,11 +560,12 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                       movingSeconds: dash.dayStats.movingSeconds,
                       calories: dash.dayStats.caloriesBurned,
                       sessionsLabel:
-                          '${dash.dayStats.walksCount}W · ${dash.dayStats.runsCount}R',
+                          '${dash.dayStats.runsCount} ${dash.dayStats.runsCount == 1 ? 'Run' : 'Runs'}',
+                      showDailyGoalBar: true,
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'SESSIONS',
+                      'RUN SESSIONS',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: colors.secondaryText,
                             letterSpacing: 0.9,
@@ -580,7 +583,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                           border: Border.all(color: colors.border),
                         ),
                         child: Text(
-                          'No walk or run sessions recorded on this day.',
+                          'No runs recorded on this day. Background steps still count toward group rankings.',
                           style: Theme.of(context)
                               .textTheme
                               .bodySmall
@@ -680,7 +683,8 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                       movingSeconds: dash.monthStats.movingSeconds,
                       calories: dash.monthStats.caloriesBurned,
                       sessionsLabel:
-                          '${dash.monthStats.walksCount}W · ${dash.monthStats.runsCount}R',
+                          '${dash.monthStats.runsCount} ${dash.monthStats.runsCount == 1 ? 'Run' : 'Runs'}',
+                      showDailyGoalBar: false,
                     ),
                     const SizedBox(height: 14),
                     EvoPaceProgressChart(
@@ -720,7 +724,8 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _RecordCard(
-                          icon: WalkingShoeIcon(
+                          icon: Icon(
+                            LucideIcons.footprints,
                             size: 20,
                             color: colors.isDark
                                 ? colors.accent
@@ -815,75 +820,6 @@ class _TopTabButton extends StatelessWidget {
   }
 }
 
-class _ActivityModeCard extends StatelessWidget {
-  const _ActivityModeCard({
-    required this.label,
-    required this.subtitle,
-    required this.selected,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final String subtitle;
-  final bool selected;
-  final Widget icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.evolioColors;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: selected
-              ? colors.accent.withValues(alpha: 0.14)
-              : colors.elevatedSurface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? colors.accent : colors.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            icon,
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.copyWith(color: colors.secondaryText),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _PeriodChip extends StatelessWidget {
   const _PeriodChip({
     required this.label,
@@ -926,6 +862,7 @@ class _HeroStatsCard extends StatelessWidget {
     required this.movingSeconds,
     required this.calories,
     required this.sessionsLabel,
+    this.showDailyGoalBar = false,
   });
 
   final String eyebrow;
@@ -934,10 +871,12 @@ class _HeroStatsCard extends StatelessWidget {
   final int movingSeconds;
   final int calories;
   final String sessionsLabel;
+  final bool showDailyGoalBar;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
+    final goalPct = (steps / 8000.0).clamp(0.0, 1.0);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -947,16 +886,40 @@ class _HeroStatsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            eyebrow,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.progressCardText.withValues(alpha: 0.6),
-                  letterSpacing: 1.0,
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-          const SizedBox(height: 12),
           Row(
+            children: [
+              Text(
+                eyebrow,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colors.progressCardText.withValues(alpha: 0.62),
+                      letterSpacing: 1.0,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: colors.accent.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Text(
+                  sessionsLabel,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.accent,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
                 child: Column(
@@ -968,16 +931,16 @@ class _HeroStatsCard extends StatelessWidget {
                             color: colors.accent,
                             fontWeight: FontWeight.w800,
                             fontSize: 34,
-                            height: 1.05,
+                            height: 1.02,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
-                      'steps',
+                      showDailyGoalBar ? 'passive steps · 8k goal' : 'total steps',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color:
-                                colors.progressCardText.withValues(alpha: 0.65),
+                                colors.progressCardText.withValues(alpha: 0.62),
                           ),
                     ),
                   ],
@@ -994,33 +957,58 @@ class _HeroStatsCard extends StatelessWidget {
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(
-                    'distance',
+                    'run distance',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color:
-                              colors.progressCardText.withValues(alpha: 0.65),
+                              colors.progressCardText.withValues(alpha: 0.62),
                         ),
                   ),
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Divider(
-            height: 1,
-            color: colors.progressCardText.withValues(alpha: 0.12),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _MiniHeroMetric(
-                label: 'TIME',
-                value: StridioFormat.duration(movingSeconds),
+          if (showDailyGoalBar) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: goalPct,
+                minHeight: 6,
+                backgroundColor:
+                    colors.progressCardText.withValues(alpha: 0.12),
+                valueColor: AlwaysStoppedAnimation<Color>(colors.accent),
               ),
-              _MiniHeroMetric(label: 'CALORIES', value: '$calories kcal'),
-              _MiniHeroMetric(label: 'SESSIONS', value: sessionsLabel),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _MiniHeroMetric(
+                  label: 'TIME',
+                  value: StridioFormat.duration(movingSeconds),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MiniHeroMetric(
+                  label: 'CALORIES',
+                  value: '$calories kcal',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MiniHeroMetric(
+                  label: 'AVG PACE',
+                  value: distanceMeters > 20 && movingSeconds > 0
+                      ? StridioFormat.pace(
+                          (movingSeconds / (distanceMeters / 1000.0)).round(),
+                        )
+                      : '--:--',
+                ),
+              ),
             ],
           ),
         ],
@@ -1037,26 +1025,36 @@ class _MiniHeroMetric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colors.progressCardText.withValues(alpha: 0.55),
-                fontSize: 10,
-              ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: colors.progressCardText,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-        ),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: colors.progressCardText.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.progressCardText.withValues(alpha: 0.56),
+                  fontSize: 9.5,
+                  letterSpacing: 0.6,
+                ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: colors.progressCardText,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+          ),
+        ],
+      ),
     );
   }
 }

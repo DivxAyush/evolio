@@ -804,231 +804,318 @@ final evoPaceDashboardMonthProvider = StateProvider<DateTime>((ref) {
   return DateTime(now.year, now.month, 1);
 });
 
-final evoPaceDashboardProvider =
-    FutureProvider<EvoPaceDashboardModel>((ref) async {
-  final auth = ref.watch(authProvider);
-  final selectedDate = ref.watch(evoPaceSelectedDateProvider);
-  final monthDt = ref.watch(evoPaceDashboardMonthProvider);
-  final now = DateTime.now();
-  final todayIso =
-      '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+class EvoPaceDashboardNotifier extends AsyncNotifier<EvoPaceDashboardModel> {
+  @override
+  Future<EvoPaceDashboardModel> build() async {
+    final auth = ref.watch(authProvider);
+    final selectedDate = ref.watch(evoPaceSelectedDateProvider);
+    final monthDt = ref.watch(evoPaceDashboardMonthProvider);
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
-  if (auth.status != AuthStatus.authenticated) {
-    return EvoPaceDashboardModel(
-      todayLocalDate: todayIso,
-      selectedDate: selectedDate,
-      year: monthDt.year,
-      month: monthDt.month,
-      dayStats: EvoPaceDayStats(localDate: selectedDate),
-      monthStats: EvoPaceMonthStats(year: monthDt.year, month: monthDt.month),
-      personalRecords: const EvoPaceRecords(),
-    );
-  }
-
-  final userId = auth.user?.id;
-  final prefs = ref.read(localPreferencesServiceProvider);
-  final dashCacheKey =
-      'evopace_dash_${selectedDate}_${monthDt.year}_${monthDt.month}';
-
-  EvoPaceDashboardModel? base;
-  try {
-    final data = await ref.read(dioClientProvider).get(
-      '/runs/dashboard',
-      queryParameters: {
-        'date': selectedDate,
-        'year': monthDt.year,
-        'month': monthDt.month,
-      },
-    );
-    if (userId != null) {
-      await prefs.cacheScopedJson(userId, dashCacheKey, data);
-    }
-    base = EvoPaceDashboardModel.fromJson(
-      data['dashboard'] as Map<String, dynamic>,
-    );
-  } catch (_) {
-    if (userId != null) {
-      final cached = prefs.getCachedScopedJson(userId, dashCacheKey);
-      if (cached != null && cached['dashboard'] is Map<String, dynamic>) {
-        base = EvoPaceDashboardModel.fromJson(
-          cached['dashboard'] as Map<String, dynamic>,
-        );
-      }
-    }
-  }
-
-  final cachedTodaySteps =
-      await ref.read(stridioNativeServiceProvider).getCachedTodaySteps();
-
-  final remote = base ??
-      EvoPaceDashboardModel(
+    if (auth.status != AuthStatus.authenticated) {
+      return EvoPaceDashboardModel(
         todayLocalDate: todayIso,
         selectedDate: selectedDate,
         year: monthDt.year,
         month: monthDt.month,
         dayStats: EvoPaceDayStats(localDate: selectedDate),
-        monthStats: EvoPaceMonthStats(
-          year: monthDt.year,
-          month: monthDt.month,
-          dailySeries: List.generate(
-            DateTime(monthDt.year, monthDt.month + 1, 0).day,
-            (i) {
-              final d =
-                  '${monthDt.year.toString().padLeft(4, '0')}-${monthDt.month.toString().padLeft(2, '0')}-${(i + 1).toString().padLeft(2, '0')}';
-              return EvoPaceDailyPoint(day: i + 1, localDate: d);
-            },
-          ),
-        ),
+        monthStats: EvoPaceMonthStats(year: monthDt.year, month: monthDt.month),
         personalRecords: const EvoPaceRecords(),
       );
-
-  if (userId == null) return remote;
-  final pending = ref.read(runRepositoryProvider).getPendingRuns(userId);
-  final seenRemoteIds = remote.dayStats.sessions.map((r) => r.clientRunId).toSet();
-
-  final monthPrefix =
-      '${monthDt.year.toString().padLeft(4, '0')}-${monthDt.month.toString().padLeft(2, '0')}';
-  final dayPending = pending
-      .where((p) => p.localDate == selectedDate && !seenRemoteIds.contains(p.clientRunId))
-      .toList();
-  final monthPending =
-      pending.where((p) => p.localDate.startsWith(monthPrefix)).toList();
-
-  final mergedDaySessions = [...dayPending, ...remote.dayStats.sessions];
-  final dayDist = remote.dayStats.distanceMeters +
-      dayPending.fold<int>(0, (s, e) => s + e.distanceMeters);
-  final rawDaySteps = remote.dayStats.steps +
-      dayPending.fold<int>(0, (s, e) => s + e.steps);
-  final daySteps = selectedDate == todayIso
-      ? math.max(rawDaySteps, cachedTodaySteps)
-      : rawDaySteps;
-  final dayMov = remote.dayStats.movingSeconds +
-      dayPending.fold<int>(0, (s, e) => s + e.movingSeconds);
-  final dayCal = remote.dayStats.caloriesBurned +
-      dayPending.fold<int>(0, (s, e) => s + e.caloriesBurned);
-  final dayRuns = remote.dayStats.runsCount +
-      dayPending.where((e) => e.activityType == EvoPaceActivityType.run).length;
-  final dayWalks = remote.dayStats.walksCount +
-      dayPending.where((e) => e.activityType == EvoPaceActivityType.walk).length;
-
-  final pendingByDate = <String, List<RunModel>>{};
-  for (final p in monthPending) {
-    pendingByDate.putIfAbsent(p.localDate, () => []).add(p);
-  }
-  final updatedSeries = remote.monthStats.dailySeries.map((pt) {
-    final extra = pendingByDate[pt.localDate];
-    final extraStepsFromPending =
-        extra?.fold<int>(0, (s, e) => s + e.steps) ?? 0;
-    final rawPointSteps = pt.steps + extraStepsFromPending;
-    final finalPointSteps = pt.localDate == todayIso
-        ? math.max(rawPointSteps, cachedTodaySteps)
-        : rawPointSteps;
-    if ((extra == null || extra.isEmpty) && finalPointSteps == pt.steps) {
-      return pt;
     }
-    return EvoPaceDailyPoint(
-      day: pt.day,
-      localDate: pt.localDate,
-      distanceMeters: pt.distanceMeters +
-          (extra?.fold<int>(0, (s, e) => s + e.distanceMeters) ?? 0),
-      steps: finalPointSteps,
-      movingSeconds: pt.movingSeconds +
-          (extra?.fold<int>(0, (s, e) => s + e.movingSeconds) ?? 0),
-      caloriesBurned: pt.caloriesBurned +
-          (extra?.fold<int>(0, (s, e) => s + e.caloriesBurned) ?? 0),
-      sessionsCount: pt.sessionsCount + (extra?.length ?? 0),
+
+    final userId = auth.user?.id;
+    final prefs = ref.read(localPreferencesServiceProvider);
+    final dashCacheKey =
+        'evopace_dash_${selectedDate}_${monthDt.year}_${monthDt.month}';
+
+    final cachedTodaySteps =
+        await ref.read(stridioNativeServiceProvider).getCachedTodaySteps();
+
+    if (userId != null) {
+      final cached = prefs.getCachedScopedJson(userId, dashCacheKey);
+      if (cached != null && cached['dashboard'] is Map<String, dynamic>) {
+        final base = EvoPaceDashboardModel.fromJson(
+          cached['dashboard'] as Map<String, dynamic>,
+        );
+        unawaited(_silentRefresh(userId, selectedDate, monthDt, todayIso, dashCacheKey));
+        return _mergeLocalIntoDashboard(
+          base,
+          userId: userId,
+          selectedDate: selectedDate,
+          monthDt: monthDt,
+          todayIso: todayIso,
+          cachedTodaySteps: cachedTodaySteps,
+        );
+      }
+    }
+
+    return _fetchDashboard(
+      userId: userId,
+      selectedDate: selectedDate,
+      monthDt: monthDt,
+      todayIso: todayIso,
+      dashCacheKey: dashCacheKey,
+      cachedTodaySteps: cachedTodaySteps,
     );
-  }).toList();
-
-  final monthDist = remote.monthStats.distanceMeters +
-      monthPending.fold<int>(0, (s, e) => s + e.distanceMeters);
-  final extraTodayStepsForMonth = monthPrefix == todayIso.substring(0, 7)
-      ? math.max(
-          0,
-          cachedTodaySteps -
-              remote.monthStats.dailySeries
-                  .where((pt) => pt.localDate == todayIso)
-                  .fold<int>(0, (s, pt) => s + pt.steps),
-        )
-      : 0;
-  final monthSteps = remote.monthStats.steps +
-      monthPending.fold<int>(0, (s, e) => s + e.steps) +
-      extraTodayStepsForMonth;
-
-  var bestDist = remote.personalRecords.bestRunDistanceMeters;
-  var bestTitle = remote.personalRecords.bestRunTitle;
-  var bestDate = remote.personalRecords.bestRunLocalDate;
-  for (final p in pending) {
-    if (p.distanceMeters > bestDist) {
-      bestDist = p.distanceMeters;
-      bestTitle = p.title;
-      bestDate = p.localDate;
-    }
   }
-  final maxStepsCandidate = math.max(daySteps, cachedTodaySteps);
-  final bestSteps = maxStepsCandidate > remote.personalRecords.bestDaySteps
-      ? maxStepsCandidate
-      : remote.personalRecords.bestDaySteps;
-  final bestStepsDate = maxStepsCandidate > remote.personalRecords.bestDaySteps
-      ? (daySteps >= cachedTodaySteps ? selectedDate : todayIso)
-      : remote.personalRecords.bestDayStepsLocalDate;
 
-  return EvoPaceDashboardModel(
-    todayLocalDate: todayIso,
-    selectedDate: remote.selectedDate,
-    year: remote.year,
-    month: remote.month,
-    dayStats: EvoPaceDayStats(
-      localDate: selectedDate,
-      distanceMeters: dayDist,
-      steps: daySteps,
-      movingSeconds: dayMov,
-      caloriesBurned: dayCal,
-      runsCount: dayRuns,
-      walksCount: dayWalks,
-      sessionsCount: mergedDaySessions.length,
-      avgPaceSecondsPerKm: dayDist > 10 && dayMov > 0
-          ? (dayMov / (dayDist / 1000.0)).round()
-          : 0,
-      sessions: mergedDaySessions,
-    ),
-    monthStats: EvoPaceMonthStats(
-      year: remote.monthStats.year,
-      month: remote.monthStats.month,
-      distanceMeters: monthDist,
-      steps: monthSteps,
-      movingSeconds: remote.monthStats.movingSeconds +
-          monthPending.fold<int>(0, (s, e) => s + e.movingSeconds),
-      caloriesBurned: remote.monthStats.caloriesBurned +
-          monthPending.fold<int>(0, (s, e) => s + e.caloriesBurned),
-      runsCount: remote.monthStats.runsCount +
-          monthPending
-              .where((e) => e.activityType == EvoPaceActivityType.run)
-              .length,
-      walksCount: remote.monthStats.walksCount +
-          monthPending
-              .where((e) => e.activityType == EvoPaceActivityType.walk)
-              .length,
-      sessionsCount: remote.monthStats.sessionsCount + monthPending.length,
-      prevMonthDistanceMeters: remote.monthStats.prevMonthDistanceMeters,
-      prevMonthSteps: remote.monthStats.prevMonthSteps,
-      distanceDeltaPercent: remote.monthStats.prevMonthDistanceMeters > 0
-          ? double.parse(
-              (((monthDist - remote.monthStats.prevMonthDistanceMeters) /
-                          remote.monthStats.prevMonthDistanceMeters) *
-                      100)
-                  .toStringAsFixed(1),
-            )
-          : remote.monthStats.distanceDeltaPercent,
-      dailySeries: updatedSeries,
-    ),
-    personalRecords: EvoPaceRecords(
-      bestRunDistanceMeters: bestDist,
-      bestRunLocalDate: bestTitle != null ? bestDate : null,
-      bestRunTitle: bestTitle,
-      bestDaySteps: bestSteps,
-      bestDayStepsLocalDate: bestStepsDate,
-      bestPaceSecondsPerKm: remote.personalRecords.bestPaceSecondsPerKm,
-    ),
-  );
-});
+  Future<void> _silentRefresh(
+    String userId,
+    String selectedDate,
+    DateTime monthDt,
+    String todayIso,
+    String dashCacheKey,
+  ) async {
+    try {
+      final cachedTodaySteps =
+          await ref.read(stridioNativeServiceProvider).getCachedTodaySteps();
+      final fresh = await _fetchDashboard(
+        userId: userId,
+        selectedDate: selectedDate,
+        monthDt: monthDt,
+        todayIso: todayIso,
+        dashCacheKey: dashCacheKey,
+        cachedTodaySteps: cachedTodaySteps,
+      );
+      if (ref.read(evoPaceSelectedDateProvider) == selectedDate &&
+          ref.read(evoPaceDashboardMonthProvider) == monthDt) {
+        state = AsyncValue.data(fresh);
+      }
+    } catch (_) {}
+  }
+
+  Future<EvoPaceDashboardModel> _fetchDashboard({
+    required String? userId,
+    required String selectedDate,
+    required DateTime monthDt,
+    required String todayIso,
+    required String dashCacheKey,
+    required int cachedTodaySteps,
+  }) async {
+    final prefs = ref.read(localPreferencesServiceProvider);
+    EvoPaceDashboardModel? base;
+    try {
+      final data = await ref.read(dioClientProvider).get(
+        '/runs/dashboard',
+        queryParameters: {
+          'date': selectedDate,
+          'year': monthDt.year,
+          'month': monthDt.month,
+        },
+      );
+      if (userId != null) {
+        await prefs.cacheScopedJson(userId, dashCacheKey, data);
+      }
+      base = EvoPaceDashboardModel.fromJson(
+        data['dashboard'] as Map<String, dynamic>,
+      );
+    } catch (_) {
+      if (userId != null) {
+        final cached = prefs.getCachedScopedJson(userId, dashCacheKey);
+        if (cached != null && cached['dashboard'] is Map<String, dynamic>) {
+          base = EvoPaceDashboardModel.fromJson(
+            cached['dashboard'] as Map<String, dynamic>,
+          );
+        }
+      }
+    }
+
+    final remote = base ??
+        EvoPaceDashboardModel(
+          todayLocalDate: todayIso,
+          selectedDate: selectedDate,
+          year: monthDt.year,
+          month: monthDt.month,
+          dayStats: EvoPaceDayStats(localDate: selectedDate),
+          monthStats: EvoPaceMonthStats(
+            year: monthDt.year,
+            month: monthDt.month,
+            dailySeries: List.generate(
+              DateTime(monthDt.year, monthDt.month + 1, 0).day,
+              (i) {
+                final d =
+                    '${monthDt.year.toString().padLeft(4, '0')}-${monthDt.month.toString().padLeft(2, '0')}-${(i + 1).toString().padLeft(2, '0')}';
+                return EvoPaceDailyPoint(day: i + 1, localDate: d);
+              },
+            ),
+          ),
+          personalRecords: const EvoPaceRecords(),
+        );
+
+    return _mergeLocalIntoDashboard(
+      remote,
+      userId: userId,
+      selectedDate: selectedDate,
+      monthDt: monthDt,
+      todayIso: todayIso,
+      cachedTodaySteps: cachedTodaySteps,
+    );
+  }
+
+  EvoPaceDashboardModel _mergeLocalIntoDashboard(
+    EvoPaceDashboardModel remote, {
+    required String? userId,
+    required String selectedDate,
+    required DateTime monthDt,
+    required String todayIso,
+    required int cachedTodaySteps,
+  }) {
+    if (userId == null) return remote;
+    final pending = ref.read(runRepositoryProvider).getPendingRuns(userId);
+    final seenRemoteIds = remote.dayStats.sessions.map((r) => r.clientRunId).toSet();
+
+    final monthPrefix =
+        '${monthDt.year.toString().padLeft(4, '0')}-${monthDt.month.toString().padLeft(2, '0')}';
+    final dayPending = pending
+        .where((p) => p.localDate == selectedDate && !seenRemoteIds.contains(p.clientRunId))
+        .toList();
+    final monthPending =
+        pending.where((p) => p.localDate.startsWith(monthPrefix)).toList();
+
+    final mergedDaySessions = [...dayPending, ...remote.dayStats.sessions];
+    final dayDist = remote.dayStats.distanceMeters +
+        dayPending.fold<int>(0, (s, e) => s + e.distanceMeters);
+    final rawDaySteps = remote.dayStats.steps +
+        dayPending.fold<int>(0, (s, e) => s + e.steps);
+    final daySteps = selectedDate == todayIso
+        ? math.max(rawDaySteps, cachedTodaySteps)
+        : rawDaySteps;
+    final dayMov = remote.dayStats.movingSeconds +
+        dayPending.fold<int>(0, (s, e) => s + e.movingSeconds);
+    final dayCal = remote.dayStats.caloriesBurned +
+        dayPending.fold<int>(0, (s, e) => s + e.caloriesBurned);
+    final dayRuns = remote.dayStats.runsCount +
+        dayPending.where((e) => e.activityType == EvoPaceActivityType.run).length;
+    final dayWalks = remote.dayStats.walksCount +
+        dayPending.where((e) => e.activityType == EvoPaceActivityType.walk).length;
+
+    final pendingByDate = <String, List<RunModel>>{};
+    for (final p in monthPending) {
+      pendingByDate.putIfAbsent(p.localDate, () => []).add(p);
+    }
+    final updatedSeries = remote.monthStats.dailySeries.map((pt) {
+      final extra = pendingByDate[pt.localDate];
+      final extraStepsFromPending =
+          extra?.fold<int>(0, (s, e) => s + e.steps) ?? 0;
+      final rawPointSteps = pt.steps + extraStepsFromPending;
+      final finalPointSteps = pt.localDate == todayIso
+          ? math.max(rawPointSteps, cachedTodaySteps)
+          : rawPointSteps;
+      if ((extra == null || extra.isEmpty) && finalPointSteps == pt.steps) {
+        return pt;
+      }
+      return EvoPaceDailyPoint(
+        day: pt.day,
+        localDate: pt.localDate,
+        distanceMeters: pt.distanceMeters +
+            (extra?.fold<int>(0, (s, e) => s + e.distanceMeters) ?? 0),
+        steps: finalPointSteps,
+        movingSeconds: pt.movingSeconds +
+            (extra?.fold<int>(0, (s, e) => s + e.movingSeconds) ?? 0),
+        caloriesBurned: pt.caloriesBurned +
+            (extra?.fold<int>(0, (s, e) => s + e.caloriesBurned) ?? 0),
+        sessionsCount: pt.sessionsCount + (extra?.length ?? 0),
+      );
+    }).toList();
+
+    final monthDist = remote.monthStats.distanceMeters +
+        monthPending.fold<int>(0, (s, e) => s + e.distanceMeters);
+    final extraTodayStepsForMonth = monthPrefix == todayIso.substring(0, 7)
+        ? math.max(
+            0,
+            cachedTodaySteps -
+                remote.monthStats.dailySeries
+                    .where((pt) => pt.localDate == todayIso)
+                    .fold<int>(0, (s, pt) => s + pt.steps),
+          )
+        : 0;
+    final monthSteps = remote.monthStats.steps +
+        monthPending.fold<int>(0, (s, e) => s + e.steps) +
+        extraTodayStepsForMonth;
+
+    var bestDist = remote.personalRecords.bestRunDistanceMeters;
+    var bestTitle = remote.personalRecords.bestRunTitle;
+    var bestDate = remote.personalRecords.bestRunLocalDate;
+    for (final p in pending) {
+      if (p.distanceMeters > bestDist) {
+        bestDist = p.distanceMeters;
+        bestTitle = p.title;
+        bestDate = p.localDate;
+      }
+    }
+    final maxStepsCandidate = math.max(daySteps, cachedTodaySteps);
+    final bestSteps = maxStepsCandidate > remote.personalRecords.bestDaySteps
+        ? maxStepsCandidate
+        : remote.personalRecords.bestDaySteps;
+    final bestStepsDate = maxStepsCandidate > remote.personalRecords.bestDaySteps
+        ? (daySteps >= cachedTodaySteps ? selectedDate : todayIso)
+        : remote.personalRecords.bestDayStepsLocalDate;
+
+    return EvoPaceDashboardModel(
+      todayLocalDate: todayIso,
+      selectedDate: remote.selectedDate,
+      year: remote.year,
+      month: remote.month,
+      dayStats: EvoPaceDayStats(
+        localDate: selectedDate,
+        distanceMeters: dayDist,
+        steps: daySteps,
+        movingSeconds: dayMov,
+        caloriesBurned: dayCal,
+        runsCount: dayRuns,
+        walksCount: dayWalks,
+        sessionsCount: mergedDaySessions.length,
+        avgPaceSecondsPerKm: dayDist > 10 && dayMov > 0
+            ? (dayMov / (dayDist / 1000.0)).round()
+            : 0,
+        sessions: mergedDaySessions,
+      ),
+      monthStats: EvoPaceMonthStats(
+        year: remote.monthStats.year,
+        month: remote.monthStats.month,
+        distanceMeters: monthDist,
+        steps: monthSteps,
+        movingSeconds: remote.monthStats.movingSeconds +
+            monthPending.fold<int>(0, (s, e) => s + e.movingSeconds),
+        caloriesBurned: remote.monthStats.caloriesBurned +
+            monthPending.fold<int>(0, (s, e) => s + e.caloriesBurned),
+        runsCount: remote.monthStats.runsCount +
+            monthPending
+                .where((e) => e.activityType == EvoPaceActivityType.run)
+                .length,
+        walksCount: remote.monthStats.walksCount +
+            monthPending
+                .where((e) => e.activityType == EvoPaceActivityType.walk)
+                .length,
+        sessionsCount: remote.monthStats.sessionsCount + monthPending.length,
+        prevMonthDistanceMeters: remote.monthStats.prevMonthDistanceMeters,
+        prevMonthSteps: remote.monthStats.prevMonthSteps,
+        distanceDeltaPercent: remote.monthStats.prevMonthDistanceMeters > 0
+            ? double.parse(
+                (((monthDist - remote.monthStats.prevMonthDistanceMeters) /
+                            remote.monthStats.prevMonthDistanceMeters) *
+                        100)
+                    .toStringAsFixed(1),
+              )
+            : remote.monthStats.distanceDeltaPercent,
+        dailySeries: updatedSeries,
+      ),
+      personalRecords: EvoPaceRecords(
+        bestRunDistanceMeters: bestDist,
+        bestRunLocalDate: bestTitle != null ? bestDate : null,
+        bestRunTitle: bestTitle,
+        bestDaySteps: bestSteps,
+        bestDayStepsLocalDate: bestStepsDate,
+        bestPaceSecondsPerKm: remote.personalRecords.bestPaceSecondsPerKm,
+      ),
+    );
+  }
+}
+
+final evoPaceDashboardProvider =
+    AsyncNotifierProvider<EvoPaceDashboardNotifier, EvoPaceDashboardModel>(
+  EvoPaceDashboardNotifier.new,
+);

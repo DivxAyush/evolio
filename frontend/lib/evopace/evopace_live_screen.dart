@@ -33,14 +33,13 @@ class EvoPaceLiveScreen extends ConsumerStatefulWidget {
 
 class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
   LatLng? _initialCenter;
-  late EvoPaceActivityType _selectedMode;
+  static const EvoPaceActivityType _selectedMode = EvoPaceActivityType.run;
   bool _starting = false;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _selectedMode = widget.initialActivityType;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await ref.read(activeRunProvider.notifier).hydrateFromNative();
       final native = ref.read(stridioNativeServiceProvider);
@@ -159,11 +158,10 @@ class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
 
   Future<void> _showSessionCompletedSheet(RunModel run) async {
     final colors = context.evolioColors;
-    final isWalk = run.activityType == EvoPaceActivityType.walk;
     await AppBottomSheet.show<void>(
       context: context,
       builder: (ctx) => AppBottomSheet(
-        title: isWalk ? 'Walk Saved' : 'Run Saved',
+        title: 'Run Saved',
         maxHeightFactor: 0.72,
         stickyFooter: Row(
           children: [
@@ -204,18 +202,11 @@ class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
           children: [
             Row(
               children: [
-                if (isWalk)
-                  WalkingShoeIcon(
-                    size: 22,
-                    color:
-                        colors.isDark ? EvolioColors.limeGreen : colors.accent,
-                  )
-                else
-                  RunningShoeIcon(
-                    size: 22,
-                    color:
-                        colors.isDark ? EvolioColors.limeGreen : colors.accent,
-                  ),
+                RunningShoeIcon(
+                  size: 22,
+                  color:
+                      colors.isDark ? EvolioColors.limeGreen : colors.accent,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -296,35 +287,23 @@ class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
     final isRunning = snap.status == StridioRunStatus.running;
     final isPaused = snap.status == StridioRunStatus.paused;
     final isActive = snap.isActive;
-    final activeType = isActive ? snap.activityType : _selectedMode;
-    final isWalk = activeType == EvoPaceActivityType.walk;
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
             AppHeader(
-              title: isActive
-                  ? (isWalk ? 'Live Walk' : 'Live Run')
-                  : (isWalk ? 'Start Walk' : 'Start Run'),
+              title: isActive ? 'Live Run' : 'Start Run',
               onBack: () => context.pop(),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (isWalk)
-                    WalkingShoeIcon(
-                      size: 21,
-                      color: colors.isDark
-                          ? EvolioColors.limeGreen
-                          : colors.accent,
-                    )
-                  else
-                    RunningShoeIcon(
-                      size: 21,
-                      color: colors.isDark
-                          ? EvolioColors.limeGreen
-                          : colors.accent,
-                    ),
+                  RunningShoeIcon(
+                    size: 21,
+                    color: colors.isDark
+                        ? EvolioColors.limeGreen
+                        : colors.accent,
+                  ),
                   const SizedBox(width: 8),
                   _LiveStatusBadge(
                     isActive: isActive,
@@ -384,42 +363,6 @@ class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
                     ),
                   ],
                   const SizedBox(height: 14),
-                  if (!isActive) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _LiveModeToggleTile(
-                            label: 'Walking',
-                            selected: _selectedMode == EvoPaceActivityType.walk,
-                            icon: WalkingShoeIcon(
-                              size: 22,
-                              color: _selectedMode == EvoPaceActivityType.walk
-                                  ? colors.accentText
-                                  : colors.primaryText,
-                            ),
-                            onTap: () => setState(
-                                () => _selectedMode = EvoPaceActivityType.walk),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _LiveModeToggleTile(
-                            label: 'Running',
-                            selected: _selectedMode == EvoPaceActivityType.run,
-                            icon: RunningShoeIcon(
-                              size: 22,
-                              color: _selectedMode == EvoPaceActivityType.run
-                                  ? colors.accentText
-                                  : colors.primaryText,
-                            ),
-                            onTap: () => setState(
-                                () => _selectedMode = EvoPaceActivityType.run),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                  ],
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -540,18 +483,11 @@ class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
                   const SizedBox(height: 14),
                   if (!isActive) ...[
                     PrimaryButton(
-                      label: _selectedMode == EvoPaceActivityType.walk
-                          ? 'Start Walking'
-                          : 'Start Running',
-                      customIcon: _selectedMode == EvoPaceActivityType.walk
-                          ? WalkingShoeIcon(
-                              size: 20,
-                              color: colors.accentText,
-                            )
-                          : RunningShoeIcon(
-                              size: 20,
-                              color: colors.accentText,
-                            ),
+                      label: 'Start Running',
+                      customIcon: RunningShoeIcon(
+                        size: 20,
+                        color: colors.accentText,
+                      ),
                       isLoading: _starting,
                       onPressed: _activateAndStart,
                     ),
@@ -657,52 +593,6 @@ class _EvoPaceLiveScreenState extends ConsumerState<EvoPaceLiveScreen> {
                   ],
                 ],
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LiveModeToggleTile extends StatelessWidget {
-  const _LiveModeToggleTile({
-    required this.label,
-    required this.selected,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final Widget icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.evolioColors;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: selected ? colors.accent : colors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? colors.accent : colors.border,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            icon,
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: selected ? colors.accentText : colors.primaryText,
-                    fontWeight: FontWeight.w700,
-                  ),
             ),
           ],
         ),
@@ -861,9 +751,8 @@ class _FinishSessionSheetState extends State<_FinishSessionSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    final isWalk = widget.snap.activityType == EvoPaceActivityType.walk;
     return AppBottomSheet(
-      title: isWalk ? 'Finish & Save Walk?' : 'Finish & Save Run?',
+      title: 'Finish & Save Run?',
       maxHeightFactor: 0.56,
       stickyFooter: Row(
         children: [
@@ -879,7 +768,7 @@ class _FinishSessionSheetState extends State<_FinishSessionSheet> {
           Expanded(
             flex: 2,
             child: PrimaryButton(
-              label: isWalk ? 'Save Walk' : 'Save Run',
+              label: 'Save Run',
               isLoading: _saving,
               onPressed: _save,
             ),
@@ -917,8 +806,8 @@ class _FinishSessionSheetState extends State<_FinishSessionSheet> {
           const SizedBox(height: 12),
           AppTextField(
             controller: _titleCtrl,
-            label: isWalk ? 'Walk Title' : 'Run Title',
-            hint: isWalk ? 'Evening Walk' : 'Morning 5K',
+            label: 'Run Title',
+            hint: 'Morning 5K',
           ),
         ],
       ),

@@ -31,7 +31,8 @@ export async function connectDatabase(uri = env.MONGODB_URI) {
       serverSelectionTimeoutMS: 8000,
       connectTimeoutMS: 5000,
       socketTimeoutMS: 20000,
-      maxPoolSize: 5,
+      maxPoolSize: 10,
+      minPoolSize: 1,
     })
     .then(() => {
       if (

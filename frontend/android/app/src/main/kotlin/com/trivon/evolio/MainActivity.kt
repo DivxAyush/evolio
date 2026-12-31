@@ -416,10 +416,17 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         bypassNextStopIconSwap = false
+        PassiveStepCounter.schedulePeriodicRollover(applicationContext)
+        PassiveStepCounter.startLiveObserver(applicationContext)
         val snap = RunTrackingService.readStoredSnapshotJson(this)
         if (!snap.isNullOrEmpty()) {
             eventSink?.success(snap)
         }
+    }
+
+    override fun onPause() {
+        PassiveStepCounter.stopLiveObserver()
+        super.onPause()
     }
 
     override fun onStop() {

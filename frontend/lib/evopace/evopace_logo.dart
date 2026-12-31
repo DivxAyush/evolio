@@ -33,7 +33,7 @@ class _SmartAthleticsLogoPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.052
+      ..strokeWidth = w * 0.125
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
@@ -247,89 +247,13 @@ class PodiumMedalBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (Color rimColor, Color fillColor, Color textColor) = switch (rank) {
-      1 => (
-          const Color(0xFFFDE047),
-          const Color(0xFFEAB308),
-          const Color(0xFF1F1600),
-        ),
-      2 => (
-          const Color(0xFFF1F5F9),
-          const Color(0xFF94A3B8),
-          const Color(0xFF0F172A),
-        ),
-      _ => (
-          const Color(0xFFFDBA74),
-          const Color(0xFFC26D3A),
-          const Color(0xFF1F0F05),
-        ),
-    };
-
-    return SizedBox(
+    final safeRank = rank.clamp(1, 3);
+    return Image.asset(
+      'assets/branding/medal_$safeRank.png',
       width: size,
       height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          CustomPaint(
-            size: Size.square(size),
-            painter: _MedalRibbonPainter(color: rimColor),
-          ),
-          Container(
-            width: size * 0.72,
-            height: size * 0.72,
-            margin: EdgeInsets.only(top: size * 0.16),
-            decoration: BoxDecoration(
-              color: fillColor,
-              shape: BoxShape.circle,
-              border: Border.all(color: rimColor, width: 1.5),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '$rank',
-              style: TextStyle(
-                color: textColor,
-                fontSize: size * 0.36,
-                fontWeight: FontWeight.w900,
-                height: 1,
-              ),
-            ),
-          ),
-        ],
-      ),
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
     );
   }
-}
-
-class _MedalRibbonPainter extends CustomPainter {
-  const _MedalRibbonPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final paint = Paint()
-      ..color = color.withValues(alpha: 0.9)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = (w * 0.11).clamp(1.6, 3.4)
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
-
-    canvas.drawLine(
-      Offset(w * 0.30, h * 0.08),
-      Offset(w * 0.44, h * 0.30),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(w * 0.70, h * 0.08),
-      Offset(w * 0.56, h * 0.30),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _MedalRibbonPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

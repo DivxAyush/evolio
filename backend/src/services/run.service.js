@@ -197,22 +197,23 @@ export const runService = {
     const { startDate, endDate } = getMonthRange(targetYear, targetMonth);
     const dates = enumerateLocalDates(startDate, endDate);
 
-    const runs = await Run.find({
-      userId,
-      localDate: { $gte: startDate, $lte: endDate },
-    })
-      .select('localDate distanceMeters movingSeconds avgPaceSecondsPerKm caloriesBurned steps activityType')
-      .lean()
-      .exec();
-
-    const stepLogs = await DailyStepLog.find({
-      userId,
-      localDate: { $gte: startDate, $lte: endDate },
-    })
-      .select('localDate steps')
-      .lean()
-      .exec()
-      .catch(() => []);
+    const [runs, stepLogs] = await Promise.all([
+      Run.find({
+        userId,
+        localDate: { $gte: startDate, $lte: endDate },
+      })
+        .select('localDate distanceMeters movingSeconds avgPaceSecondsPerKm caloriesBurned steps activityType')
+        .lean()
+        .exec(),
+      DailyStepLog.find({
+        userId,
+        localDate: { $gte: startDate, $lte: endDate },
+      })
+        .select('localDate steps')
+        .lean()
+        .exec()
+        .catch(() => []),
+    ]);
     const logStepsByDate = new Map(
       stepLogs.map((s) => [s.localDate, Math.round(Number(s.steps) || 0)])
     );

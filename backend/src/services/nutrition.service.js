@@ -51,20 +51,30 @@ export function calculateDailyNutritionTargets(user) {
   const effectiveAge = age ?? 25;
   const genderOffset =
     gender === 'MALE' ? 5 : gender === 'FEMALE' ? -161 : -78;
+  // Mifflin-St Jeor BMR * 1.35 (realistic daily sedentary-to-light activity baseline).
   const bmr = 10 * weightKg + 6.25 * heightCm - 5 * effectiveAge + genderOffset;
-  const maintenanceCalories = Math.max(1200, Math.round(bmr * 1.45));
+  const maintenanceCalories = Math.max(1200, Math.round(bmr * 1.35));
+
+  // Scale protein against healthy reference weight (BMI 24 cap) so overweight users
+  // do not receive inflated protein targets based on excess body fat mass.
+  const heightM = heightCm / 100;
+  const healthyMaxWeightKg = 24.0 * heightM * heightM;
+  const proteinRefWeightKg = Math.min(weightKg, Math.max(45, healthyMaxWeightKg));
 
   let autoCalories = maintenanceCalories;
-  let proteinPerKg = 1.6;
+  let proteinPerKg = 1.4;
   if (fitnessGoal === 'GAIN') {
-    autoCalories = maintenanceCalories + 350;
-    proteinPerKg = 1.8;
+    autoCalories = maintenanceCalories + 300;
+    proteinPerKg = 1.6;
   } else if (fitnessGoal === 'LOSS') {
     autoCalories = Math.max(1200, maintenanceCalories - 450);
-    proteinPerKg = 2.0;
+    proteinPerKg = 1.7;
   }
 
-  const autoProteinGrams = Math.max(40, Math.round(weightKg * proteinPerKg));
+  const autoProteinGrams = Math.max(
+    45,
+    Math.round(proteinRefWeightKg * proteinPerKg)
+  );
   const targetCalories = customCalories ?? autoCalories;
   const targetProteinGrams = customProtein ?? autoProteinGrams;
   const targetFatGrams = Math.max(35, Math.round((targetCalories * 0.25) / 9));

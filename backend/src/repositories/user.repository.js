@@ -1,5 +1,6 @@
 import { User } from '../models/User.js';
 import { RefreshToken } from '../models/RefreshToken.js';
+import { invalidateAuthUserCache } from '../middleware/auth.middleware.js';
 
 export const userRepository = {
   findById(id, select = null) {
@@ -26,13 +27,15 @@ export const userRepository = {
     return User.create(data);
   },
 
-  updateById(id, update) {
+  async updateById(id, update) {
+    invalidateAuthUserCache(id);
     return User.findByIdAndUpdate(id, update, { new: true, runValidators: true })
       .lean()
       .exec();
   },
 
   deleteById(id) {
+    invalidateAuthUserCache(id);
     return User.findByIdAndDelete(id).exec();
   },
 };

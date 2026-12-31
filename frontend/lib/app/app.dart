@@ -175,6 +175,7 @@ class _EvolioAppState extends ConsumerState<EvolioApp>
       ref.invalidate(evoPaceDashboardProvider);
       unawaited(ref.read(runSummaryProvider.notifier).silentRefresh());
       unawaited(ref.read(runCalendarProvider.notifier).silentRefresh());
+      unawaited(ref.read(evoGroupsProvider.notifier).silentRefresh());
     } catch (_) {
       // Offline or transient failure: Android keeps dirty days for next sync.
     } finally {

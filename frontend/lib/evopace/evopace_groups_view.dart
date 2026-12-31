@@ -701,9 +701,7 @@ class EvoPaceGroupDetailScreen extends ConsumerWidget {
                   final topThree = detail.leaderboard
                       .where((m) => m.rank != null && m.rank! <= 3)
                       .toList();
-                  final others = detail.leaderboard
-                      .where((m) => m.rank == null || m.rank! > 3)
-                      .toList();
+                  final rankedMembers = detail.leaderboard;
 
                   return RefreshIndicator(
                     color: colors.accent,
@@ -755,46 +753,80 @@ class EvoPaceGroupDetailScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        if (detail.isOwner) ...[
-                          const SizedBox(height: 12),
-                          SecondaryButton(
-                            label: 'Add Member by User ID',
-                            icon: LucideIcons.userPlus,
-                            onPressed: () => _openInviteSheet(context, groupId),
-                          ),
-                        ],
-                        if (others.isNotEmpty) ...[
-                          const SizedBox(height: 18),
-                          Text(
-                            'MEMBERS',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: colors.secondaryText,
-                                  letterSpacing: 0.9,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                        if (rankedMembers.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'LEADERBOARD',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: colors.secondaryText,
+                                      letterSpacing: 0.9,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                              Text(
+                                '${rankedMembers.length} ${rankedMembers.length == 1 ? 'runner' : 'runners'}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(color: colors.mutedText),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 8),
-                          ...others.map(
-                            (m) => Container(
+                          ...rankedMembers.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final m = entry.value;
+                            final pos = m.rank ?? (idx + 1);
+                            final isTop3 = pos <= 3;
+                            final isMe = m.userId == currentUserId;
+                            return Container(
                               margin: const EdgeInsets.only(bottom: 8),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
+                                horizontal: 12,
                                 vertical: 11,
                               ),
                               decoration: BoxDecoration(
                                 color: colors.surface,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: m.userId == currentUserId
+                                  color: isMe
                                       ? colors.accent.withValues(alpha: 0.55)
                                       : colors.border,
                                 ),
                               ),
                               child: Row(
                                 children: [
+                                  SizedBox(
+                                    width: 30,
+                                    child: Center(
+                                      child: isTop3
+                                          ? PodiumMedalBadge(
+                                              rank: pos,
+                                              size: 28,
+                                            )
+                                          : Text(
+                                              '#$pos',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    color: colors.secondaryText,
+                                                    fontWeight: FontWeight.w800,
+                                                    fontFeatures: const [
+                                                      FontFeature
+                                                          .tabularFigures()
+                                                    ],
+                                                  ),
+                                            ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
                                   AppAvatar(
                                     contentPath: m.profileMediaContentPath,
                                     size: 38,
@@ -806,7 +838,7 @@ class EvoPaceGroupDetailScreen extends ConsumerWidget {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          m.userId == currentUserId
+                                          isMe
                                               ? '${m.fullName} (You)'
                                               : m.fullName,
                                           maxLines: 1,
@@ -867,8 +899,8 @@ class EvoPaceGroupDetailScreen extends ConsumerWidget {
                                   ],
                                 ],
                               ),
-                            ),
-                          ),
+                            );
+                          }),
                         ],
                         if (detail.pendingInvites.isNotEmpty) ...[
                           const SizedBox(height: 16),
@@ -998,9 +1030,9 @@ class _PodiumColumn extends StatelessWidget {
               size: isFirst ? 54 : 46,
             ),
             Positioned(
-              right: -4,
+              right: -5,
               bottom: -4,
-              child: PodiumMedalBadge(rank: rank, size: isFirst ? 26 : 23),
+              child: PodiumMedalBadge(rank: rank, size: isFirst ? 30 : 26),
             ),
           ],
         ),

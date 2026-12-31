@@ -109,24 +109,57 @@ class StridioCalendarScreen extends ConsumerWidget {
                               decoration: BoxDecoration(
                                 color: colors.progressCard,
                                 borderRadius: BorderRadius.circular(22),
+                                border: Border.all(
+                                  color: colors.accent.withValues(alpha: 0.22),
+                                ),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    EvolioDateUtils.formatMonthYear(
-                                            cal.year, cal.month)
-                                        .toUpperCase(),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: colors.progressCardText
-                                              .withValues(alpha: 0.65),
-                                          letterSpacing: 0.8,
+                                  Row(
+                                    children: [
+                                      Text(
+                                        EvolioDateUtils.formatMonthYear(
+                                                cal.year, cal.month)
+                                            .toUpperCase(),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: colors.progressCardText
+                                                  .withValues(alpha: 0.65),
+                                              letterSpacing: 1.0,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      const Spacer(),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
                                         ),
+                                        decoration: BoxDecoration(
+                                          color: colors.accent
+                                              .withValues(alpha: 0.14),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          'MONTHLY OVERVIEW',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: colors.accent,
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: 0.6,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 12),
                                   Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.baseline,
@@ -141,48 +174,67 @@ class StridioCalendarScreen extends ConsumerWidget {
                                             ?.copyWith(
                                               color: colors.accent,
                                               fontWeight: FontWeight.w800,
+                                              fontSize: 38,
+                                              height: 1.0,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures()
+                                              ],
                                             ),
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 7),
                                       Text(
-                                        'km this month',
+                                        'km run',
                                         style: Theme.of(context)
                                             .textTheme
-                                            .bodyMedium
+                                            .titleMedium
                                             ?.copyWith(
-                                              color: colors.progressCardText,
+                                              color: colors.progressCardText
+                                                  .withValues(alpha: 0.8),
+                                              fontWeight: FontWeight.w700,
                                             ),
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: 16),
                                   Row(
                                     children: [
                                       Expanded(
                                         child: _CalStat(
-                                          label: 'Runs',
+                                          icon: LucideIcons.activity,
+                                          label: 'Total Runs',
                                           value: '${totals.runsCount}',
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       Expanded(
                                         child: _CalStat(
-                                          label: 'Moving',
+                                          icon: LucideIcons.timer,
+                                          label: 'Moving Time',
                                           value: StridioFormat.duration(
                                             totals.movingSeconds,
                                           ),
                                         ),
                                       ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
                                       Expanded(
                                         child: _CalStat(
+                                          icon: LucideIcons.gauge,
                                           label: 'Avg Pace',
-                                          value:
-                                              '${StridioFormat.pace(totals.avgPaceSecondsPerKm)} /km',
+                                          value: totals.avgPaceSecondsPerKm > 0
+                                              ? '${StridioFormat.pace(totals.avgPaceSecondsPerKm)} /km'
+                                              : '-- /km',
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       Expanded(
                                         child: _CalStat(
+                                          icon: LucideIcons.flame,
                                           label: 'Calories',
-                                          value: '${totals.caloriesBurned}',
+                                          value: '${totals.caloriesBurned} kcal',
                                         ),
                                       ),
                                     ],
@@ -365,33 +417,66 @@ class _MonthDaysGrid extends StatelessWidget {
 }
 
 class _CalStat extends StatelessWidget {
-  const _CalStat({required this.label, required this.value});
+  const _CalStat({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
+  final IconData icon;
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: colors.progressCardText,
-                fontWeight: FontWeight.w700,
-              ),
-        ),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colors.progressCardText.withValues(alpha: 0.6),
-              ),
-        ),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: colors.progressCardText.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: colors.accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 16, color: colors.accent),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: colors.progressCardText,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.progressCardText.withValues(alpha: 0.6),
+                        fontSize: 10.5,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -927,7 +927,7 @@ class _WeeklyStripPagerCardState extends State<_WeeklyStripPagerCard> {
     final totalKm = (totalMeters / 1000.0).toStringAsFixed(1);
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(20),
@@ -974,9 +974,11 @@ class _WeeklyStripPagerCardState extends State<_WeeklyStripPagerCard> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 78,
+          const SizedBox(height: 8),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            height: _page == 0 ? 56 : 68,
             child: PageView(
               controller: _controller,
               onPageChanged: (idx) => setState(() => _page = idx),

@@ -89,19 +89,25 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
     final age = int.tryParse(_ageCtrl.text.trim()) ?? 25;
     final offset = _gender == 'MALE' ? 5 : (_gender == 'FEMALE' ? -161 : -78);
     final bmr = 10 * w + 6.25 * h - 5 * age + offset;
-    final maint = (bmr * 1.45).round().clamp(1200, 8000);
+    final maint = (bmr * 1.35).round().clamp(1200, 8000);
+    final hMeters = h / 100.0;
+    final healthyMaxKg = 24.0 * hMeters * hMeters;
+    final proteinRefKg = w < healthyMaxKg
+        ? w
+        : (healthyMaxKg < 45.0 ? 45.0 : healthyMaxKg);
+
     int targetCal = maint;
-    double perKg = 1.6;
+    double perKg = 1.4;
     if (_goal == 'GAIN') {
-      targetCal = maint + 350;
-      perKg = 1.8;
+      targetCal = maint + 300;
+      perKg = 1.6;
     } else if (_goal == 'LOSS') {
       targetCal = (maint - 450).clamp(1200, 8000);
-      perKg = 2.0;
+      perKg = 1.7;
     }
     return (
       calories: targetCal,
-      protein: (w * perKg).round().clamp(40, 400),
+      protein: (proteinRefKg * perKg).round().clamp(45, 400),
     );
   }
 

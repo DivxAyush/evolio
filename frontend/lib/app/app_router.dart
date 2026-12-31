@@ -193,12 +193,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/run/live',
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) {
-          final mode = state.uri.queryParameters['mode'];
-          return _BackToHomeGuard(
+          return const _BackToHomeGuard(
             child: EvoPaceLiveScreen(
-              initialActivityType: mode == 'walk'
-                  ? EvoPaceActivityType.walk
-                  : EvoPaceActivityType.run,
+              initialActivityType: EvoPaceActivityType.run,
             ),
           );
         },
