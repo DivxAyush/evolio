@@ -89,7 +89,7 @@ class PaymentConfigStatus {
     required this.durationDays,
     this.yearlyAmountInr = 299,
     this.yearlyDurationDays = 365,
-    this.yearlySavingsLabel = 'Save 30%+',
+    this.yearlySavingsLabel,
     this.termsUrl = 'https://evolio.in/terms',
     this.privacyUrl = 'https://evolio.in/privacy',
     required this.isPro,
@@ -103,12 +103,28 @@ class PaymentConfigStatus {
   final int durationDays;
   final int yearlyAmountInr;
   final int yearlyDurationDays;
-  final String yearlySavingsLabel;
+  final String? yearlySavingsLabel;
   final String termsUrl;
   final String privacyUrl;
   final bool isPro;
   final DateTime? proExpiresAt;
   final PaymentRequestModel? latestRequest;
+
+  /// Computes exact savings percentage vs renewing monthly across the same period
+  /// so config overrides (e.g. ₹30 vs ₹299 = 18%) never display a misleading badge.
+  String get effectiveSavingsLabel {
+    final safeMonthlyDays = durationDays > 0 ? durationDays : 30;
+    final annualEquivalent = amountInr * (yearlyDurationDays / safeMonthlyDays);
+    if (annualEquivalent <= 0 || yearlyAmountInr >= annualEquivalent) {
+      return '';
+    }
+    final pct =
+        (((annualEquivalent - yearlyAmountInr) / annualEquivalent) * 100)
+            .round();
+    if (pct >= 30) return 'Save 30%+';
+    if (pct >= 1) return 'Save $pct%';
+    return '';
+  }
 
   int amountForPlan(String planId) =>
       planId.toUpperCase() == 'YEARLY' ? yearlyAmountInr : amountInr;
@@ -142,8 +158,7 @@ class PaymentConfigStatus {
       durationDays: (json['durationDays'] as num?)?.toInt() ?? 30,
       yearlyAmountInr: (json['yearlyAmountInr'] as num?)?.toInt() ?? 299,
       yearlyDurationDays: (json['yearlyDurationDays'] as num?)?.toInt() ?? 365,
-      yearlySavingsLabel:
-          (json['yearlySavingsLabel'] as String?) ?? 'Save 30%+',
+      yearlySavingsLabel: json['yearlySavingsLabel'] as String?,
       termsUrl: (json['termsUrl'] as String?) ?? 'https://evolio.in/terms',
       privacyUrl: (json['privacyUrl'] as String?) ?? 'https://evolio.in/privacy',
       isPro: (json['isPro'] as bool?) ?? false,

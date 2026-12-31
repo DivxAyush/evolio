@@ -253,12 +253,12 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         );
       } else if (targetTask.reminderEnabled &&
           targetTask.reminderTime != null &&
-          current.plan != null &&
           prefs.notificationsEnabled &&
           prefs.taskRemindersEnabled) {
+        final effectivePlanId = current.plan?.id ?? targetTask.planId;
         await notificationService.scheduleTaskOccurrence(
           taskId: taskId,
-          planId: current.plan!.id,
+          planId: effectivePlanId,
           taskName: targetTask.name,
           localDate: current.localDate,
           hhmm: targetTask.reminderTime!,
@@ -351,44 +351,3 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
 final todayTasksProvider =
     AsyncNotifierProvider<TodayTasksNotifier, DailyViewModel>(
         TodayTasksNotifier.new);
-
-final totalTasksCountProvider = Provider<int>((ref) {
-  return ref.watch(todayTasksProvider).valueOrNull?.progress.totalTasks ?? 0;
-});
-
-final completedTasksCountProvider = Provider<int>((ref) {
-  return ref.watch(todayTasksProvider).valueOrNull?.progress.completedTasks ??
-      0;
-});
-
-final remainingTasksCountProvider = Provider<int>((ref) {
-  return ref.watch(todayTasksProvider).valueOrNull?.progress.remainingTasks ??
-      0;
-});
-
-final dailyCompletionPercentageProvider = Provider<int>((ref) {
-  return ref
-          .watch(todayTasksProvider)
-          .valueOrNull
-          ?.progress
-          .completionPercentage ??
-      0;
-});
-
-final foodTasksCountProvider = Provider<int>((ref) {
-  return ref.watch(todayTasksProvider).valueOrNull?.progress.foodTotal ?? 0;
-});
-
-final dailyHabitsCountProvider = Provider<int>((ref) {
-  return ref.watch(todayTasksProvider).valueOrNull?.progress.habitTotal ?? 0;
-});
-
-final currentPlanDayProvider = Provider<int>((ref) {
-  return ref.watch(todayTasksProvider).valueOrNull?.plan?.currentDay ?? 0;
-});
-
-final planCompletionPercentageProvider = Provider<int>((ref) {
-  final plan = ref.watch(todayTasksProvider).valueOrNull?.plan;
-  if (plan == null || plan.durationDays <= 0) return 0;
-  return ((plan.currentDay / plan.durationDays) * 100).clamp(0, 100).round();
-});

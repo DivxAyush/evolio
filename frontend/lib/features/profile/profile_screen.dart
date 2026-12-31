@@ -10,6 +10,7 @@ import '../../core/utils/date_utils.dart';
 import '../../shared/models/user_model.dart';
 import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/core_providers.dart';
+import '../../shared/providers/membership_provider.dart';
 import '../../shared/providers/pro_unlock_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_media.dart';
@@ -395,35 +396,58 @@ class ProfileScreen extends ConsumerWidget {
                                         ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colors.accent,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      'Save 30%+',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: colors.accentText,
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 10,
-                                          ),
-                                    ),
+                                  Builder(
+                                    builder: (context) {
+                                      final payCfg = ref
+                                          .watch(paymentStatusProvider)
+                                          .valueOrNull;
+                                      final badge =
+                                          payCfg?.effectiveSavingsLabel ??
+                                              'Save 30%+';
+                                      if (badge.isEmpty) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colors.accent,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          badge,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: colors.accentText,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 10,
+                                              ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                '₹39/mo or ₹299/yr · All Pro features',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall,
+                              Builder(
+                                builder: (context) {
+                                  final payCfg = ref
+                                      .watch(paymentStatusProvider)
+                                      .valueOrNull;
+                                  final monthly = payCfg?.amountInr ?? 39;
+                                  final yearly = payCfg?.yearlyAmountInr ?? 299;
+                                  return Text(
+                                    '₹$monthly/mo or ₹$yearly/yr · All Pro features',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  );
+                                },
                               ),
                             ],
                           ),

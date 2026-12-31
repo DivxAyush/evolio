@@ -52,8 +52,7 @@ function formatAdminUser(user) {
 }
 
 export const adminService = {
-  async getDashboard() {
-    const now = new Date();
+  async getDashboard(now = new Date()) {
     const userFilter = { role: { $ne: 'ADMIN' } };
     const monthNames = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',

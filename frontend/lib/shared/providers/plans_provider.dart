@@ -1,146 +1,13 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_exception.dart';
-import '../models/plan_model.dart';
 import '../models/task_model.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
 import 'daily_provider.dart';
 import 'nutrition_provider.dart';
 
-final planFilterStatusProvider = StateProvider<String>((ref) => 'ACTIVE');
 final tasksSyncingProvider = StateProvider<bool>((ref) => false);
-
-final plansProvider =
-    AsyncNotifierProvider<PlansNotifier, List<PlanModel>>(PlansNotifier.new);
-
-class PlansNotifier extends AsyncNotifier<List<PlanModel>> {
-  @override
-  Future<List<PlanModel>> build() async {
-    final auth = ref.watch(authProvider);
-    if (auth.status != AuthStatus.authenticated) return [];
-    final status = ref.watch(planFilterStatusProvider);
-    return fetchPlans(status: status);
-  }
-
-  Future<List<PlanModel>> fetchPlans({String? status}) async {
-    final userId = ref.read(userProvider)?.id;
-    final cacheKey = 'plans_${status ?? 'ALL'}';
-    final prefs = ref.read(localPreferencesServiceProvider);
-    try {
-      final data = await ref.read(dioClientProvider).get(
-        '/plans',
-        queryParameters: {
-          if (status != null && status.isNotEmpty) 'status': status,
-        },
-      );
-      final rawList = (data['plans'] as List?) ?? [];
-      if (userId != null) {
-        await prefs.cacheScopedList(userId, cacheKey, rawList);
-      }
-      return rawList
-          .whereType<Map<String, dynamic>>()
-          .map(PlanModel.fromJson)
-          .toList();
-    } catch (e) {
-      if ((e is NetworkOfflineException || e is TimeoutAppException) &&
-          userId != null) {
-        final cached = prefs.getCachedScopedList(userId, cacheKey);
-        if (cached != null) {
-          return cached
-              .whereType<Map<String, dynamic>>()
-              .map(PlanModel.fromJson)
-              .toList();
-        }
-      }
-      rethrow;
-    }
-  }
-
-  Future<PlanModel> createPlan({
-    required String name,
-    required String description,
-    required int durationDays,
-    required String startDate,
-    String? coverMediaId,
-  }) async {
-    final data = await ref.read(dioClientProvider).post(
-      '/plans',
-      data: {
-        'name': name.trim(),
-        'description': description.trim(),
-        'durationDays': durationDays,
-        'startDate': startDate,
-        if (coverMediaId != null) 'coverMediaId': coverMediaId,
-      },
-    );
-    final created = PlanModel.fromJson(data['plan'] as Map<String, dynamic>);
-    await ref
-        .read(localPreferencesServiceProvider)
-        .setSelectedPlanId(created.id);
-    ref.read(selectedPlanIdProvider.notifier).state = created.id;
-    ref.invalidateSelf();
-    return created;
-  }
-
-  Future<PlanModel> updatePlan(
-    String planId, {
-    String? name,
-    String? description,
-    int? durationDays,
-    String? startDate,
-    String? coverMediaId,
-    bool clearCoverMedia = false,
-  }) async {
-    final body = <String, dynamic>{};
-    if (name != null) body['name'] = name.trim();
-    if (description != null) body['description'] = description.trim();
-    if (durationDays != null) body['durationDays'] = durationDays;
-    if (startDate != null) body['startDate'] = startDate;
-    if (clearCoverMedia) {
-      body['coverMediaId'] = null;
-    } else if (coverMediaId != null) {
-      body['coverMediaId'] = coverMediaId;
-    }
-
-    final data = await ref
-        .read(dioClientProvider)
-        .patch('/plans/$planId', data: body);
-    final updated = PlanModel.fromJson(data['plan'] as Map<String, dynamic>);
-    ref.invalidateSelf();
-    ref.invalidate(planDetailsProvider(planId));
-    return updated;
-  }
-
-  Future<void> archivePlan(String planId) async {
-    await ref.read(dioClientProvider).delete('/plans/$planId');
-    final userId = ref.read(userProvider)?.id;
-    await ref
-        .read(localPreferencesServiceProvider)
-        .clearPlanScopedCaches(userId);
-    ref.invalidateSelf();
-    ref.invalidate(planDetailsProvider(planId));
-    ref.invalidate(todayTasksProvider);
-  }
-}
-
-final selectedPlanIdProvider = StateProvider<String?>((ref) {
-  return ref.read(localPreferencesServiceProvider).getSelectedPlanId();
-});
-
-final activePlanProvider = Provider<PlanModel?>((ref) {
-  final plansAsync = ref.watch(plansProvider);
-  final selectedId = ref.watch(selectedPlanIdProvider);
-  return plansAsync.whenOrNull(data: (plans) {
-    if (plans.isEmpty) return null;
-    if (selectedId != null) {
-      for (final p in plans) {
-        if (p.id == selectedId) return p;
-      }
-    }
-    return plans.first;
-  });
-});
 
 class AllTasksNotifier extends AsyncNotifier<List<TaskModel>> {
   static const _cacheKey = 'all_tasks';
@@ -248,19 +115,6 @@ final allTasksProvider =
     AsyncNotifierProvider<AllTasksNotifier, List<TaskModel>>(
         AllTasksNotifier.new);
 
-final planDetailsProvider =
-    FutureProvider.family<PlanModel, String>((ref, planId) async {
-  final data = await ref.read(dioClientProvider).get('/plans/$planId');
-  return PlanModel.fromJson(data['plan'] as Map<String, dynamic>);
-});
-
-final planTasksProvider =
-    FutureProvider.family<List<TaskModel>, String>((ref, planId) async {
-  final data = await ref.read(dioClientProvider).get('/plans/$planId/tasks');
-  final raw = (data['tasks'] as List?) ?? [];
-  return raw.whereType<Map<String, dynamic>>().map(TaskModel.fromJson).toList();
-});
-
 final taskDetailsProvider =
     FutureProvider.family<TaskModel, String>((ref, taskId) async {
   final inMemory = ref
@@ -314,7 +168,7 @@ class TasksController {
     );
     final task = TaskModel.fromJson(data['task'] as Map<String, dynamic>);
     _ref.read(allTasksProvider.notifier).upsertTaskLocal(task);
-    _afterTaskMutation(task.planId, includeNutrition: category == TaskCategory.food);
+    _afterTaskMutation(includeNutrition: category == TaskCategory.food);
     return task;
   }
 
@@ -353,10 +207,7 @@ class TasksController {
     final takesEffectTomorrow = (data['takesEffectTomorrow'] as bool?) ?? false;
     _ref.read(allTasksProvider.notifier).upsertTaskLocal(task);
     _ref.invalidate(taskDetailsProvider(taskId));
-    _afterTaskMutation(
-      planId ?? task.planId,
-      includeNutrition: category == TaskCategory.food,
-    );
+    _afterTaskMutation(includeNutrition: category == TaskCategory.food);
     return (task: task, takesEffectTomorrow: takesEffectTomorrow);
   }
 
@@ -369,18 +220,10 @@ class TasksController {
         .delete('/tasks/$taskId?immediate=true');
     _ref.read(allTasksProvider.notifier).removeTaskLocal(taskId);
     _ref.invalidate(taskDetailsProvider(taskId));
-    _afterTaskMutation(planId);
+    _afterTaskMutation();
   }
 
-  void _afterTaskMutation(
-    String? planId, {
-    bool includeNutrition = true,
-  }) {
-    if (planId != null && planId.isNotEmpty) {
-      _ref.invalidate(planTasksProvider(planId));
-      _ref.invalidate(planDetailsProvider(planId));
-    }
-    _ref.invalidate(plansProvider);
+  void _afterTaskMutation({bool includeNutrition = true}) {
     unawaited(_ref.read(todayTasksProvider.notifier).silentRefresh());
     unawaited(_ref.read(allTasksProvider.notifier).silentRefresh());
     if (includeNutrition) {

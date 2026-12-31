@@ -10,9 +10,11 @@ import 'package:evolio/core/theme/app_theme.dart';
 import 'package:evolio/shared/widgets/state_widgets.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
 import 'package:evolio/features/premium/membership_screen.dart';
+import 'package:evolio/features/profile/body_profile_sheet.dart';
 import 'package:evolio/features/splash/splash_screen.dart';
 import 'package:evolio/evobite_ai/evobite_limit_paywall.dart';
 import 'package:evolio/evobite_ai/evobite_provider.dart';
+import 'package:evolio/evobite_ai/evobite_scan_screen.dart';
 import 'package:evolio/features/nutrition/nutrition_locked_view.dart';
 import 'package:evolio/evopace/evopace_model.dart';
 import 'package:evolio/shared/models/achievement_model.dart';
@@ -1011,5 +1013,115 @@ void main() {
     final coldLoaded = await restarted.read(aiQuotaProvider.future);
     expect(coldLoaded.usedToday, 2);
     expect(coldLoaded.remainingToday, 0);
+  });
+
+  test('computeAutoNutritionTargets matches backend formulas on short/light edge cases & MAINTAIN', () {
+    final lightShortLoss = computeAutoNutritionTargets(
+      heightCm: 120,
+      weightKg: 40,
+      age: 25,
+      gender: 'MALE',
+      fitnessGoal: 'LOSS',
+    );
+    expect(lightShortLoss.calories, 1200);
+    expect(lightShortLoss.protein, 68);
+
+    final maintain = computeAutoNutritionTargets(
+      heightCm: 175,
+      weightKg: 70,
+      age: 25,
+      gender: 'MALE',
+      fitnessGoal: 'MAINTAIN',
+    );
+    expect(maintain.protein, 98);
+  });
+
+  test('PaymentConfigStatus.effectiveSavingsLabel adjusts cleanly on overrides without recurring wording', () {
+    const defaultCfg = PaymentConfigStatus(
+      upiVpa: 'trivon@upi',
+      payeeName: 'Trivon',
+      amountInr: 39,
+      durationDays: 30,
+      yearlyAmountInr: 299,
+      yearlyDurationDays: 365,
+      isPro: false,
+    );
+    expect(defaultCfg.effectiveSavingsLabel, 'Save 30%+');
+
+    const overrideCfg = PaymentConfigStatus(
+      upiVpa: 'trivon@upi',
+      payeeName: 'Trivon',
+      amountInr: 30,
+      durationDays: 30,
+      yearlyAmountInr: 299,
+      yearlyDurationDays: 365,
+      isPro: false,
+    );
+    expect(overrideCfg.effectiveSavingsLabel, 'Save 18%');
+
+    const noDiscountCfg = PaymentConfigStatus(
+      upiVpa: 'trivon@upi',
+      payeeName: 'Trivon',
+      amountInr: 20,
+      durationDays: 30,
+      yearlyAmountInr: 299,
+      yearlyDurationDays: 365,
+      isPro: false,
+    );
+    expect(noDiscountCfg.effectiveSavingsLabel, '');
+  });
+
+  testWidgets('FoodScanScreen opens EvoBiteLimitPaywall immediately from cached 0-remaining quota',
+      (tester) async {
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final local = LocalPreferencesService(prefs);
+    await local.cacheScopedJson('u-paywall-gate', 'ai_quota', {
+      'dailyLimit': 2,
+      'freeDailyLimit': 2,
+      'proDailyLimit': 20,
+      'usedToday': 2,
+      'remainingToday': 0,
+      'isPro': false,
+      'quotaDate': todayIso,
+    });
+
+    const freeUser = UserModel(
+      id: 'u-paywall-gate',
+      fullName: 'Ayush',
+      email: 'ayush@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: false,
+      role: 'USER',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authProvider.overrideWith(
+            () => _TestAuthNotifier(
+              const AuthState(
+                status: AuthStatus.authenticated,
+                user: freeUser,
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const FoodScanScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(EvoBiteLimitPaywall), findsOneWidget);
+    expect(find.text('Capture Food'), findsNothing);
   });
 }

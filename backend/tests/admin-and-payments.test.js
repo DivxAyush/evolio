@@ -23,7 +23,10 @@ import { Run } from '../src/models/Run.js';
 import { SupportMessage } from '../src/models/SupportMessage.js';
 import { Task } from '../src/models/Task.js';
 import { TaskVersion } from '../src/models/TaskVersion.js';
-import { paymentService } from '../src/services/payment.service.js';
+import {
+  paymentService,
+  computeYearlySavingsLabel,
+} from '../src/services/payment.service.js';
 import { supportService } from '../src/services/support.service.js';
 
 env.JWT_ACCESS_SECRET = 'test_access_secret_at_least_32_characters_long';
@@ -525,5 +528,81 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
     assert.equal(feed.alerts[0].type, 'DELETED_USER');
     assert.equal(feed.alerts[0].deletedUser.email, 'rohan@example.com');
     assert.equal(feed.alerts[0].deletedUser.actor, 'SELF');
+  });
+
+  it('computeYearlySavingsLabel handles defaults and config overrides accurately without fixed misleading percentages', () => {
+    assert.equal(
+      computeYearlySavingsLabel({
+        monthlyPrice: 39,
+        monthlyDays: 30,
+        yearlyPrice: 299,
+        yearlyDays: 365,
+      }),
+      'Save 30%+'
+    );
+    assert.equal(
+      computeYearlySavingsLabel({
+        monthlyPrice: 30,
+        monthlyDays: 30,
+        yearlyPrice: 299,
+        yearlyDays: 365,
+      }),
+      'Save 18%'
+    );
+    assert.equal(
+      computeYearlySavingsLabel({
+        monthlyPrice: 20,
+        monthlyDays: 30,
+        yearlyPrice: 299,
+        yearlyDays: 365,
+      }),
+      ''
+    );
+  });
+
+  it('adminService.getDashboard crosses Dec->Jan year rollover accurately across 6-month revenue history', async () => {
+    const fakeJanNow = new Date('2027-01-15T12:00:00+05:30');
+    let userCountIdx = 0;
+    mock.method(User, 'countDocuments', async () => [20, 5, 1][userCountIdx++] ?? 0);
+    let payCountIdx = 0;
+    mock.method(PaymentRequest, 'countDocuments', async () => [0, 0][payCountIdx++] ?? 0);
+
+    let aggIdx = 0;
+    mock.method(PaymentRequest, 'aggregate', async () => {
+      aggIdx += 1;
+      if (aggIdx === 1) return [{ _id: null, count: 4, total: 377 }];
+      return [
+        { _id: '2026-12', incomeInr: 78, count: 2 },
+        { _id: '2027-01', incomeInr: 299, count: 1 },
+      ];
+    });
+
+    mock.method(SupportMessage, 'countDocuments', async () => 0);
+    mock.method(AdminEvent, 'countDocuments', async () => 0);
+    mock.method(PaymentRequest, 'find', () => ({
+      sort: () => ({
+        limit: () => ({
+          populate: () => ({ lean: () => ({ exec: async () => [] }) }),
+        }),
+      }),
+    }));
+    mock.method(SupportMessage, 'find', () => ({
+      sort: () => ({
+        limit: () => ({
+          populate: () => ({ lean: () => ({ exec: async () => [] }) }),
+        }),
+      }),
+    }));
+
+    const dash = await adminService.getDashboard(fakeJanNow);
+    assert.deepEqual(
+      dash.monthlyIncomeHistory.map((m) => m.month),
+      ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01']
+    );
+    assert.equal(dash.stats.currentMonthLabel, 'Jan 2027');
+    assert.equal(dash.stats.currentMonthIncomeInr, 299);
+    assert.equal(dash.stats.previousMonthIncomeInr, 78);
+    assert.equal(dash.monthlyIncomeHistory[4].incomeInr, 78);
+    assert.equal(dash.monthlyIncomeHistory[5].incomeInr, 299);
   });
 });

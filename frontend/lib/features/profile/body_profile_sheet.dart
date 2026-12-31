@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,6 +10,39 @@ import '../../shared/providers/nutrition_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
+
+/// Computes daily nutrition targets matching backend `calculateDailyNutritionTargets`
+/// identically across GAIN, LOSS, MAINTAIN and edge-case anthropometric inputs.
+({int calories, int protein}) computeAutoNutritionTargets({
+  required double heightCm,
+  required double weightKg,
+  required String fitnessGoal,
+  int? age,
+  String? gender,
+}) {
+  final effectiveAge = age ?? 25;
+  final offset = gender == 'MALE' ? 5 : (gender == 'FEMALE' ? -161 : -78);
+  final bmr = 10 * weightKg + 6.25 * heightCm - 5 * effectiveAge + offset;
+  final maint = math.max(1200, (bmr * 1.35).round());
+
+  final hMeters = heightCm / 100.0;
+  final healthyMaxKg = 24.0 * hMeters * hMeters;
+  final proteinRefKg = math.min(weightKg, math.max(45.0, healthyMaxKg));
+
+  int targetCal = maint;
+  double perKg = 1.4;
+  if (fitnessGoal == 'GAIN') {
+    targetCal = maint + 300;
+    perKg = 1.6;
+  } else if (fitnessGoal == 'LOSS') {
+    targetCal = math.max(1200, maint - 450);
+    perKg = 1.7;
+  }
+  return (
+    calories: targetCal,
+    protein: math.max(45, (proteinRefKg * perKg).round()),
+  );
+}
 
 class BodyProfileSheet extends ConsumerStatefulWidget {
   const BodyProfileSheet({super.key});
@@ -86,28 +120,13 @@ class _BodyProfileSheetState extends ConsumerState<BodyProfileSheet> {
     final h = double.tryParse(_heightCtrl.text.trim());
     final w = double.tryParse(_weightCtrl.text.trim());
     if (h == null || w == null || h < 80 || w < 25) return null;
-    final age = int.tryParse(_ageCtrl.text.trim()) ?? 25;
-    final offset = _gender == 'MALE' ? 5 : (_gender == 'FEMALE' ? -161 : -78);
-    final bmr = 10 * w + 6.25 * h - 5 * age + offset;
-    final maint = (bmr * 1.35).round().clamp(1200, 8000);
-    final hMeters = h / 100.0;
-    final healthyMaxKg = 24.0 * hMeters * hMeters;
-    final proteinRefKg = w < healthyMaxKg
-        ? w
-        : (healthyMaxKg < 45.0 ? 45.0 : healthyMaxKg);
-
-    int targetCal = maint;
-    double perKg = 1.4;
-    if (_goal == 'GAIN') {
-      targetCal = maint + 300;
-      perKg = 1.6;
-    } else if (_goal == 'LOSS') {
-      targetCal = (maint - 450).clamp(1200, 8000);
-      perKg = 1.7;
-    }
-    return (
-      calories: targetCal,
-      protein: (proteinRefKg * perKg).round().clamp(45, 400),
+    final age = int.tryParse(_ageCtrl.text.trim());
+    return computeAutoNutritionTargets(
+      heightCm: h,
+      weightKg: w,
+      fitnessGoal: _goal,
+      age: age,
+      gender: _gender,
     );
   }
 

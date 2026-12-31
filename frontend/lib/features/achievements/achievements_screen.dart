@@ -40,7 +40,8 @@ class AchievementsScreen extends ConsumerWidget {
               child: RefreshIndicator(
                 color: colors.accent,
                 onRefresh: () async {
-                  await ref.refresh(calendarProvider.future);
+                  ref.invalidate(calendarProvider);
+                  await ref.read(calendarProvider.future);
                 },
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),

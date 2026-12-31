@@ -3,16 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/achievement_model.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
-import 'plans_provider.dart';
 
 final achievementSelectedMonthProvider = StateProvider<DateTime>((ref) {
   final now = DateTime.now();
   return DateTime(now.year, now.month, 1);
 });
 
-final achievementPlanIdProvider = StateProvider<String?>((ref) {
-  return ref.watch(selectedPlanIdProvider);
-});
+final achievementPlanIdProvider = StateProvider<String?>((ref) => null);
 
 final achievementsSyncingProvider = StateProvider<bool>((ref) => false);
 

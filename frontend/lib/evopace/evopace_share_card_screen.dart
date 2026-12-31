@@ -203,7 +203,6 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
   ui.Image? _decodedPhoto;
   double _canvasAspect = 9.0 / 16.0;
   int _videoWidth = 1080;
-  int _videoHeight = 1920;
   bool _muted = false;
   int _videoViewKey = 0;
   MethodChannel? _videoPreviewChannel;
@@ -272,7 +271,6 @@ class _RunShareCardScreenState extends ConsumerState<RunShareCardScreen> {
       final h = math.max(1, meta.height);
       setState(() {
         _videoWidth = w;
-        _videoHeight = h;
         _canvasAspect = (w / h).clamp(0.45, 2.0);
       });
     } else {

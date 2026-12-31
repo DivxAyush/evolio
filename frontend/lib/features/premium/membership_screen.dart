@@ -302,8 +302,8 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                                     const SizedBox(height: 4),
                                     Text(
                                       isYearly
-                                          ? '₹$monthlyEquiv/mo vs ₹$fullAnnualAtMonthly/yr on monthly billing.'
-                                          : 'Full Evo Pass access for 30 days. Switch to Yearly anytime.',
+                                          ? '₹$monthlyEquiv/mo equiv. vs ₹$fullAnnualAtMonthly for 12 monthly passes.'
+                                          : 'Full Evo Pass access for ${config.durationDays} days. Switch anytime.',
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall
@@ -318,12 +318,11 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                                         Expanded(
                                           child: _PlanOptionCard(
                                             title: 'Yearly',
-                                            badgeText:
-                                                config.yearlySavingsLabel,
+                                            badgeText: config.effectiveSavingsLabel,
                                             priceText:
                                                 '₹${config.yearlyAmountInr}',
                                             subtitle:
-                                                '₹$monthlyEquiv/mo · 365 days',
+                                                '₹$monthlyEquiv/mo eq. · ${config.yearlyDurationDays}d',
                                             selected: isYearly,
                                             onTap: () => setState(
                                               () => _selectedPlanId = 'YEARLY',
@@ -335,7 +334,8 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                                           child: _PlanOptionCard(
                                             title: 'Monthly',
                                             priceText: '₹${config.amountInr}',
-                                            subtitle: 'Billed every month',
+                                            subtitle:
+                                                '${config.durationDays} days · Manual UPI',
                                             selected: !isYearly,
                                             onTap: () => setState(
                                               () =>
@@ -379,7 +379,7 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      'Evo Pass. Monthly: ₹${config.amountInr} every 30 days. Yearly: ₹${config.yearlyAmountInr} every 365 days (${config.yearlySavingsLabel}). Pay securely via GPay, PhonePe, Paytm or UPI QR.',
+                                      'Evo Pass. Monthly: ₹${config.amountInr} for ${config.durationDays} days. Yearly: ₹${config.yearlyAmountInr} for ${config.yearlyDurationDays} days${config.effectiveSavingsLabel.isNotEmpty ? ' (${config.effectiveSavingsLabel})' : ''}. One-time manual UPI transfer (no auto-debit) via GPay, PhonePe, Paytm or UPI QR.',
                                       textAlign: TextAlign.center,
                                       style: Theme.of(context)
                                           .textTheme

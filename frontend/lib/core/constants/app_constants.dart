@@ -9,8 +9,6 @@ class AppConstants {
   static const String termsOfUseUrl = 'https://evolio.in/terms';
   static const String privacyPolicyUrl = 'https://evolio.in/privacy';
 
-  static const List<int> presetPlanDurations = [7, 15, 21, 30, 60, 90];
-  static const int maxPlanDurationDays = 365;
   static const int maxImageSizeBytes = 5 * 1024 * 1024;
   static const int maxImageDimension = 1280;
 

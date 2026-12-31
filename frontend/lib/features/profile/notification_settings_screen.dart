@@ -69,16 +69,22 @@ class _NotificationSettingsScreenState
 
   Future<void> _updatePref(Map<String, dynamic> patch) async {
     unawaited(HapticFeedback.selectionClick());
+    if (patch['notificationsEnabled'] == true && !_osPermissionGranted) {
+      unawaited(_requestPermission());
+    }
+    final updateFuture = ref.read(authProvider.notifier).updatePreferences(patch);
+    // Reschedule device alarms immediately against optimistic state so toggles take effect instantly.
+    unawaited(ref.read(todayTasksProvider.notifier).resyncRemindersAndWidget());
     try {
-      if (patch['notificationsEnabled'] == true && !_osPermissionGranted) {
-        unawaited(_requestPermission());
-      }
-      await ref.read(authProvider.notifier).updatePreferences(patch);
-      unawaited(ref.read(todayTasksProvider.notifier).resyncRemindersAndWidget());
+      await updateFuture;
     } on AppException catch (e) {
+      // Re-sync local alarms back to reverted state if remote preference update failed.
+      unawaited(ref.read(todayTasksProvider.notifier).resyncRemindersAndWidget());
       if (!mounted) return;
       EvolioToast.error(context, e.message);
-    } catch (_) {}
+    } catch (_) {
+      unawaited(ref.read(todayTasksProvider.notifier).resyncRemindersAndWidget());
+    }
   }
 
   @override

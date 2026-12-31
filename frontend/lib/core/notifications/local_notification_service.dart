@@ -156,33 +156,6 @@ class LocalNotificationService {
     return p;
   }
 
-  Future<void> showInstantTestNotification({
-    required bool privateMode,
-    required bool playSound,
-    required bool enableVibration,
-  }) async {
-    await initialize();
-    await _plugin.show(
-      999001,
-      privateMode ? 'Evolio Reminder' : 'Evolio notifications active',
-      privateMode
-          ? 'Tap to open your daily checklist.'
-          : 'Reminders are working. Tap to view today\'s tasks.',
-      NotificationDetails(
-        android: _buildDailyDetails(
-          privateMode: privateMode,
-          playSound: playSound,
-          enableVibration: enableVibration,
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: playSound,
-        ),
-      ),
-      payload: jsonEncode({'type': 'DAILY_SUMMARY', 'isTest': true}),
-    );
-  }
-
   Future<void> showGroupInviteNotification({
     required String inviteId,
     required String inviterName,

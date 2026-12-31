@@ -34,6 +34,23 @@ export function serializePaymentRequest(doc) {
   };
 }
 
+export function computeYearlySavingsLabel({
+  monthlyPrice,
+  monthlyDays,
+  yearlyPrice,
+  yearlyDays,
+}) {
+  const safeMonthlyDays = Math.max(1, monthlyDays || 30);
+  const annualEquivalent = monthlyPrice * (yearlyDays / safeMonthlyDays);
+  if (annualEquivalent <= 0 || yearlyPrice >= annualEquivalent) {
+    return '';
+  }
+  const pct = Math.round(((annualEquivalent - yearlyPrice) / annualEquivalent) * 100);
+  if (pct >= 30) return 'Save 30%+';
+  if (pct >= 1) return `Save ${pct}%`;
+  return '';
+}
+
 export const paymentService = {
   async getConfigAndStatus(userId) {
     const user = await userRepository.findById(userId);
@@ -55,7 +72,12 @@ export const paymentService = {
       durationDays: monthlyDays,
       yearlyAmountInr: yearlyPrice,
       yearlyDurationDays: yearlyDays,
-      yearlySavingsLabel: 'Save 30%+',
+      yearlySavingsLabel: computeYearlySavingsLabel({
+        monthlyPrice,
+        monthlyDays,
+        yearlyPrice,
+        yearlyDays,
+      }),
       termsUrl: env.TERMS_URL || 'https://evolio.in/terms',
       privacyUrl: env.PRIVACY_URL || 'https://evolio.in/privacy',
       isPro: isUserProActive(user),

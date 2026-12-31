@@ -150,4 +150,39 @@ describe('Nutrition Targets, Direct Tasks & Missed Alerts', () => {
     assert.equal(result.lastMissedAlertReadDate, '2026-12-14');
     assert.equal(updatedPayload.$set.lastMissedAlertReadDate, '2026-12-14');
   });
+
+  it('calculateDailyNutritionTargets matches MAINTAIN, custom overrides, and short/light 40kg 120cm floor', () => {
+    const lightShortLoss = calculateDailyNutritionTargets({
+      heightCm: 120,
+      weightKg: 40,
+      age: 25,
+      gender: 'MALE',
+      fitnessGoal: 'LOSS',
+    });
+    assert.equal(lightShortLoss.targetCalories, 1200);
+    assert.equal(lightShortLoss.targetProteinGrams, 68);
+
+    const maintainTargets = calculateDailyNutritionTargets({
+      heightCm: 175,
+      weightKg: 70,
+      age: 25,
+      gender: 'MALE',
+      fitnessGoal: 'MAINTAIN',
+    });
+    assert.equal(maintainTargets.targetCalories, maintainTargets.maintenanceCalories);
+    assert.equal(maintainTargets.targetProteinGrams, 98);
+
+    const customTargets = calculateDailyNutritionTargets({
+      heightCm: 175,
+      weightKg: 70,
+      age: 25,
+      gender: 'MALE',
+      fitnessGoal: 'GAIN',
+      customCalorieTarget: 2800,
+      customProteinTarget: 150,
+    });
+    assert.equal(customTargets.isCustomTargets, true);
+    assert.equal(customTargets.targetCalories, 2800);
+    assert.equal(customTargets.targetProteinGrams, 150);
+  });
 });
