@@ -15,23 +15,56 @@ import '../../shared/providers/auth_provider.dart';
 import '../../shared/providers/membership_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/app_header.dart';
 import '../../shared/widgets/app_text_fields.dart';
-import '../../shared/widgets/evo_brand_marks.dart';
 import '../../shared/widgets/evolio_toast.dart';
-import '../../evopace/evopace_logo.dart';
 
-class MembershipScreen extends ConsumerWidget {
+class MembershipScreen extends ConsumerStatefulWidget {
   const MembershipScreen({super.key});
 
-  String _formatDate(DateTime? dt) {
-    if (dt == null) return '';
-    return DateFormat('dd MMM yyyy').format(dt.toLocal());
+  @override
+  ConsumerState<MembershipScreen> createState() => _MembershipScreenState();
+}
+
+class _MembershipScreenState extends ConsumerState<MembershipScreen> {
+  String _selectedPlanId = 'YEARLY'; // YEARLY (₹299) | MONTHLY (₹39)
+  double _dragOffset = 0;
+  final PageController _carouselCtrl = PageController(viewportFraction: 0.87);
+
+  @override
+  void dispose() {
+    _carouselCtrl.dispose();
+    super.dispose();
+  }
+
+  void _closeSheet() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else if (context.canPop()) {
+      context.pop();
+    }
+  }
+
+  Future<void> _openLegalUrl(String url, String title) async {
+    final opened = await NativePlatformService.openExternalUrl(url);
+    if (!opened && mounted) {
+      EvolioToast.show(context, '$title link: $url');
+    }
+  }
+
+  Future<void> _refreshStatus() async {
+    await ref.read(paymentStatusProvider.notifier).refresh();
+    if (!mounted) return;
+    final st = ref.read(paymentStatusProvider).valueOrNull;
+    if (st?.isPro == true) {
+      EvolioToast.show(context, 'Evo Pass is active on your account!');
+    } else if (st?.latestRequest?.isPending == true) {
+      EvolioToast.show(context, 'Payment is pending admin verification.');
+    } else {
+      EvolioToast.show(context, 'No active purchase found yet.');
+    }
   }
 
   void _openUpiPaymentSheet(
-    BuildContext context,
-    WidgetRef ref,
     PaymentConfigStatus config,
     String userEmail,
   ) {
@@ -40,12 +73,18 @@ class MembershipScreen extends ConsumerWidget {
       builder: (_) => _UpiPaymentSheet(
         config: config,
         userEmail: userEmail,
+        planId: _selectedPlanId,
       ),
     );
   }
 
+  String _formatDate(DateTime? dt) {
+    if (dt == null) return '';
+    return DateFormat('dd MMM yyyy').format(dt.toLocal());
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = context.evolioColors;
     final user = ref.watch(userProvider);
     final statusAsync = ref.watch(paymentStatusProvider);
@@ -53,8 +92,10 @@ class MembershipScreen extends ConsumerWidget {
         PaymentConfigStatus(
           upiVpa: 'trivon@upi',
           payeeName: 'Trivon Evolio',
-          amountInr: 30,
+          amountInr: 39,
           durationDays: 30,
+          yearlyAmountInr: 299,
+          yearlyDurationDays: 365,
           isPro: user?.isProActive ?? false,
           proExpiresAt: user?.proExpiresAt,
         );
@@ -65,271 +106,422 @@ class MembershipScreen extends ConsumerWidget {
     final isPending = !isProActive && (latestReq?.isPending ?? false);
     final isRejected = !isProActive && (latestReq?.isRejected ?? false);
 
+    final isYearly = _selectedPlanId == 'YEARLY';
+    final selectedAmount = config.amountForPlan(_selectedPlanId);
+    final selectedDays = config.durationForPlan(_selectedPlanId);
+    final fullAnnualAtMonthly = config.amountInr * 12;
+    final monthlyEquiv = (config.yearlyAmountInr / 12).round();
+
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final sheetBg =
+        colors.isDark ? const Color(0xFF0A0B0A) : colors.background;
+
     return Scaffold(
-      body: SafeArea(
+      backgroundColor: Colors.transparent,
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragUpdate: (details) {
+          if (details.delta.dy > 0 || _dragOffset > 0) {
+            setState(() {
+              _dragOffset = (_dragOffset + details.delta.dy).clamp(0.0, 320.0);
+            });
+          }
+        },
+        onVerticalDragEnd: (details) {
+          final v = details.primaryVelocity ?? 0;
+          if (_dragOffset > 95 || v > 650) {
+            _closeSheet();
+          } else if (_dragOffset > 0) {
+            setState(() => _dragOffset = 0);
+          }
+        },
         child: Column(
           children: [
-            AppHeader(
-              title: 'Evo Pass',
-              onBack: () => context.pop(),
+            // Translucent tap-to-close gap below status bar
+            GestureDetector(
+              onTap: _closeSheet,
+              behavior: HitTestBehavior.opaque,
+              child: SizedBox(
+                height: topInset > 0 ? topInset + 10 : 28,
+                width: double.infinity,
+              ),
             ),
             Expanded(
-              child: RefreshIndicator(
-                color: colors.accent,
-                onRefresh: () =>
-                    ref.read(paymentStatusProvider.notifier).refresh(),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
+              child: AnimatedContainer(
+                duration: Duration(milliseconds: _dragOffset > 0 ? 0 : 180),
+                curve: Curves.easeOutCubic,
+                transform: Matrix4.translationValues(0, _dragOffset, 0),
+                decoration: BoxDecoration(
+                  color: sheetBg,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 32,
+                      offset: const Offset(0, -6),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
                   children: [
-                    // Hero Price / Active Status Card
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        color: colors.progressCard,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: isProActive
-                              ? colors.accent.withValues(alpha: 0.65)
-                              : (colors.isDark
-                                  ? colors.accent.withValues(alpha: 0.25)
-                                  : colors.border),
-                          width: isProActive ? 1.5 : 1,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                    Expanded(
+                      child: RefreshIndicator(
+                        color: colors.accent,
+                        onRefresh: () =>
+                            ref.read(paymentStatusProvider.notifier).refresh(),
+                        child: NotificationListener<OverscrollNotification>(
+                          onNotification: (n) {
+                            if (n.overscroll < -16 && n.metrics.pixels <= 0) {
+                              _closeSheet();
+                              return true;
+                            }
+                            return false;
+                          },
+                          child: ListView(
+                            padding: EdgeInsets.zero,
+                            physics: const BouncingScrollPhysics(
+                              parent: AlwaysScrollableScrollPhysics(),
+                            ),
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colors.accent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    EvoPassLogo(
-                                      size: 14,
-                                      color: colors.accentText,
+                              // 1. Curved Hero Banner (Drag down or tap X)
+                              _HeroGradientBanner(
+                                isProActive: isProActive,
+                                validTill: expiry != null
+                                    ? _formatDate(expiry)
+                                    : null,
+                                onClose: _closeSheet,
+                              ),
+
+                              const SizedBox(height: 18),
+
+                              // 2. Horizontal Showcase Carousel
+                              SizedBox(
+                                height: 244,
+                                child: PageView(
+                                  controller: _carouselCtrl,
+                                  padEnds: false,
+                                  children: const [
+                                    Padding(
+                                      padding:
+                                          EdgeInsets.only(left: 16, right: 10),
+                                      child: _ShowcaseAiCard(),
                                     ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      isProActive ? 'EVO PASS ACTIVE' : 'EVO PASS',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: colors.accentText,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.8,
-                                          ),
+                                    Padding(
+                                      padding: EdgeInsets.only(right: 10),
+                                      child: _ShowcasePaceCard(),
+                                    ),
+                                    Padding(
+                                      padding: EdgeInsets.only(right: 16),
+                                      child: _ShowcaseNutritionCard(),
                                     ),
                                   ],
                                 ),
                               ),
-                              if (isProActive && expiry != null) ...[
-                                const Spacer(),
-                                Text(
-                                  'Valid till ${_formatDate(expiry)}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
-                                        color: colors.progressCardText
-                                            .withValues(alpha: 0.78),
-                                        fontWeight: FontWeight.w600,
+
+                              const SizedBox(height: 16),
+
+                              // 3. Three Key Highlights Card
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: colors.surface,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: colors.border),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      _FeatureRow(
+                                        icon: LucideIcons.infinity,
+                                        title: '20 AI scans every day',
+                                        subtitle:
+                                            'Scan meals anytime, however busy the day. Free stops at 2.',
+                                        accentColor: colors.isDark
+                                            ? colors.accent
+                                            : colors.success,
                                       ),
+                                      Divider(
+                                        height: 1,
+                                        color: colors.border
+                                            .withValues(alpha: 0.7),
+                                      ),
+                                      _FeatureRow(
+                                        icon: LucideIcons.lightbulb,
+                                        title: 'Every insight, anytime',
+                                        subtitle:
+                                            'Full Nutrition dashboard, custom macro goals, and live Evo Pace groups.',
+                                        accentColor: colors.isDark
+                                            ? colors.accent
+                                            : colors.success,
+                                      ),
+                                      Divider(
+                                        height: 1,
+                                        color: colors.border
+                                            .withValues(alpha: 0.7),
+                                      ),
+                                      _FeatureRow(
+                                        icon: LucideIcons.archive,
+                                        title: 'Cloud sync & full history',
+                                        subtitle:
+                                            'Every meal log, GPS run route, and habit streak backed up cleanly.',
+                                        accentColor: colors.isDark
+                                            ? colors.accent
+                                            : colors.success,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ],
+                              ),
+
+                              const SizedBox(height: 22),
+
+                              // 4. Plan Selection Headline & Dual Plan Boxes
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isYearly
+                                          ? 'First year of Evo Pass for ₹${config.yearlyAmountInr}'
+                                          : 'Monthly Evo Pass for ₹${config.amountInr}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 20,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      isYearly
+                                          ? '₹$monthlyEquiv/mo vs ₹$fullAnnualAtMonthly/yr on monthly billing.'
+                                          : 'Full Evo Pass access for 30 days. Switch to Yearly anytime.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colors.secondaryText,
+                                            fontSize: 13,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: _PlanOptionCard(
+                                            title: 'Yearly',
+                                            badgeText:
+                                                config.yearlySavingsLabel,
+                                            priceText:
+                                                '₹${config.yearlyAmountInr}',
+                                            subtitle:
+                                                '₹$monthlyEquiv/mo · 365 days',
+                                            selected: isYearly,
+                                            onTap: () => setState(
+                                              () => _selectedPlanId = 'YEARLY',
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: _PlanOptionCard(
+                                            title: 'Monthly',
+                                            priceText: '₹${config.amountInr}',
+                                            subtitle: 'Billed every month',
+                                            selected: !isYearly,
+                                            onTap: () => setState(
+                                              () =>
+                                                  _selectedPlanId = 'MONTHLY',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 16),
+                                    if (isPending) ...[
+                                      _PendingPaymentBanner(
+                                        request: latestReq!,
+                                        onRefresh: _refreshStatus,
+                                      ),
+                                      const SizedBox(height: 12),
+                                    ] else if (isRejected) ...[
+                                      _RejectedPaymentBanner(
+                                          request: latestReq!),
+                                      const SizedBox(height: 12),
+                                    ],
+                                    Center(
+                                      child: TextButton(
+                                        onPressed: _refreshStatus,
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: Text(
+                                          'Already paid? Check approval status',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: colors.isDark
+                                                    ? colors.accent
+                                                    : colors.primaryText,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Evo Pass. Monthly: ₹${config.amountInr} every 30 days. Yearly: ₹${config.yearlyAmountInr} every 365 days (${config.yearlySavingsLabel}). Pay securely via GPay, PhonePe, Paytm or UPI QR.',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: colors.mutedText,
+                                            height: 1.45,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        GestureDetector(
+                                          onTap: () => _openLegalUrl(
+                                            config.termsUrl,
+                                            'Terms of Use',
+                                          ),
+                                          child: Text(
+                                            'Terms of Use',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: colors.secondaryText,
+                                                  fontWeight: FontWeight.w700,
+                                                  decoration:
+                                                      TextDecoration.underline,
+                                                ),
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8),
+                                          child: Text(
+                                            '·',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: colors.mutedText,
+                                                ),
+                                          ),
+                                        ),
+                                        GestureDetector(
+                                          onTap: () => _openLegalUrl(
+                                            config.privacyUrl,
+                                            'Privacy Policy',
+                                          ),
+                                          child: Text(
+                                            'Privacy Policy',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: colors.secondaryText,
+                                                  fontWeight: FontWeight.w700,
+                                                  decoration:
+                                                      TextDecoration.underline,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 22),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 16),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                '₹${config.amountInr}',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .displaySmall
-                                    ?.copyWith(
-                                      color: colors.progressCardText,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 44,
-                                    ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '/ ${config.durationDays} days',
-                                style: Theme.of(context)
+                        ),
+                      ),
+                    ),
+
+                    // 5. Sticky Bottom CTA Bar
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        10,
+                        16,
+                        (bottomInset > 0 ? bottomInset : 14) + 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: sheetBg,
+                        border: Border(
+                          top: BorderSide(
+                            color: colors.border.withValues(alpha: 0.55),
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: double.infinity,
+                            height: 52,
+                            child: FilledButton(
+                              onPressed: isPending
+                                  ? null
+                                  : () => _openUpiPaymentSheet(
+                                        config,
+                                        user?.email ?? '',
+                                      ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: colors.accent,
+                                foregroundColor: colors.accentText,
+                                disabledBackgroundColor:
+                                    colors.accent.withValues(alpha: 0.45),
+                                disabledForegroundColor: colors.accentText,
+                                shape: const StadiumBorder(),
+                                textStyle: Theme.of(context)
                                     .textTheme
                                     .titleMedium
-                                    ?.copyWith(
-                                      color: colors.progressCardText
-                                          .withValues(alpha: 0.7),
-                                    ),
+                                    ?.copyWith(fontWeight: FontWeight.w800),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            isProActive
-                                ? 'All Pro features, 20 EvoBite AI scans/day (10×), and your PRO badge are unlocked.'
-                                : 'Unlock 10× EvoBite AI Scans (20/day vs 2/day), Nutrition Dashboard & Photo Flex.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(
-                                  color: colors.progressCardText
-                                      .withValues(alpha: 0.8),
-                                ),
-                          ),
-                        ],
-                      ),
-                    ).animate().fadeIn(duration: 280.ms).slideY(begin: 0.04, end: 0),
-
-                    if (isPending && latestReq != null) ...[
-                      const SizedBox(height: 16),
-                      _PendingPaymentCard(
-                        request: latestReq,
-                        onRefresh: () =>
-                            ref.read(paymentStatusProvider.notifier).refresh(),
-                      ),
-                    ] else if (isRejected && latestReq != null) ...[
-                      const SizedBox(height: 16),
-                      _RejectedPaymentBanner(request: latestReq),
-                    ],
-
-                    const SizedBox(height: 20),
-                    Text(
-                      'Included in Evo Pass',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 10),
-
-                    _ProFeatureTile(
-                      customIcon: EvoBiteLogo(
-                        size: 21,
-                        color: colors.isDark
-                            ? EvolioColors.limeGreen
-                            : colors.accent,
-                      ),
-                      title: 'EvoBite AI · 10× Limit',
-                      subtitle:
-                          '20 EvoBite AI meal scans/day (10× more than Free\'s 2/day) for instant calorie & macro estimates.',
-                    ),
-                    const SizedBox(height: 10),
-                    const _ProFeatureTile(
-                      icon: LucideIcons.flame,
-                      title: 'Nutrition Dashboard',
-                      subtitle:
-                          'Track daily calories, macro split, manual meal logs, and Monthly Insights calendar.',
-                    ),
-                    const SizedBox(height: 10),
-                    _ProFeatureTile(
-                      customIcon: SmartAthleticsLogo(
-                        size: 22,
-                        color: colors.isDark
-                            ? EvolioColors.limeGreen
-                            : colors.accent,
-                      ),
-                      title: 'EvoPace Photo & Video Flex',
-                      subtitle:
-                          'Print custom routes, stats, shoes or badges over photos & videos in high quality.',
-                    ),
-                    const SizedBox(height: 10),
-                    const _ProFeatureTile(
-                      icon: LucideIcons.monitor,
-                      title: 'Web Portal Dashboard',
-                      subtitle:
-                          'Sign in to your personal Evolio web dashboard on desktop browsers with Evo Pass.',
-                    ),
-                    const SizedBox(height: 10),
-                    _ProFeatureTile(
-                      customIcon: EvoPassLogo(
-                        size: 21,
-                        color: colors.isDark
-                            ? EvolioColors.limeGreen
-                            : colors.accent,
-                      ),
-                      title: 'Exclusive PRO App Icon',
-                      subtitle:
-                          'Your home screen launcher icon automatically upgrades with a PRO badge.',
-                    ),
-                    const SizedBox(height: 22),
-
-                    if (isProActive) ...[
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: colors.accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: colors.accent.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              LucideIcons.shieldCheck,
-                              size: 20,
-                              color: colors.isDark
-                                  ? colors.accent
-                                  : colors.success,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
                               child: Text(
-                                expiry != null
-                                    ? 'Your Evo Pass is active until ${_formatDate(expiry)}.'
-                                    : 'Your Evo Pass is active.',
-                                style: Theme.of(context).textTheme.bodySmall,
+                                isPending
+                                    ? 'Verification Pending...'
+                                    : isProActive
+                                        ? 'Extend Evo Pass for ₹$selectedAmount'
+                                        : 'Start Evo Pass for ₹$selectedAmount',
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ] else if (!isPending) ...[
-                      PrimaryButton(
-                        label:
-                            'Pay ₹${config.amountInr} via UPI · Unlock Evo Pass',
-                        customIcon: EvoPassLogo(
-                          size: 18,
-                          color: colors.accentText,
-                        ),
-                        onPressed: () => _openUpiPaymentSheet(
-                          context,
-                          ref,
-                          config,
-                          user?.email ?? '',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SvgPicture.asset(
-                            'assets/payments/upi.svg',
-                            height: 16,
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(height: 7),
                           Text(
-                            '0% Gateway Fee · Instant Admin Approval',
+                            '₹$selectedAmount for $selectedDays days · Instant UPI review. Everything you log stays safe either way.',
+                            textAlign: TextAlign.center,
                             style: Theme.of(context)
                                 .textTheme
                                 .labelSmall
-                                ?.copyWith(color: colors.secondaryText),
+                                ?.copyWith(
+                                  color: colors.secondaryText,
+                                  fontSize: 11,
+                                  height: 1.35,
+                                ),
                           ),
                         ],
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -341,8 +533,685 @@ class MembershipScreen extends ConsumerWidget {
   }
 }
 
-class _PendingPaymentCard extends StatelessWidget {
-  const _PendingPaymentCard({
+class _HeroGradientBanner extends StatelessWidget {
+  const _HeroGradientBanner({
+    required this.isProActive,
+    required this.onClose,
+    this.validTill,
+  });
+
+  final bool isProActive;
+  final String? validTill;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final gradStart =
+        colors.isDark ? const Color(0xFF4F8712) : const Color(0xFF6AB316);
+    final gradMid =
+        colors.isDark ? const Color(0xFF2B4D0A) : const Color(0xFF3E700B);
+    final gradEnd =
+        colors.isDark ? const Color(0xFF152507) : const Color(0xFF224206);
+
+    return Container(
+      width: double.infinity,
+      height: 186,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [gradStart, gradMid, gradEnd],
+        ),
+      ),
+      child: Stack(
+        children: [
+          // Abstract geometric accent shapes matching reference top-right motif
+          Positioned(
+            right: -6,
+            top: -28,
+            child: Transform.rotate(
+              angle: 0.42,
+              child: Container(
+                width: 48,
+                height: 170,
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(28),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 22,
+            top: 44,
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: colors.accent,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: colors.accent.withValues(alpha: 0.35),
+                    blurRadius: 16,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Subtle top drag pill indicator
+          Positioned(
+            top: 8,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ),
+          // Circular X Close Button (top-left)
+          Positioned(
+            top: 14,
+            left: 16,
+            child: GestureDetector(
+              onTap: onClose,
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.20),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  LucideIcons.x,
+                  size: 18,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+          // Bottom-left Title & Eyebrow
+          Positioned(
+            left: 20,
+            right: 20,
+            bottom: 20,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      isProActive ? 'Evo Pass Active' : 'Evo Pass',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.88),
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    if (isProActive && validTill != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'Till $validTill',
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: colors.accentText,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Everything,\nno limits.',
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 31,
+                        height: 1.06,
+                        letterSpacing: -0.6,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShowcaseCardFrame extends StatelessWidget {
+  const _ShowcaseCardFrame({
+    required this.title,
+    required this.subtitle,
+    required this.preview,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 138,
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: colors.isDark
+                    ? [
+                        const Color(0xFF1F2B13),
+                        colors.elevatedSurface,
+                      ]
+                    : [
+                        const Color(0xFFF1F9DF),
+                        colors.elevatedSurface,
+                      ],
+              ),
+            ),
+            child: preview,
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.secondaryText,
+                          fontSize: 12.2,
+                          height: 1.32,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShowcaseAiCard extends StatelessWidget {
+  const _ShowcaseAiCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return _ShowcaseCardFrame(
+      title: 'Whole meals from one snap',
+      subtitle:
+          'Point your camera at any plate. Calories and protein log in seconds — 20 scans a day.',
+      preview: Row(
+        children: [
+          Container(
+            width: 82,
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'EvoBite AI',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 9.5,
+                        color: colors.isDark ? colors.accent : colors.success,
+                      ),
+                ),
+                const SizedBox(height: 5),
+                ...List.generate(
+                  3,
+                  (i) => Container(
+                    margin: const EdgeInsets.only(bottom: 5),
+                    height: 5,
+                    width: i.isEven ? 54 : 38,
+                    decoration: BoxDecoration(
+                      color: colors.mutedText.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '20/day',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Icon(
+              LucideIcons.arrowRight,
+              size: 14,
+              color: colors.isDark ? colors.accent : colors.success,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: const [
+                _MiniPreviewChip(
+                  icon: LucideIcons.utensils,
+                  label: 'Paneer',
+                  value: '320 kcal',
+                ),
+                SizedBox(height: 5),
+                _MiniPreviewChip(
+                  icon: LucideIcons.flame,
+                  label: 'Protein',
+                  value: '24g P',
+                ),
+                SizedBox(height: 5),
+                _MiniPreviewChip(
+                  icon: LucideIcons.sparkles,
+                  label: 'AI Scans',
+                  value: '20/day',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShowcasePaceCard extends StatelessWidget {
+  const _ShowcasePaceCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return _ShowcaseCardFrame(
+      title: 'Evo Pace & squad leaderboards',
+      subtitle:
+          'Accurate background GPS run tracking, pace splits, friend podiums & photo flex cards.',
+      preview: Row(
+        children: [
+          Container(
+            width: 82,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  LucideIcons.route,
+                  size: 20,
+                  color: colors.isDark ? colors.accent : colors.success,
+                ),
+                const Spacer(),
+                Text(
+                  '5.02 km',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
+                ),
+                Text(
+                  '5:43 /km',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.secondaryText,
+                        fontSize: 10,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: const [
+                _MiniPreviewChip(
+                  icon: LucideIcons.trophy,
+                  label: 'Squad Rank',
+                  value: '#1 Today',
+                ),
+                SizedBox(height: 5),
+                _MiniPreviewChip(
+                  icon: LucideIcons.timer,
+                  label: 'Active Run',
+                  value: '28m 41s',
+                ),
+                SizedBox(height: 5),
+                _MiniPreviewChip(
+                  icon: LucideIcons.share2,
+                  label: 'Flex Card',
+                  value: 'Ready',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShowcaseNutritionCard extends StatelessWidget {
+  const _ShowcaseNutritionCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return _ShowcaseCardFrame(
+      title: 'Nutrition built for your body',
+      subtitle:
+          'Smart calorie & protein targets for gain or loss, plus complete day-by-day calendar logs.',
+      preview: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const _MiniPreviewChip(
+            icon: LucideIcons.flame,
+            label: 'Daily Calories',
+            value: '2,150 kcal',
+          ),
+          const SizedBox(height: 6),
+          const _MiniPreviewChip(
+            icon: LucideIcons.dumbbell,
+            label: 'Protein Target',
+            value: '135g / day',
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: List.generate(
+              7,
+              (i) => Expanded(
+                child: Container(
+                  height: 16,
+                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  decoration: BoxDecoration(
+                    color: i < 5
+                        ? colors.accent
+                        : colors.surface,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: colors.border),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniPreviewChip extends StatelessWidget {
+  const _MiniPreviewChip({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 12,
+            color: colors.isDark ? colors.accent : colors.success,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 10.5,
+                  ),
+            ),
+          ),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 10.5,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeatureRow extends StatelessWidget {
+  const _FeatureRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.accentColor,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 19, color: accentColor),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.secondaryText,
+                        fontSize: 12.5,
+                        height: 1.38,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanOptionCard extends StatelessWidget {
+  const _PlanOptionCard({
+    required this.title,
+    required this.priceText,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+    this.badgeText,
+  });
+
+  final String title;
+  final String? badgeText;
+  final String priceText;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    final selectedBorder = colors.isDark ? colors.accent : colors.primaryText;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: selected
+              ? (colors.isDark
+                  ? colors.surface
+                  : colors.accent.withValues(alpha: 0.14))
+              : colors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? selectedBorder : colors.border,
+            width: selected ? 2.0 : 1.0,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                if (badgeText != null && badgeText!.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.accent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        badgeText!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: colors.accentText,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 9.5,
+                            ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              priceText,
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 25,
+                    letterSpacing: -0.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: colors.secondaryText,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PendingPaymentBanner extends StatelessWidget {
+  const _PendingPaymentBanner({
     required this.request,
     required this.onRefresh,
   });
@@ -356,15 +1225,13 @@ class _PendingPaymentCard extends StatelessWidget {
     final submittedStr = request.createdAt != null
         ? DateFormat('dd MMM, hh:mm a').format(request.createdAt!.toLocal())
         : 'Just now';
-
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
-          width: 1.4,
+          color: const Color(0xFFF59E0B).withValues(alpha: 0.5),
         ),
       ),
       child: Column(
@@ -372,32 +1239,24 @@ class _PendingPaymentCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF59E0B),
-                  shape: BoxShape.circle,
-                ),
-              )
-                  .animate(onPlay: (c) => c.repeat(reverse: true))
-                  .scale(
-                    begin: const Offset(0.85, 0.85),
-                    end: const Offset(1.25, 1.25),
-                    duration: 850.ms,
-                  )
-                  .fade(begin: 0.55, end: 1.0),
+              const Icon(
+                LucideIcons.clock,
+                size: 16,
+                color: Color(0xFFF59E0B),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Payment Verification Pending',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  'Payment Pending Review',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(999),
@@ -412,50 +1271,21 @@ class _PendingPaymentCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colors.elevatedSurface,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'UTR / Reference: ${request.utr}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Via ${request.paymentApp} · Submitted $submittedStr',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.secondaryText,
-                      ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(
-            'Admin is verifying your UPI transaction. Pro activates automatically right after approval.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colors.secondaryText,
-                ),
+            'UTR: ${request.utr} · Via ${request.paymentApp} ($submittedStr)',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SecondaryButton(
             label: 'Check Approval Status',
             icon: LucideIcons.refreshCw,
-            height: 44,
+            height: 40,
             onPressed: onRefresh,
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 280.ms).slideY(begin: 0.04, end: 0);
+    ).animate().fadeIn(duration: 240.ms);
   }
 }
 
@@ -510,10 +1340,12 @@ class _UpiPaymentSheet extends ConsumerStatefulWidget {
   const _UpiPaymentSheet({
     required this.config,
     required this.userEmail,
+    required this.planId,
   });
 
   final PaymentConfigStatus config;
   final String userEmail;
+  final String planId;
 
   @override
   ConsumerState<_UpiPaymentSheet> createState() => _UpiPaymentSheetState();
@@ -565,7 +1397,11 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
       _selectedApp = appId;
       _error = null;
     });
-    final uri = widget.config.buildUpiUri(userEmail: widget.userEmail);
+    final selectedAmount = widget.config.amountForPlan(widget.planId);
+    final uri = widget.config.buildUpiUri(
+      userEmail: widget.userEmail,
+      planId: widget.planId,
+    );
     final launched = await NativePlatformService.launchUpiIntent(
       uri: uri,
       packageName: packageName,
@@ -574,7 +1410,7 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
       setState(() {
         _showQr = true;
         _error =
-            'No UPI app opened directly. Scan the QR code below or copy the UPI ID to pay ₹${widget.config.amountInr}.';
+            'No UPI app opened directly. Scan the QR code below or copy the UPI ID to pay ₹$selectedAmount.';
       });
     }
   }
@@ -591,6 +1427,7 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
       await ref.read(paymentStatusProvider.notifier).submitUpiPayment(
             utr: _utrCtrl.text,
             paymentApp: _showQr ? 'QR' : _selectedApp,
+            planId: widget.planId,
           );
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -609,10 +1446,15 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    final upiUri = widget.config.buildUpiUri(userEmail: widget.userEmail);
+    final selectedAmount = widget.config.amountForPlan(widget.planId);
+    final selectedDays = widget.config.durationForPlan(widget.planId);
+    final upiUri = widget.config.buildUpiUri(
+      userEmail: widget.userEmail,
+      planId: widget.planId,
+    );
 
     return AppBottomSheet(
-      title: 'Pay ₹${widget.config.amountInr} via UPI',
+      title: 'Pay ₹$selectedAmount via UPI ($selectedDays days)',
       maxHeightFactor: 0.88,
       stickyFooter: PrimaryButton(
         label: 'Submit UTR for Verification',
@@ -625,9 +1467,8 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Step 1: Select UPI App
             Text(
-              '1. Tap an app to pay ₹${widget.config.amountInr}',
+              '1. Tap an app to pay ₹$selectedAmount',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
@@ -675,6 +1516,7 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(8),
                           ),
+                          alignment: Alignment.center,
                           child: SvgPicture.asset(
                             app.asset,
                             fit: BoxFit.contain,
@@ -688,11 +1530,8 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context)
                                 .textTheme
-                                .labelMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.primaryText,
-                                ),
+                                .bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ],
@@ -703,19 +1542,16 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
             ),
             const SizedBox(height: 12),
 
-            // Toggle QR + Copy UPI ID row
+            // Toggle QR / Copy UPI ID
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () => setState(() => _showQr = !_showQr),
-                    icon: Icon(
-                      _showQr ? LucideIcons.chevronUp : LucideIcons.qrCode,
-                      size: 16,
-                    ),
-                    label: Text(_showQr ? 'Hide QR' : 'Show QR Code'),
+                    icon: const Icon(LucideIcons.qrCode, size: 16),
+                    label: Text(_showQr ? 'Hide QR Code' : 'Scan UPI QR'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.primaryText,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       side: BorderSide(color: colors.border),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -733,14 +1569,14 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
                       if (context.mounted) {
                         EvolioToast.show(
                           context,
-                          'Copied: ${widget.config.upiVpa}',
+                          'UPI ID copied: ${widget.config.upiVpa}',
                         );
                       }
                     },
-                    icon: const Icon(LucideIcons.copy, size: 15),
+                    icon: const Icon(LucideIcons.copy, size: 16),
                     label: const Text('Copy UPI ID'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.primaryText,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       side: BorderSide(color: colors.border),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -752,136 +1588,82 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
             ),
 
             if (_showQr) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Center(
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: colors.border),
                   ),
-                  child: Column(
-                    children: [
-                      QrImageView(
-                        data: upiUri,
-                        version: QrVersions.auto,
-                        size: 164,
-                        backgroundColor: Colors.white,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${widget.config.upiVpa} · ₹${widget.config.amountInr}',
-                        style: const TextStyle(
-                          color: Colors.black87,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+                  child: QrImageView(
+                    data: upiUri,
+                    version: QrVersions.auto,
+                    size: 168,
+                    backgroundColor: Colors.white,
                   ),
-                ).animate().fadeIn(duration: 220.ms).scale(
-                      begin: const Offset(0.95, 0.95),
-                    ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Center(
+                child: Text(
+                  'UPI ID: ${widget.config.upiVpa}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ),
+            ],
+
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: colors.failure.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: colors.failure.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Text(
+                  _error!,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: colors.failure),
+                ),
               ),
             ],
 
             const SizedBox(height: 16),
             Text(
-              '2. Enter 12-digit UTR / UPI Reference ID',
+              '2. Enter 12-digit UTR / Transaction Reference ID',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                   ),
             ),
             const SizedBox(height: 8),
-            if (_error != null) ...[
-              FieldError(message: _error!),
-              const SizedBox(height: 10),
-            ],
             AppTextField(
-              label: 'UTR / Transaction Reference',
-              requiredField: true,
               controller: _utrCtrl,
-              hintText: 'e.g. 435612987412',
-              maxLength: 30,
-              textInputAction: TextInputAction.done,
+              label: 'UTR / Reference Number',
+              hint: 'e.g. 435612987412',
+              suffixIcon: const Icon(LucideIcons.hash, size: 17),
               validator: (v) {
-                final clean = (v ?? '').trim().toUpperCase();
-                if (!RegExp(r'^[A-Z0-9]{8,30}$').hasMatch(clean)) {
-                  return 'Enter valid 8–30 character alphanumeric UTR.';
+                final clean = (v ?? '').trim();
+                if (clean.length < 8) {
+                  return 'Enter a valid UTR / reference number (8+ chars)';
+                }
+                if (!RegExp(r'^[A-Za-z0-9]+$').hasMatch(clean)) {
+                  return 'UTR must contain only letters and numbers';
                 }
                 return null;
               },
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ProFeatureTile extends StatelessWidget {
-  const _ProFeatureTile({
-    this.icon,
-    this.customIcon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData? icon;
-  final Widget? customIcon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.evolioColors;
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colors.accent.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            alignment: Alignment.center,
-            child: customIcon ??
-                Icon(
-                  icon,
-                  size: 20,
-                  color: colors.isDark ? colors.accent : colors.primaryText,
-                ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.secondaryText,
-                      ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

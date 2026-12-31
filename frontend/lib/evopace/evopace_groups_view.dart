@@ -153,7 +153,7 @@ class _EvoPaceGroupsTabState extends ConsumerState<EvoPaceGroupsTab> {
                 ),
                 const SizedBox(height: 18),
                 PrimaryButton(
-                  label: 'Unlock Evo Pass · ₹30/mo',
+                  label: 'Unlock Evo Pass · From ₹39/mo',
                   customIcon: EvoPassLogo(size: 18, color: colors.accentText),
                   onPressed: () => context.push('/premium'),
                 ),

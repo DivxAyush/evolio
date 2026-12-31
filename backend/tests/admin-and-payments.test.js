@@ -113,8 +113,8 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
     mock.method(paymentService, 'submitUpiRequest', async (_uid, payload) => ({
       id: new mongoose.Types.ObjectId().toString(),
       userId,
-      amountInr: 30,
-      durationDays: 30,
+      amountInr: payload.planId === 'YEARLY' ? 299 : 39,
+      durationDays: payload.planId === 'YEARLY' ? 365 : 30,
       utr: payload.utr,
       paymentApp: payload.paymentApp,
       status: 'PENDING',
@@ -123,9 +123,11 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
     const okPay = await request(app)
       .post('/api/v1/payments/upi-request')
       .set('Authorization', makeAuthHeader(userId))
-      .send({ utr: '435612987412', paymentApp: 'GPAY' });
+      .send({ utr: '435612987412', paymentApp: 'GPAY', planId: 'YEARLY' });
     assert.equal(okPay.status, 201);
     assert.equal(okPay.body.data.paymentRequest.utr, '435612987412');
+    assert.equal(okPay.body.data.paymentRequest.amountInr, 299);
+    assert.equal(okPay.body.data.paymentRequest.durationDays, 365);
     assert.equal(okPay.body.data.paymentRequest.status, 'PENDING');
 
     mock.method(supportService, 'createMessage', async (_uid, payload) => ({

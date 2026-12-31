@@ -108,7 +108,7 @@ void main() {
     expect(find.text('14'), findsOneWidget);
   });
 
-  testWidgets('MembershipScreen displays ₹30/month Pro features cleanly',
+  testWidgets('MembershipScreen renders reference sheet, dual plans (₹299/₹39), and legal links cleanly',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
@@ -122,10 +122,28 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('₹30'), findsOneWidget);
-    expect(find.text('EvoBite AI · 10× Limit'), findsOneWidget);
-    expect(find.text('Nutrition Dashboard'), findsOneWidget);
-    expect(find.text('EvoPace Photo & Video Flex'), findsOneWidget);
+
+    expect(find.text('Everything,\nno limits.'), findsOneWidget);
+    expect(find.text('Start Evo Pass for ₹299'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Terms of Use'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('20 AI scans every day'), findsOneWidget);
+    expect(find.text('Save 30%+'), findsOneWidget);
+    expect(find.text('₹299'), findsOneWidget);
+    expect(find.text('₹39'), findsOneWidget);
+    expect(find.text('Terms of Use'), findsOneWidget);
+    expect(find.text('Privacy Policy'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Monthly'));
+    await tester.tap(find.text('Monthly'));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.text('Start Evo Pass for ₹39'), findsOneWidget);
   });
 
   test('StridioFormat & RunSummaryModel parse and format metrics accurately', () {
@@ -617,14 +635,14 @@ void main() {
       expect(find.text('Evo Pass'), findsOneWidget);
       expect(find.text('20 EvoBite AI scans a day'), findsOneWidget);
       expect(find.text('Meal tracking & monthly insights'), findsOneWidget);
-      expect(find.text('Unlock for ₹30/month'), findsOneWidget);
+      expect(find.text('Unlock Evo Pass · From ₹39/mo'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
 
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
 
-    await tester.tap(find.text('Unlock for ₹30/month'));
+    await tester.tap(find.text('Unlock Evo Pass · From ₹39/mo'));
     await tester.pumpAndSettle();
     expect(unlockedNutrition, isTrue);
 
@@ -807,21 +825,34 @@ void main() {
     expect(find.text('Page 0 (/home)'), findsOneWidget);
   });
 
-  test('PaymentConfigStatus.buildUpiUri preserves @ in pa, formats am=30.00, and keeps tn clean', () {
+  test('PaymentConfigStatus.buildUpiUri supports Monthly ₹39 & Yearly ₹299 with literal @ and clean tn', () {
     const config = PaymentConfigStatus(
       upiVpa: 'BHARATPE250B0X9B7N89159@unitype',
       payeeName: 'Trivon Technologies',
-      amountInr: 30,
+      amountInr: 39,
       durationDays: 30,
+      yearlyAmountInr: 299,
+      yearlyDurationDays: 365,
       isPro: false,
     );
 
-    final raw = config.buildUpiUri(userEmail: 'ayush@example.com');
-    final uri = Uri.parse(raw);
-    expect(raw, contains('pa=BHARATPE250B0X9B7N89159@unitype'));
-    expect(raw, isNot(contains('%40')));
-    expect(uri.queryParameters['am'], '30.00');
-    expect(uri.queryParameters['tn'], 'Evo Pass 30 Days');
+    final monthlyRaw = config.buildUpiUri(
+      userEmail: 'ayush@example.com',
+      planId: 'MONTHLY',
+    );
+    final monthlyUri = Uri.parse(monthlyRaw);
+    expect(monthlyRaw, contains('pa=BHARATPE250B0X9B7N89159@unitype'));
+    expect(monthlyRaw, isNot(contains('%40')));
+    expect(monthlyUri.queryParameters['am'], '39.00');
+    expect(monthlyUri.queryParameters['tn'], 'Evo Pass 30 Days');
+
+    final yearlyRaw = config.buildUpiUri(
+      userEmail: 'ayush@example.com',
+      planId: 'YEARLY',
+    );
+    final yearlyUri = Uri.parse(yearlyRaw);
+    expect(yearlyUri.queryParameters['am'], '299.00');
+    expect(yearlyUri.queryParameters['tn'], 'Evo Pass 365 Days');
   });
 
   test('ThemeNotifier persists Light mode across restarts via SharedPreferences', () async {

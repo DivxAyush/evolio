@@ -54,8 +54,12 @@ const envSchema = z.object({
 
   UPI_VPA: z.string().trim().optional().default('trivon@upi'),
   UPI_PAYEE_NAME: z.string().trim().optional().default('Trivon Evolio'),
-  PRO_PRICE_INR: z.coerce.number().int().min(1).max(100000).default(30),
+  PRO_PRICE_INR: z.coerce.number().int().min(1).max(100000).default(39),
   PRO_DURATION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  PRO_YEARLY_PRICE_INR: z.coerce.number().int().min(1).max(100000).default(299),
+  PRO_YEARLY_DURATION_DAYS: z.coerce.number().int().min(1).max(730).default(365),
+  TERMS_URL: z.string().trim().optional().default('https://evolio.in/terms'),
+  PRIVACY_URL: z.string().trim().optional().default('https://evolio.in/privacy'),
 
   CORS_ORIGIN: z.string().trim().optional().default(''),
 });

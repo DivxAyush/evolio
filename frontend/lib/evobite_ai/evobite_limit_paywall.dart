@@ -234,7 +234,7 @@ class EvoBiteLimitPaywall extends StatelessWidget {
                                     textBaseline: TextBaseline.alphabetic,
                                     children: [
                                       Text(
-                                        '₹30',
+                                        '₹39',
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 32,
@@ -247,7 +247,7 @@ class EvoBiteLimitPaywall extends StatelessWidget {
                                         '/month',
                                         style: TextStyle(
                                           color: Color(0xFF969996),
-                                          fontSize: 14.5,
+                                          fontSize: 14,
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),

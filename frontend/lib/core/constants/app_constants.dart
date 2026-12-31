@@ -6,6 +6,8 @@ class AppConstants {
   static const String philosophy = 'Plan. Follow. Achieve.';
   static const String developerCredit = 'By Trivon.';
   static const String appVersion = '1.0.0';
+  static const String termsOfUseUrl = 'https://evolio.in/terms';
+  static const String privacyPolicyUrl = 'https://evolio.in/privacy';
 
   static const List<int> presetPlanDurations = [7, 15, 21, 30, 60, 90];
   static const int maxPlanDurationDays = 365;

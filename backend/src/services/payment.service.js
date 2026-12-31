@@ -43,11 +43,21 @@ export const paymentService = {
       .sort({ createdAt: -1 })
       .exec();
 
+    const monthlyPrice = env.PRO_PRICE_INR || 39;
+    const monthlyDays = env.PRO_DURATION_DAYS || 30;
+    const yearlyPrice = env.PRO_YEARLY_PRICE_INR || 299;
+    const yearlyDays = env.PRO_YEARLY_DURATION_DAYS || 365;
+
     return {
       upiVpa: env.UPI_VPA || 'trivon@upi',
       payeeName: env.UPI_PAYEE_NAME || 'Trivon Evolio',
-      amountInr: env.PRO_PRICE_INR || 30,
-      durationDays: env.PRO_DURATION_DAYS || 30,
+      amountInr: monthlyPrice,
+      durationDays: monthlyDays,
+      yearlyAmountInr: yearlyPrice,
+      yearlyDurationDays: yearlyDays,
+      yearlySavingsLabel: 'Save 30%+',
+      termsUrl: env.TERMS_URL || 'https://evolio.in/terms',
+      privacyUrl: env.PRIVACY_URL || 'https://evolio.in/privacy',
       isPro: isUserProActive(user),
       proExpiresAt: user.proExpiresAt
         ? new Date(user.proExpiresAt).toISOString()
@@ -56,7 +66,7 @@ export const paymentService = {
     };
   },
 
-  async submitUpiRequest(userId, { utr, paymentApp }) {
+  async submitUpiRequest(userId, { utr, paymentApp, planId = 'MONTHLY' }) {
     const user = await userRepository.findById(userId);
     if (!user) throw new NotFoundError('User not found.');
 
@@ -82,10 +92,18 @@ export const paymentService = {
       );
     }
 
+    const isYearly = String(planId || '').toUpperCase() === 'YEARLY';
+    const selectedAmount = isYearly
+      ? env.PRO_YEARLY_PRICE_INR || 299
+      : env.PRO_PRICE_INR || 39;
+    const selectedDays = isYearly
+      ? env.PRO_YEARLY_DURATION_DAYS || 365
+      : env.PRO_DURATION_DAYS || 30;
+
     const created = await PaymentRequest.create({
       userId,
-      amountInr: env.PRO_PRICE_INR || 30,
-      durationDays: env.PRO_DURATION_DAYS || 30,
+      amountInr: selectedAmount,
+      durationDays: selectedDays,
       utr: normalizedUtr,
       paymentApp: paymentApp || 'UPI',
       status: 'PENDING',

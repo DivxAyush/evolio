@@ -7,8 +7,10 @@ class PaymentStatusNotifier extends AsyncNotifier<PaymentConfigStatus> {
   static const _fallback = PaymentConfigStatus(
     upiVpa: 'trivon@upi',
     payeeName: 'Trivon Evolio',
-    amountInr: 30,
+    amountInr: 39,
     durationDays: 30,
+    yearlyAmountInr: 299,
+    yearlyDurationDays: 365,
     isPro: false,
   );
 
@@ -64,6 +66,8 @@ class PaymentStatusNotifier extends AsyncNotifier<PaymentConfigStatus> {
           prev.payeeName != cfg.payeeName ||
           prev.amountInr != cfg.amountInr ||
           prev.durationDays != cfg.durationDays ||
+          prev.yearlyAmountInr != cfg.yearlyAmountInr ||
+          prev.yearlyDurationDays != cfg.yearlyDurationDays ||
           prev.latestRequest?.id != cfg.latestRequest?.id ||
           prev.latestRequest?.status != cfg.latestRequest?.status;
 
@@ -83,12 +87,14 @@ class PaymentStatusNotifier extends AsyncNotifier<PaymentConfigStatus> {
   Future<PaymentRequestModel> submitUpiPayment({
     required String utr,
     required String paymentApp,
+    String planId = 'MONTHLY',
   }) async {
     final data = await ref.read(dioClientProvider).post(
       '/payments/upi-request',
       data: {
         'utr': utr.trim().toUpperCase(),
         'paymentApp': paymentApp,
+        'planId': planId.toUpperCase(),
       },
     );
     final req = PaymentRequestModel.fromJson(
@@ -101,6 +107,11 @@ class PaymentStatusNotifier extends AsyncNotifier<PaymentConfigStatus> {
         payeeName: current.payeeName,
         amountInr: current.amountInr,
         durationDays: current.durationDays,
+        yearlyAmountInr: current.yearlyAmountInr,
+        yearlyDurationDays: current.yearlyDurationDays,
+        yearlySavingsLabel: current.yearlySavingsLabel,
+        termsUrl: current.termsUrl,
+        privacyUrl: current.privacyUrl,
         isPro: current.isPro,
         proExpiresAt: current.proExpiresAt,
         latestRequest: req,

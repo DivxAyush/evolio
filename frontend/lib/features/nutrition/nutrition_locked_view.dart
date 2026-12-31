@@ -364,7 +364,7 @@ class _UnlockDiaryCard extends StatelessWidget {
                     EvoPassLogo(size: 17, color: accentText),
                     const SizedBox(width: 8),
                     const Text(
-                      'Unlock for ₹30/month',
+                      'Unlock Evo Pass · From ₹39/mo',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,

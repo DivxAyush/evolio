@@ -14,5 +14,9 @@ export const submitUpiPaymentSchema = z
       .enum(['GPAY', 'PHONEPE', 'PAYTM', 'UPI', 'QR'])
       .optional()
       .default('UPI'),
+    planId: z
+      .enum(['MONTHLY', 'YEARLY'])
+      .optional()
+      .default('MONTHLY'),
   })
   .strict();

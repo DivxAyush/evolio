@@ -87,6 +87,11 @@ class PaymentConfigStatus {
     required this.payeeName,
     required this.amountInr,
     required this.durationDays,
+    this.yearlyAmountInr = 299,
+    this.yearlyDurationDays = 365,
+    this.yearlySavingsLabel = 'Save 30%+',
+    this.termsUrl = 'https://evolio.in/terms',
+    this.privacyUrl = 'https://evolio.in/privacy',
     required this.isPro,
     this.proExpiresAt,
     this.latestRequest,
@@ -96,18 +101,34 @@ class PaymentConfigStatus {
   final String payeeName;
   final int amountInr;
   final int durationDays;
+  final int yearlyAmountInr;
+  final int yearlyDurationDays;
+  final String yearlySavingsLabel;
+  final String termsUrl;
+  final String privacyUrl;
   final bool isPro;
   final DateTime? proExpiresAt;
   final PaymentRequestModel? latestRequest;
 
-  String buildUpiUri({required String userEmail}) {
+  int amountForPlan(String planId) =>
+      planId.toUpperCase() == 'YEARLY' ? yearlyAmountInr : amountInr;
+
+  int durationForPlan(String planId) =>
+      planId.toUpperCase() == 'YEARLY' ? yearlyDurationDays : durationDays;
+
+  String buildUpiUri({
+    required String userEmail,
+    String planId = 'MONTHLY',
+  }) {
     // NPCI UPI Linking 1.6 requires literal '@' in pa (not %40), 2-decimal am,
     // and clean alphanumeric/space tn without email '@' or brackets which cause
     // PhonePe ("Something went wrong") and Paytm ("Invalid UPI ID") rejections.
     final cleanPa = upiVpa.trim();
     final pn = Uri.encodeComponent(payeeName.trim());
-    final am = amountInr.toStringAsFixed(2);
-    final tn = Uri.encodeComponent('Evo Pass $durationDays Days');
+    final selectedAmount = amountForPlan(planId);
+    final selectedDays = durationForPlan(planId);
+    final am = selectedAmount.toStringAsFixed(2);
+    final tn = Uri.encodeComponent('Evo Pass $selectedDays Days');
     return 'upi://pay?pa=$cleanPa&pn=$pn&am=$am&cu=INR&tn=$tn';
   }
 
@@ -117,8 +138,14 @@ class PaymentConfigStatus {
     return PaymentConfigStatus(
       upiVpa: (json['upiVpa'] as String?) ?? 'trivon@upi',
       payeeName: (json['payeeName'] as String?) ?? 'Trivon Evolio',
-      amountInr: (json['amountInr'] as num?)?.toInt() ?? 30,
+      amountInr: (json['amountInr'] as num?)?.toInt() ?? 39,
       durationDays: (json['durationDays'] as num?)?.toInt() ?? 30,
+      yearlyAmountInr: (json['yearlyAmountInr'] as num?)?.toInt() ?? 299,
+      yearlyDurationDays: (json['yearlyDurationDays'] as num?)?.toInt() ?? 365,
+      yearlySavingsLabel:
+          (json['yearlySavingsLabel'] as String?) ?? 'Save 30%+',
+      termsUrl: (json['termsUrl'] as String?) ?? 'https://evolio.in/terms',
+      privacyUrl: (json['privacyUrl'] as String?) ?? 'https://evolio.in/privacy',
       isPro: (json['isPro'] as bool?) ?? false,
       proExpiresAt: rawExpiry != null ? DateTime.tryParse(rawExpiry) : null,
       latestRequest: rawLatest is Map<String, dynamic>

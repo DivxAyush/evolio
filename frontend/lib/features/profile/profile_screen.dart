@@ -329,10 +329,10 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 14),
 
             if (!isProActive) ...[
-              // Evo Pass Card (Free users only)
+              // Minimal Evo Pass Entry Card (Free users only)
               Material(
-                color: colors.progressCard,
-                borderRadius: BorderRadius.circular(20),
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(18),
                 child: InkWell(
                   onTap: () {
                     unawaited(
@@ -342,17 +342,15 @@ class ProfileScreen extends ConsumerWidget {
                     );
                     context.push('/premium');
                   },
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(18),
                   child: Container(
-                    padding: const EdgeInsets.all(15),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: colors.isDark
-                            ? colors.accent.withValues(alpha: 0.30)
-                            : colors.border,
-                        width: 1,
-                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: colors.border),
                     ),
                     child: Row(
                       children: [
@@ -362,18 +360,20 @@ class ProfileScreen extends ConsumerWidget {
                               .hasDot(ProFeatureDot.evolioPro),
                           top: -2,
                           right: -2,
-                          borderColor: colors.progressCard,
+                          borderColor: colors.surface,
                           child: Container(
-                            width: 42,
-                            height: 42,
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
-                              color: colors.accent,
-                              borderRadius: BorderRadius.circular(13),
+                              color: colors.accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(11),
                             ),
                             alignment: Alignment.center,
                             child: EvoPassLogo(
-                              size: 21,
-                              color: colors.accentText,
+                              size: 18,
+                              color: colors.isDark
+                                  ? colors.accent
+                                  : colors.primaryText,
                             ),
                           ),
                         ),
@@ -390,8 +390,8 @@ class ProfileScreen extends ConsumerWidget {
                                         .textTheme
                                         .titleMedium
                                         ?.copyWith(
-                                          color: colors.progressCardText,
                                           fontWeight: FontWeight.w700,
+                                          fontSize: 15,
                                         ),
                                   ),
                                   const SizedBox(width: 8),
@@ -401,19 +401,18 @@ class ProfileScreen extends ConsumerWidget {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color:
-                                          colors.accent.withValues(alpha: 0.18),
+                                      color: colors.accent,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
-                                      '₹30/mo',
+                                      'Save 30%+',
                                       style: Theme.of(context)
                                           .textTheme
                                           .labelSmall
                                           ?.copyWith(
-                                            color: colors.accent,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 10.5,
+                                            color: colors.accentText,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 10,
                                           ),
                                     ),
                                   ),
@@ -421,29 +420,25 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '10× EvoBite AI Scans (20/day), Nutrition & Photo Flex',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: colors.progressCardText
-                                          .withValues(alpha: 0.72),
-                                    ),
+                                '₹39/mo or ₹299/yr · All Pro features',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
                           ),
                         ),
                         Icon(
                           LucideIcons.chevronRight,
-                          size: 18,
-                          color: colors.accent,
+                          size: 17,
+                          color: colors.mutedText,
                         ),
                       ],
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
             ] else
               const SizedBox(height: 6),
 

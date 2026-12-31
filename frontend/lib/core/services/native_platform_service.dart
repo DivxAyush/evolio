@@ -56,4 +56,15 @@ class NativePlatformService {
       return false;
     }
   }
+
+  static Future<bool> openExternalUrl(String url) async {
+    try {
+      final ok = await _paymentsChannel.invokeMethod<bool>('openExternalUrl', {
+        'url': url,
+      });
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }

@@ -377,6 +377,24 @@ class MainActivity : FlutterActivity() {
                             result.success(launchUpiUri(uriStr, pkg))
                         }
                     }
+                    "openExternalUrl" -> {
+                        val url = call.argument<String>("url")
+                        if (url.isNullOrBlank()) {
+                            result.success(false)
+                        } else {
+                            val opened = try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                    addCategory(Intent.CATEGORY_BROWSABLE)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(intent)
+                                true
+                            } catch (_: Exception) {
+                                false
+                            }
+                            result.success(opened)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
