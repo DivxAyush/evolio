@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/theme/evolio_colors.dart';
 
@@ -220,4 +221,150 @@ class _EvoBiteLogoPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _EvoBiteLogoPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// Multi-point wavy scalloped seal medallion inspired by promo reward badges.
+class ScallopedSavingsSeal extends StatelessWidget {
+  const ScallopedSavingsSeal({
+    super.key,
+    this.size = 64,
+    this.topLabel = 'SAVE',
+    this.headline = '30%+',
+    this.bottomLabel = 'OFF',
+    this.gradientColors = const [
+      Color(0xFFFF7A18),
+      Color(0xFFE04810),
+    ],
+    this.textColor = Colors.white,
+  });
+
+  final double size;
+  final String topLabel;
+  final String headline;
+  final String bottomLabel;
+  final List<Color> gradientColors;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final compactHeadline = headline.length > 4;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: Size.square(size),
+            painter: _ScallopedSealPainter(gradientColors: gradientColors),
+          ),
+          Padding(
+            padding: EdgeInsets.all(size * 0.14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  topLabel,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: textColor.withValues(alpha: 0.92),
+                    fontSize: size * 0.14,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    headline,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: compactHeadline ? size * 0.23 : size * 0.29,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.6,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+                if (bottomLabel.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    bottomLabel,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: textColor.withValues(alpha: 0.9),
+                      fontSize: size * 0.13,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                      height: 1.0,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScallopedSealPainter extends CustomPainter {
+  const _ScallopedSealPainter({required this.gradientColors});
+
+  final List<Color> gradientColors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final baseR = size.width * 0.455;
+    final amp = size.width * 0.042;
+    const lobes = 18;
+    const steps = 180;
+
+    final path = Path();
+    for (int i = 0; i <= steps; i++) {
+      final theta = (i / steps) * math.pi * 2;
+      final wave = 0.5 + 0.5 * math.sin(theta * lobes);
+      final r = baseR + amp * (wave * 2 - 1);
+      final x = cx + r * math.cos(theta);
+      final y = cy + r * math.sin(theta);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+
+    canvas.drawShadow(
+      path,
+      gradientColors.first.withValues(alpha: 0.45),
+      8,
+      false,
+    );
+
+    final fill = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: gradientColors,
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(path, fill);
+
+    // Subtle crisp inner ring
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (size.width * 0.022).clamp(1.0, 2.2)
+      ..color = Colors.white.withValues(alpha: 0.25);
+    canvas.drawCircle(Offset(cx, cy), baseR * 0.84, ring);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScallopedSealPainter oldDelegate) =>
+      oldDelegate.gradientColors != gradientColors;
 }

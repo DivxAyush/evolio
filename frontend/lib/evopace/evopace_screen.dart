@@ -277,25 +277,12 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                 AppHeader(
                   title: 'EvoPace',
                   onBack: () => context.pop(),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppIconButton(
-                        icon: LucideIcons.award,
-                        semanticLabel: '10 Badges',
-                        size: 38,
-                        iconSize: 18,
-                        onPressed: () => context.push('/run/badges'),
-                      ),
-                      const SizedBox(width: 8),
-                      AppIconButton(
-                        icon: LucideIcons.calendarDays,
-                        semanticLabel: 'Activity calendar',
-                        size: 38,
-                        iconSize: 18,
-                        onPressed: () => context.push('/run/calendar'),
-                      ),
-                    ],
+                  trailing: AppIconButton(
+                    icon: LucideIcons.calendarDays,
+                    semanticLabel: 'Activity calendar',
+                    size: 38,
+                    iconSize: 18,
+                    onPressed: () => context.push('/run/calendar'),
                   ),
                 ),
                 // Top Dashboard / Groups Switcher
@@ -368,15 +355,13 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
         primary: false,
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
         children: [
-          // Section header + action launcher card modeled on reference screenshot #3
+          // Section header + action launcher card modeled on reference screenshot #1
           _SectionTitleRow(
             icon: SmartAthleticsLogo(
               size: 16,
               color: colors.isDark ? EvolioColors.limeGreen : colors.accent,
             ),
             title: activeRun.isActive ? 'Live GPS Session' : 'Quick Start',
-            actionLabel: 'All badges',
-            onAction: () => context.push('/run/badges'),
           ),
           const SizedBox(height: 10),
           _ActionLaunchCard(
@@ -497,16 +482,15 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                   const SizedBox(height: 14),
 
                   // 5-BOX BENTO INSIGHTS GRID (Reference screenshot #1)
-                  // Box 1: Full-width Athlete Intelligence card
+                  // Box 1: Full-width EvoPace Intelligence card (read-only)
                   _AthleteIntelligenceBox(
                     dash: dash,
                     unlockedBadges: unlockedCount,
                     totalBadges: badges.length,
-                    onTap: () => context.push('/run/calendar'),
                   ),
                   const SizedBox(height: 10),
 
-                  // Row 1: Box 2 (Workout Analysis) + Box 3 (Route Flyover)
+                  // Row 1: Box 2 (Workout Analysis - read-only) + Box 3 (Route Flyover)
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -515,13 +499,6 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                           child: _WorkoutAnalysisBox(
                             session: highlightRun,
                             monthStats: dash.monthStats,
-                            onTap: () {
-                              if (highlightRun != null) {
-                                _openSessionSheet(highlightRun);
-                              } else {
-                                _startActivity();
-                              }
-                            },
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -542,7 +519,7 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
                   ),
                   const SizedBox(height: 10),
 
-                  // Row 2: Box 4 (Best Efforts) + Box 5 (10 Badges & Milestones)
+                  // Row 2: Box 4 (Best Efforts) + Box 5 (20 Badges & Milestones)
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -860,53 +837,67 @@ class _ActionLaunchCard extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 68,
-                height: 68,
+                width: 70,
+                height: 70,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
                     Transform.rotate(
-                      angle: -0.14,
+                      angle: -0.18,
                       child: Container(
-                        width: 56,
-                        height: 56,
+                        width: 58,
+                        height: 58,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(15),
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
-                              colors.accent.withValues(alpha: 0.38),
-                              colors.accent.withValues(alpha: 0.14),
+                              const Color(0xFFFF7A18).withValues(alpha: 0.45),
+                              colors.accent.withValues(alpha: 0.16),
                             ],
                           ),
                         ),
                       ),
                     ),
                     Transform.rotate(
+                      angle: -0.05,
+                      child: Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(15),
+                          color: colors.accent.withValues(alpha: 0.28),
+                        ),
+                      ),
+                    ),
+                    Transform.rotate(
                       angle: 0.08,
                       child: Container(
-                        width: 56,
-                        height: 56,
+                        width: 58,
+                        height: 58,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(15),
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: colors.isDark
+                            colors: isActive
                                 ? [
                                     EvolioColors.limeGreen,
                                     const Color(0xFF4D7C0F),
                                   ]
-                                : [
-                                    colors.accent,
-                                    const Color(0xFF3F6212),
+                                : const [
+                                    Color(0xFFFF6B1A),
+                                    Color(0xFFB91C1C),
                                   ],
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: colors.accent.withValues(alpha: 0.25),
-                              blurRadius: 12,
+                              color: (isActive
+                                      ? colors.accent
+                                      : const Color(0xFFFF6B1A))
+                                  .withValues(alpha: 0.30),
+                              blurRadius: 14,
                               offset: const Offset(0, 4),
                             ),
                           ],
@@ -920,19 +911,23 @@ class _ActionLaunchCard extends StatelessWidget {
                                 height: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.2,
-                                  color: colors.accentText,
+                                  color: isActive
+                                      ? colors.accentText
+                                      : Colors.white,
                                 ),
                               )
                             else
                               RunningShoeIcon(
                                 size: 24,
-                                color: colors.accentText,
+                                color:
+                                    isActive ? colors.accentText : Colors.white,
                               ),
                             const SizedBox(height: 2),
                             Text(
-                              isActive ? 'LIVE' : 'GPS',
+                              isActive ? 'LIVE' : 'RUN',
                               style: TextStyle(
-                                color: colors.accentText,
+                                color:
+                                    isActive ? colors.accentText : Colors.white,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.6,
@@ -1109,19 +1104,17 @@ class _StripCell extends StatelessWidget {
   }
 }
 
-/// Bento Box 1 (Wide Top Card): EvoPace Intelligence insight card
+/// Bento Box 1 (Wide Top Card): EvoPace Intelligence insight card (non-clickable)
 class _AthleteIntelligenceBox extends StatelessWidget {
   const _AthleteIntelligenceBox({
     required this.dash,
     required this.unlockedBadges,
     required this.totalBadges,
-    required this.onTap,
   });
 
   final EvoPaceDashboardModel dash;
   final int unlockedBadges;
   final int totalBadges;
-  final VoidCallback onTap;
 
   String _buildInsight() {
     final runs = dash.monthStats.runsCount;
@@ -1148,190 +1141,154 @@ class _AthleteIntelligenceBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
-    return Material(
-      color: colors.isDark
-          ? const Color(0xFF131317).withValues(alpha: 0.92)
-          : colors.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: colors.isDark
+            ? const Color(0xFF131317).withValues(alpha: 0.92)
+            : colors.surface,
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: colors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  SmartAthleticsLogo(
-                    size: 16,
-                    color:
-                        colors.isDark ? EvolioColors.limeGreen : colors.accent,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    'EvoPace Intelligence',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: colors.secondaryText,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ],
+              SmartAthleticsLogo(
+                size: 16,
+                color: colors.isDark ? EvolioColors.limeGreen : colors.accent,
               ),
-              const SizedBox(height: 10),
+              const SizedBox(width: 7),
               Text(
-                _buildInsight(),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      height: 1.4,
-                      fontWeight: FontWeight.w500,
+                'EvoPace Intelligence',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.secondaryText,
+                      fontWeight: FontWeight.w700,
                     ),
-              ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Icon(
-                  LucideIcons.chevronRight,
-                  size: 16,
-                  color: colors.mutedText,
-                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 10),
+          Text(
+            _buildInsight(),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  height: 1.4,
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Bento Box 2 (Row 1 Left): Workout Analysis / Splits card
+/// Bento Box 2 (Row 1 Left): Workout Analysis / Splits card (non-clickable)
 class _WorkoutAnalysisBox extends StatelessWidget {
   const _WorkoutAnalysisBox({
     required this.session,
     required this.monthStats,
-    required this.onTap,
   });
 
   final RunModel? session;
   final EvoPaceMonthStats monthStats;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.evolioColors;
     final splits = session?.splits ?? const <RunSplit>[];
     final rows = splits.isNotEmpty
-        ? splits.take(3).map((s) => ('${s.km}', '${StridioFormat.pace(s.paceSecondsPerKm)} /km', true)).toList()
+        ? splits
+            .take(3)
+            .map((s) => ('${s.km}', '${StridioFormat.pace(s.paceSecondsPerKm)} /km', true))
+            .toList()
         : [
             ('1', '${StridioFormat.distanceKm(monthStats.distanceMeters)} km mo', false),
             ('2', '${StridioFormat.steps(monthStats.steps)} steps', false),
             ('3', '${monthStats.caloriesBurned} kcal', false),
           ];
 
-    return Material(
-      color: colors.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surface,
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: colors.border),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Workout Analysis',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Workout Analysis',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+          const SizedBox(height: 6),
+          Text(
+            splits.isNotEmpty ? 'LAPS' : 'MONTH OVERVIEW',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.mutedText,
+                  fontSize: 9.5,
+                  letterSpacing: 0.7,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 8),
+          ...List.generate(rows.length, (i) {
+            final (idx, val, isLap) = rows[i];
+            final barColor = i == 0
+                ? colors.accent
+                : i == 1
+                    ? const Color(0xFF38BDF8)
+                    : colors.mutedText;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.elevatedSurface.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border(
+                    left: BorderSide(color: barColor, width: 3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      isLap ? idx : '•',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: colors.mutedText,
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                splits.isNotEmpty ? 'LAPS' : 'MONTH OVERVIEW',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colors.mutedText,
-                      fontSize: 9.5,
-                      letterSpacing: 0.7,
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              ...List.generate(rows.length, (i) {
-                final (idx, val, isLap) = rows[i];
-                final barColor = i == 0
-                    ? colors.accent
-                    : i == 1
-                        ? const Color(0xFF38BDF8)
-                        : colors.mutedText;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 5),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.elevatedSurface.withValues(alpha: 0.75),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border(
-                        left: BorderSide(color: barColor, width: 3),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        val,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Text(
-                          isLap ? idx : '•',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: colors.mutedText,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            val,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-              const Spacer(),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Icon(
-                  LucideIcons.chevronRight,
-                  size: 16,
-                  color: colors.mutedText,
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
+            );
+          }),
+        ],
       ),
     );
   }

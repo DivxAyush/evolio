@@ -16,8 +16,10 @@ import '../../shared/providers/membership_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
+import '../../shared/widgets/evo_brand_marks.dart';
 import '../../shared/widgets/evolio_toast.dart';
 import '../../evopace/evopace_badges.dart';
+import '../../evopace/evopace_logo.dart';
 
 class MembershipScreen extends ConsumerStatefulWidget {
   const MembershipScreen({super.key});
@@ -608,7 +610,7 @@ class _HeroGradientBanner extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          // Abstract geometric accent shapes matching reference top-right motif
+          // Reference-inspired floating seal + flanking Evolio feature tiles
           Positioned(
             right: -6,
             top: -26,
@@ -618,25 +620,88 @@ class _HeroGradientBanner extends StatelessWidget {
                 width: 48,
                 height: 170,
                 decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.22),
+                  color: colors.accent.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(28),
                 ),
               ),
             ),
           ),
           Positioned(
-            right: 22,
-            top: 44,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: colors.accent,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.accent.withValues(alpha: 0.35),
-                    blurRadius: 16,
+            right: 18,
+            top: 26,
+            child: SizedBox(
+              width: 132,
+              height: 112,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const ScallopedSavingsSeal(
+                    size: 74,
+                    topLabel: 'SAVE',
+                    headline: '30%+',
+                    bottomLabel: 'EVO',
+                    gradientColors: [
+                      Color(0xFFFF7A18),
+                      Color(0xFFE04810),
+                    ],
+                  ),
+                  Positioned(
+                    left: 2,
+                    top: 2,
+                    child: Transform.rotate(
+                      angle: -0.14,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1F2227),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.18),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 10,
+                            ),
+                          ],
+                        ),
+                        alignment: Alignment.center,
+                        child: const EvoBiteLogo(
+                          size: 22,
+                          color: Color(0xFFFF7A18),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 2,
+                    bottom: 4,
+                    child: Transform.rotate(
+                      angle: 0.16,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1F2227),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.18),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 10,
+                            ),
+                          ],
+                        ),
+                        alignment: Alignment.center,
+                        child: const SmartAthleticsLogo(
+                          size: 22,
+                          color: EvolioColors.limeGreen,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1025,30 +1090,37 @@ class _ShowcaseBadgesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final badges = evoBadgeCatalog.take(3).toList();
     return _ShowcaseCardFrame(
-      title: '10 athletic shield badges',
+      title: '20 athletic shield badges',
       subtitle:
-          'Unlock 1K, 5K, 10K, 21K, Step Storm & Consistency shields automatically.',
+          'Unlock 3K, 5K, 10K, 21K, 42K, Sub-4:30 & Consistency shields automatically.',
       preview: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           for (final def in badges)
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                EvoShieldBadge(
-                  definition: def,
-                  unlocked: true,
-                  size: 46,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    EvoShieldBadge(
+                      definition: def,
+                      unlocked: true,
+                      size: 46,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      def.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 10,
+                          ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  def.title,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                      ),
-                ),
-              ],
+              ),
             ),
         ],
       ),

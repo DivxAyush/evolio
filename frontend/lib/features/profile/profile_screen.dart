@@ -346,137 +346,127 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const SizedBox(height: 14),
 
             if (!isProActive) ...[
-              // Minimal Evo Pass Entry Card (Free users only)
-              Material(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  onTap: () {
-                    unawaited(
-                      ref
-                          .read(proUnlockProvider.notifier)
-                          .markFeatureSeen(ProFeatureDot.evolioPro),
-                    );
-                    context.push('/premium');
-                  },
-                  borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 13,
-                    ),
+              // Subscriptions Evo Pass card modeled on reference badge + glowing tile
+              Builder(
+                builder: (context) {
+                  final payCfg = ref.watch(paymentStatusProvider).valueOrNull;
+                  final monthly = payCfg?.amountInr ?? 39;
+                  final yearly = payCfg?.yearlyAmountInr ?? 299;
+                  final badge = payCfg?.effectiveSavingsLabel ?? 'Save 30%+';
+                  final pct = badge
+                      .replaceFirst(
+                          RegExp(r'^Save\s+', caseSensitive: false), '')
+                      .trim();
+
+                  return Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: colors.border),
                     ),
-                    child: Row(
-                      children: [
-                        ProDotBadge(
-                          show: ref
-                              .watch(proUnlockProvider)
-                              .hasDot(ProFeatureDot.evolioPro),
-                          top: -2,
-                          right: -2,
-                          borderColor: colors.surface,
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: colors.accent.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                            alignment: Alignment.center,
-                            child: EvoPassLogo(
-                              size: 18,
-                              color: colors.isDark
-                                  ? colors.accent
-                                  : colors.primaryText,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    'Evo Pass',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 15,
-                                        ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () {
+                          unawaited(
+                            ref
+                                .read(proUnlockProvider.notifier)
+                                .markFeatureSeen(ProFeatureDot.evolioPro),
+                          );
+                          context.push('/premium');
+                        },
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              left: -26,
+                              top: -28,
+                              child: Container(
+                                width: 132,
+                                height: 132,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: RadialGradient(
+                                    colors: [
+                                      const Color(0xFFFF7A18)
+                                          .withValues(alpha: 0.24),
+                                      colors.accent.withValues(alpha: 0.12),
+                                      Colors.transparent,
+                                    ],
                                   ),
-                                  const SizedBox(width: 8),
-                                  Builder(
-                                    builder: (context) {
-                                      final payCfg = ref
-                                          .watch(paymentStatusProvider)
-                                          .valueOrNull;
-                                      final badge =
-                                          payCfg?.effectiveSavingsLabel ??
-                                              'Save 30%+';
-                                      if (badge.isEmpty) {
-                                        return const SizedBox.shrink();
-                                      }
-                                      return Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colors.accent,
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                        ),
-                                        child: Text(
-                                          badge,
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 15,
+                              ),
+                              child: Row(
+                                children: [
+                                  ProDotBadge(
+                                    show: ref
+                                        .watch(proUnlockProvider)
+                                        .hasDot(ProFeatureDot.evolioPro),
+                                    top: -2,
+                                    right: -2,
+                                    borderColor: colors.surface,
+                                    child: ScallopedSavingsSeal(
+                                      size: 58,
+                                      topLabel: 'SAVE',
+                                      headline: pct.isEmpty ? '30%+' : pct,
+                                      bottomLabel: 'PASS',
+                                      gradientColors: const [
+                                        Color(0xFFFF7A18),
+                                        Color(0xFFE04810),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          badge.isNotEmpty
+                                              ? '$badge with Evo Pass'
+                                              : 'Unlock Evo Pass',
                                           style: Theme.of(context)
                                               .textTheme
-                                              .labelSmall
+                                              .titleMedium
                                               ?.copyWith(
-                                                color: colors.accentText,
                                                 fontWeight: FontWeight.w800,
-                                                fontSize: 10,
+                                                fontSize: 15.5,
                                               ),
                                         ),
-                                      );
-                                    },
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '₹$monthly/mo or ₹$yearly/yr · All Pro AI meal scans, nutrition & EvoPace analytics.',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    LucideIcons.chevronRight,
+                                    size: 18,
+                                    color: colors.mutedText,
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 2),
-                              Builder(
-                                builder: (context) {
-                                  final payCfg = ref
-                                      .watch(paymentStatusProvider)
-                                      .valueOrNull;
-                                  final monthly = payCfg?.amountInr ?? 39;
-                                  final yearly = payCfg?.yearlyAmountInr ?? 299;
-                                  return Text(
-                                    '₹$monthly/mo or ₹$yearly/yr · All Pro features',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        Icon(
-                          LucideIcons.chevronRight,
-                          size: 17,
-                          color: colors.mutedText,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
               const SizedBox(height: 18),
             ] else

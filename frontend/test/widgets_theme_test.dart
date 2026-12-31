@@ -44,6 +44,8 @@ import 'package:evolio/shared/providers/auth_provider.dart';
 import 'package:evolio/shared/providers/core_providers.dart';
 import 'package:evolio/shared/providers/pro_unlock_provider.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
+import 'package:evolio/shared/widgets/app_bottom_sheet.dart';
+import 'package:evolio/shared/widgets/app_header.dart';
 import 'package:evolio/shared/widgets/pro_expiry_reminder_sheet.dart';
 import 'package:evolio/shared/widgets/evolio_logo.dart';
 import 'package:evolio/shared/widgets/evolio_toast.dart';
@@ -1819,7 +1821,9 @@ void main() {
     expect(find.byIcon(LucideIcons.check), findsNothing);
   });
 
-  testWidgets('EvoPace Dashboard renders 5 bento boxes, Quick Start card, and all 10 Shield Badges cleanly', (tester) async {
+  testWidgets(
+      'EvoPace Dashboard hides header/quick-start badge links, keeps Intelligence & Workout cards static, and renders 20 badges cleanly',
+      (tester) async {
     tester.view.physicalSize = const Size(412, 1100);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -1843,8 +1847,10 @@ void main() {
     final dashPayload =
         (await fakeDio.get('/runs/dashboard'))['dashboard'] as Map<String, dynamic>;
     final badges = evaluateEvoBadges(EvoPaceDashboardModel.fromJson(dashPayload));
-    expect(badges.length, 10);
-    expect(badges.every((b) => b.unlocked), isTrue);
+    expect(badges.length, 20);
+    // Fixture has 10.2km best run @ 5:05/km -> unlocks 3K, 5K, 10K, Sub-5:30; harder ones stay locked.
+    final unlockedCount = badges.where((b) => b.unlocked).length;
+    expect(unlockedCount, 4);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -1864,13 +1870,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Start Outdoor Run'), findsOneWidget);
+    expect(find.text('All badges'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(AppHeader),
+        matching: find.byIcon(LucideIcons.award),
+      ),
+      findsNothing,
+    );
+    expect(find.byIcon(LucideIcons.calendarDays), findsOneWidget);
     expect(find.text('EvoPace Intelligence'), findsOneWidget);
     expect(find.text('Workout Analysis'), findsOneWidget);
     expect(find.text('Route Flyover'), findsOneWidget);
     expect(find.text('Best Efforts'), findsOneWidget);
     expect(find.text('Badges & Goals'), findsOneWidget);
-    expect(find.text('10/10 Earned'), findsOneWidget);
-    expect(find.text('Badges (10/10)'), findsOneWidget);
+    expect(find.text('$unlockedCount/20 Earned'), findsOneWidget);
+    expect(find.text('Badges ($unlockedCount/20)'), findsOneWidget);
+
+    // Tapping EvoPace Intelligence & Workout Analysis does not open sheets.
+    await tester.tap(find.text('EvoPace Intelligence'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Workout Analysis'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBottomSheet), findsNothing);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -1889,10 +1911,23 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('10 Athletic Milestones'), findsOneWidget);
-    expect(find.text('10 / 10'), findsOneWidget);
-    expect(find.text('First Stride'), findsOneWidget);
+    expect(find.text('20 Athletic Milestones'), findsOneWidget);
+    expect(find.text('$unlockedCount / 20'), findsOneWidget);
+    expect(find.text('3K Ignition'), findsOneWidget);
     expect(find.text('5K Finisher'), findsOneWidget);
+
+    // Verify Unlocked chip text is crisp black on green.
+    final unlockedText = tester.widget<Text>(find.text('Unlocked').first);
+    expect(unlockedText.style?.color, Colors.black);
+
+    // Tapping a badge opens detailed bottom slide sheet with target/current/coach tip.
+    await tester.tap(find.text('5K Finisher'));
+    await tester.pumpAndSettle();
+    expect(find.text('UNLOCKED'), findsOneWidget);
+    expect(find.text('COACH STRATEGY'), findsOneWidget);
+    expect(find.text('TARGET'), findsOneWidget);
+    expect(find.text('CURRENT'), findsOneWidget);
+    expect(find.text('STATUS'), findsOneWidget);
   });
 
   test('HomeWidgetService.buildPayloadJson includes streakDays, 5-day strip, calories, steps & distance', () {
