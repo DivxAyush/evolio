@@ -17,6 +17,7 @@ import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
 import '../../shared/widgets/evolio_toast.dart';
+import '../../evopace/evopace_badges.dart';
 
 class MembershipScreen extends ConsumerStatefulWidget {
   const MembershipScreen({super.key});
@@ -28,6 +29,7 @@ class MembershipScreen extends ConsumerStatefulWidget {
 class _MembershipScreenState extends ConsumerState<MembershipScreen> {
   String _selectedPlanId = 'YEARLY'; // YEARLY (₹299) | MONTHLY (₹39)
   double _dragOffset = 0;
+  int _carouselPage = 0;
   final PageController _carouselCtrl = PageController(viewportFraction: 0.87);
 
   @override
@@ -104,7 +106,6 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
     final expiry = config.proExpiresAt ?? user?.proExpiresAt;
     final latestReq = config.latestRequest;
     final isPending = !isProActive && (latestReq?.isPending ?? false);
-    final isRejected = !isProActive && (latestReq?.isRejected ?? false);
 
     final isYearly = _selectedPlanId == 'YEARLY';
     final selectedAmount = config.amountForPlan(_selectedPlanId);
@@ -119,110 +120,146 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onVerticalDragUpdate: (details) {
-          if (details.delta.dy > 0 || _dragOffset > 0) {
-            setState(() {
-              _dragOffset = (_dragOffset + details.delta.dy).clamp(0.0, 320.0);
-            });
-          }
-        },
-        onVerticalDragEnd: (details) {
-          final v = details.primaryVelocity ?? 0;
-          if (_dragOffset > 95 || v > 650) {
-            _closeSheet();
-          } else if (_dragOffset > 0) {
-            setState(() => _dragOffset = 0);
-          }
-        },
+      body: AnimatedContainer(
+        duration: Duration(milliseconds: _dragOffset > 0 ? 0 : 200),
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(0, _dragOffset, 0),
+        decoration: BoxDecoration(
+          color: sheetBg,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(_dragOffset > 2 ? 28 : 0),
+          ),
+          boxShadow: _dragOffset > 2
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 32,
+                    offset: const Offset(0, -6),
+                  ),
+                ]
+              : null,
+        ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
-            // Translucent tap-to-close gap below status bar
-            GestureDetector(
-              onTap: _closeSheet,
-              behavior: HitTestBehavior.opaque,
-              child: SizedBox(
-                height: topInset > 0 ? topInset + 10 : 28,
-                width: double.infinity,
-              ),
-            ),
             Expanded(
-              child: AnimatedContainer(
-                duration: Duration(milliseconds: _dragOffset > 0 ? 0 : 180),
-                curve: Curves.easeOutCubic,
-                transform: Matrix4.translationValues(0, _dragOffset, 0),
-                decoration: BoxDecoration(
-                  color: sheetBg,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      blurRadius: 32,
-                      offset: const Offset(0, -6),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n is OverscrollNotification &&
+                      n.overscroll < 0 &&
+                      n.metrics.pixels <= 0) {
+                    setState(() {
+                      _dragOffset =
+                          (_dragOffset - n.overscroll).clamp(0.0, 360.0);
+                    });
+                    return true;
+                  }
+                  if (n is ScrollEndNotification && _dragOffset > 0) {
+                    if (_dragOffset > 85) {
+                      _closeSheet();
+                    } else {
+                      setState(() => _dragOffset = 0);
+                    }
+                  }
+                  return false;
+                },
+                child: Listener(
+                  onPointerUp: (_) {
+                    if (_dragOffset > 85) {
+                      _closeSheet();
+                    } else if (_dragOffset > 0) {
+                      setState(() => _dragOffset = 0);
+                    }
+                  },
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    physics: const ClampingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
                     ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: RefreshIndicator(
-                        color: colors.accent,
-                        onRefresh: () =>
-                            ref.read(paymentStatusProvider.notifier).refresh(),
-                        child: NotificationListener<OverscrollNotification>(
-                          onNotification: (n) {
-                            if (n.overscroll < -16 && n.metrics.pixels <= 0) {
-                              _closeSheet();
-                              return true;
-                            }
-                            return false;
-                          },
-                          child: ListView(
-                            padding: EdgeInsets.zero,
-                            physics: const BouncingScrollPhysics(
-                              parent: AlwaysScrollableScrollPhysics(),
+                    children: [
+                      // 1. Full-Bleed Curved Hero Banner (Drag down anywhere or tap X)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onVerticalDragUpdate: (details) {
+                          if (details.delta.dy > 0 || _dragOffset > 0) {
+                            setState(() {
+                              _dragOffset = (_dragOffset + details.delta.dy)
+                                  .clamp(0.0, 360.0);
+                            });
+                          }
+                        },
+                        onVerticalDragEnd: (details) {
+                          final v = details.primaryVelocity ?? 0;
+                          if (_dragOffset > 80 || v > 500) {
+                            _closeSheet();
+                          } else if (_dragOffset > 0) {
+                            setState(() => _dragOffset = 0);
+                          }
+                        },
+                        child: _HeroGradientBanner(
+                          topInset: topInset,
+                          isProActive: isProActive,
+                          validTill:
+                              expiry != null ? _formatDate(expiry) : null,
+                          onClose: _closeSheet,
+                        ),
+                      ),
+
+                      const SizedBox(height: 18),
+
+                      // 2. Horizontal 5-Card Showcase Carousel
+                      SizedBox(
+                        height: 244,
+                        child: PageView(
+                          controller: _carouselCtrl,
+                          padEnds: false,
+                          onPageChanged: (idx) =>
+                              setState(() => _carouselPage = idx),
+                          children: const [
+                            Padding(
+                              padding: EdgeInsets.only(left: 16, right: 10),
+                              child: _ShowcaseAiCard(),
                             ),
-                            children: [
-                              // 1. Curved Hero Banner (Drag down or tap X)
-                              _HeroGradientBanner(
-                                isProActive: isProActive,
-                                validTill: expiry != null
-                                    ? _formatDate(expiry)
-                                    : null,
-                                onClose: _closeSheet,
-                              ),
+                            Padding(
+                              padding: EdgeInsets.only(right: 10),
+                              child: _ShowcasePaceCard(),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.only(right: 10),
+                              child: _ShowcaseNutritionCard(),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.only(right: 10),
+                              child: _ShowcaseBadgesCard(),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.only(right: 16),
+                              child: _ShowcaseFlexCard(),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(
+                          5,
+                          (i) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: _carouselPage == i ? 16 : 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: _carouselPage == i
+                                  ? colors.accent
+                                  : colors.border,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                      ),
 
-                              const SizedBox(height: 18),
-
-                              // 2. Horizontal Showcase Carousel
-                              SizedBox(
-                                height: 244,
-                                child: PageView(
-                                  controller: _carouselCtrl,
-                                  padEnds: false,
-                                  children: const [
-                                    Padding(
-                                      padding:
-                                          EdgeInsets.only(left: 16, right: 10),
-                                      child: _ShowcaseAiCard(),
-                                    ),
-                                    Padding(
-                                      padding: EdgeInsets.only(right: 10),
-                                      child: _ShowcasePaceCard(),
-                                    ),
-                                    Padding(
-                                      padding: EdgeInsets.only(right: 16),
-                                      child: _ShowcaseNutritionCard(),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              const SizedBox(height: 16),
+                      const SizedBox(height: 16),
 
                               // 3. Three Key Highlights Card
                               Padding(
@@ -354,10 +391,6 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                                         onRefresh: _refreshStatus,
                                       ),
                                       const SizedBox(height: 12),
-                                    ] else if (isRejected) ...[
-                                      _RejectedPaymentBanner(
-                                          request: latestReq!),
-                                      const SizedBox(height: 12),
                                     ],
                                     Center(
                                       child: TextButton(
@@ -457,75 +490,68 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                       ),
                     ),
 
-                    // 5. Sticky Bottom CTA Bar
-                    Container(
-                      width: double.infinity,
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        10,
-                        16,
-                        (bottomInset > 0 ? bottomInset : 14) + 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: sheetBg,
-                        border: Border(
-                          top: BorderSide(
-                            color: colors.border.withValues(alpha: 0.55),
-                          ),
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: double.infinity,
-                            height: 52,
-                            child: FilledButton(
-                              onPressed: isPending
-                                  ? null
-                                  : () => _openUpiPaymentSheet(
-                                        config,
-                                        user?.email ?? '',
-                                      ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: colors.accent,
-                                foregroundColor: colors.accentText,
-                                disabledBackgroundColor:
-                                    colors.accent.withValues(alpha: 0.45),
-                                disabledForegroundColor: colors.accentText,
-                                shape: const StadiumBorder(),
-                                textStyle: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w800),
+            // 5. Sticky Bottom CTA Bar
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10,
+                16,
+                (bottomInset > 0 ? bottomInset : 14) + 2,
+              ),
+              decoration: BoxDecoration(
+                color: sheetBg,
+                border: Border(
+                  top: BorderSide(
+                    color: colors.border.withValues(alpha: 0.55),
+                  ),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: FilledButton(
+                      onPressed: isPending
+                          ? null
+                          : () => _openUpiPaymentSheet(
+                                config,
+                                user?.email ?? '',
                               ),
-                              child: Text(
-                                isPending
-                                    ? 'Verification Pending...'
-                                    : isProActive
-                                        ? 'Extend Evo Pass for ₹$selectedAmount / ${isYearly ? 'Yearly' : 'Monthly'}'
-                                        : 'Start Evo Pass for ₹$selectedAmount / ${isYearly ? 'Yearly' : 'Monthly'}',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            '₹$selectedAmount for $selectedDays days · Instant UPI review. Everything you log stays safe either way.',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: colors.secondaryText,
-                                  fontSize: 11,
-                                  height: 1.35,
-                                ),
-                          ),
-                        ],
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.accent,
+                        foregroundColor: colors.accentText,
+                        disabledBackgroundColor:
+                            colors.accent.withValues(alpha: 0.45),
+                        disabledForegroundColor: colors.accentText,
+                        shape: const StadiumBorder(),
+                        textStyle: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      child: Text(
+                        isPending
+                            ? 'Verification Pending...'
+                            : isProActive
+                                ? 'Extend Evo Pass for ₹$selectedAmount / ${isYearly ? 'Yearly' : 'Monthly'}'
+                                : 'Start Evo Pass for ₹$selectedAmount / ${isYearly ? 'Yearly' : 'Monthly'}',
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    '₹$selectedAmount for $selectedDays days · Instant UPI review. Everything you log stays safe either way.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.secondaryText,
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -537,11 +563,13 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
 
 class _HeroGradientBanner extends StatelessWidget {
   const _HeroGradientBanner({
+    required this.topInset,
     required this.isProActive,
     required this.onClose,
     this.validTill,
   });
 
+  final double topInset;
   final bool isProActive;
   final String? validTill;
   final VoidCallback onClose;
@@ -558,7 +586,7 @@ class _HeroGradientBanner extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      height: 186,
+      height: 184 + topInset,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -571,7 +599,7 @@ class _HeroGradientBanner extends StatelessWidget {
           // Abstract geometric accent shapes matching reference top-right motif
           Positioned(
             right: -6,
-            top: -28,
+            top: topInset - 26,
             child: Transform.rotate(
               angle: 0.42,
               child: Container(
@@ -586,7 +614,7 @@ class _HeroGradientBanner extends StatelessWidget {
           ),
           Positioned(
             right: 22,
-            top: 44,
+            top: topInset + 44,
             child: Container(
               width: 48,
               height: 48,
@@ -604,15 +632,15 @@ class _HeroGradientBanner extends StatelessWidget {
           ),
           // Subtle top drag pill indicator
           Positioned(
-            top: 8,
+            top: topInset + 8,
             left: 0,
             right: 0,
             child: Center(
               child: Container(
-                width: 36,
+                width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.35),
+                  color: Colors.white.withValues(alpha: 0.38),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -620,7 +648,7 @@ class _HeroGradientBanner extends StatelessWidget {
           ),
           // Circular X Close Button (top-left)
           Positioned(
-            top: 14,
+            top: topInset + 14,
             left: 16,
             child: GestureDetector(
               onTap: onClose,
@@ -1000,6 +1028,129 @@ class _ShowcaseNutritionCard extends StatelessWidget {
   }
 }
 
+class _ShowcaseBadgesCard extends StatelessWidget {
+  const _ShowcaseBadgesCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final badges = evoBadgeCatalog.take(3).toList();
+    return _ShowcaseCardFrame(
+      title: '10 athletic shield badges',
+      subtitle:
+          'Unlock 1K, 5K, 10K, 21K, Step Storm & Consistency shields automatically.',
+      preview: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (final def in badges)
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                EvoShieldBadge(
+                  definition: def,
+                  unlocked: true,
+                  size: 46,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  def.title,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                      ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShowcaseFlexCard extends StatelessWidget {
+  const _ShowcaseFlexCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return _ShowcaseCardFrame(
+      title: 'Photo flex & story recaps',
+      subtitle:
+          'Turn every finished GPS run into crisp transparent overlays & video recaps.',
+      preview: Row(
+        children: [
+          Container(
+            width: 86,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  colors.accent.withValues(alpha: 0.28),
+                  colors.surface,
+                ],
+              ),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: colors.accent.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  LucideIcons.camera,
+                  size: 18,
+                  color: colors.isDark ? colors.accent : colors.success,
+                ),
+                const Spacer(),
+                Text(
+                  '6.42 km',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
+                ),
+                Text(
+                  'Story Ready',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.secondaryText,
+                        fontSize: 10,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: const [
+                _MiniPreviewChip(
+                  icon: LucideIcons.sparkles,
+                  label: 'Glass Card',
+                  value: 'Unlocked',
+                ),
+                SizedBox(height: 5),
+                _MiniPreviewChip(
+                  icon: LucideIcons.film,
+                  label: 'Video Loop',
+                  value: 'MP4 HD',
+                ),
+                SizedBox(height: 5),
+                _MiniPreviewChip(
+                  icon: LucideIcons.share2,
+                  label: 'WhatsApp',
+                  value: '1-Tap',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MiniPreviewChip extends StatelessWidget {
   const _MiniPreviewChip({
     required this.icon,
@@ -1308,53 +1459,6 @@ class _PendingPaymentBanner extends StatelessWidget {
         ],
       ),
     ).animate().fadeIn(duration: 240.ms);
-  }
-}
-
-class _RejectedPaymentBanner extends StatelessWidget {
-  const _RejectedPaymentBanner({required this.request});
-
-  final PaymentRequestModel request;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.evolioColors;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.failure.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.failure.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(LucideIcons.circleAlert, size: 18, color: colors.failure),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Previous payment (${request.utr}) was not approved',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.failure,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                if (request.rejectionReason.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    request.rejectionReason,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 

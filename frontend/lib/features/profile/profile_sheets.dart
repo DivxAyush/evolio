@@ -506,18 +506,28 @@ class PrivacyPolicySheet extends StatelessWidget {
     final colors = context.evolioColors;
     return AppBottomSheet(
       title: 'Privacy Policy',
-      maxHeightFactor: 0.78,
+      maxHeightFactor: 0.80,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Evolio Privacy Policy · Effective December 2026',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.secondaryText,
-                  fontWeight: FontWeight.w600,
-                ),
+          _SheetHeroCard(
+            eyebrow: 'Your Data, Protected',
+            title: 'Privacy First.',
+            subtitle: 'Effective December 2026 · Built by Trivon',
+            gradientColors: colors.isDark
+                ? const [
+                    Color(0xFF1A3A3A),
+                    Color(0xFF0F2629),
+                    Color(0xFF0B1416),
+                  ]
+                : const [
+                    Color(0xFF1E5650),
+                    Color(0xFF133A38),
+                    Color(0xFF0E2626),
+                  ],
+            motif: const _SheetMotifShield(),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           Text(
             'Evolio ("we", "our") is built by Trivon to help you track personal habits, nutrition, and runs while keeping your data strictly under your control.',
             style: Theme.of(context).textTheme.bodyMedium,
@@ -574,18 +584,28 @@ class TermsOfServiceSheet extends StatelessWidget {
     final colors = context.evolioColors;
     return AppBottomSheet(
       title: 'Terms & Conditions',
-      maxHeightFactor: 0.78,
+      maxHeightFactor: 0.80,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Evolio Terms of Service · Effective December 2026',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.secondaryText,
-                  fontWeight: FontWeight.w600,
-                ),
+          _SheetHeroCard(
+            eyebrow: 'Service Agreement',
+            title: 'Fair & Clear.',
+            subtitle: 'Evolio Terms of Service · Effective December 2026',
+            gradientColors: colors.isDark
+                ? const [
+                    Color(0xFF284F14),
+                    Color(0xFF18310C),
+                    Color(0xFF0E1B08),
+                  ]
+                : const [
+                    Color(0xFF3E7818),
+                    Color(0xFF254D10),
+                    Color(0xFF16300A),
+                  ],
+            motif: const _SheetMotifDiamond(),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           Text(
             'By using Evolio (developed by Trivon), you agree to the following terms governing your account, wellness tracking, and optional Evo Pass access.',
             style: Theme.of(context).textTheme.bodyMedium,
@@ -674,35 +694,276 @@ class AboutEvolioSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.evolioColors;
     return AppBottomSheet(
       title: 'About Evolio',
-      maxHeightFactor: 0.55,
+      maxHeightFactor: 0.64,
       child: Column(
         children: [
-          const SizedBox(height: 8),
-          const EvolioLogo(size: 60),
-          const SizedBox(height: 14),
-          Text(
-            AppConstants.brandWordmark,
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            AppConstants.tagline,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            AppConstants.philosophy,
-            style: Theme.of(context).textTheme.labelMedium,
+          _SheetHeroCard(
+            eyebrow: AppConstants.philosophy,
+            title: AppConstants.brandWordmark,
+            subtitle: AppConstants.tagline,
+            gradientColors: colors.isDark
+                ? const [
+                    Color(0xFF447812),
+                    Color(0xFF234009),
+                    Color(0xFF101D06),
+                  ]
+                : const [
+                    Color(0xFF5FA017),
+                    Color(0xFF33610B),
+                    Color(0xFF1C3806),
+                  ],
+            motif: const _SheetMotifOrbits(),
+            leading: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.2),
+                ),
+              ),
+              alignment: Alignment.center,
+              child: const EvolioLogo(size: 32),
+            ),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Version ${AppConstants.appVersion} · ${AppConstants.developerCredit}',
-            style: Theme.of(context).textTheme.bodySmall,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'Version ${AppConstants.appVersion}',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  AppConstants.developerCredit,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.secondaryText,
+                      ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SheetHeroCard extends StatelessWidget {
+  const _SheetHeroCard({
+    required this.eyebrow,
+    required this.title,
+    required this.subtitle,
+    required this.gradientColors,
+    required this.motif,
+    this.leading,
+  });
+
+  final String eyebrow;
+  final String title;
+  final String subtitle;
+  final List<Color> gradientColors;
+  final Widget motif;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradientColors,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned.fill(child: motif),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 72, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  const SizedBox(height: 12),
+                ],
+                Text(
+                  eyebrow,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: EvolioColors.limeGreen,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SheetMotifOrbits extends StatelessWidget {
+  const _SheetMotifOrbits();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned(
+          right: -18,
+          top: -18,
+          child: Container(
+            width: 108,
+            height: 108,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: EvolioColors.limeGreen.withValues(alpha: 0.25),
+                width: 10,
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 20,
+          bottom: 16,
+          child: Transform.rotate(
+            angle: -0.35,
+            child: Container(
+              width: 54,
+              height: 22,
+              decoration: BoxDecoration(
+                color: EvolioColors.limeGreen.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SheetMotifDiamond extends StatelessWidget {
+  const _SheetMotifDiamond();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned(
+          right: 12,
+          top: -10,
+          child: Transform.rotate(
+            angle: 0.785,
+            child: Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                color: EvolioColors.limeGreen.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: EvolioColors.limeGreen.withValues(alpha: 0.35),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 18,
+          bottom: 14,
+          child: Container(
+            width: 24,
+            height: 24,
+            decoration: const BoxDecoration(
+              color: EvolioColors.limeGreen,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SheetMotifShield extends StatelessWidget {
+  const _SheetMotifShield();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned(
+          right: -10,
+          bottom: -14,
+          child: Transform.rotate(
+            angle: 0.25,
+            child: Container(
+              width: 78,
+              height: 92,
+              decoration: BoxDecoration(
+                color: const Color(0xFF2DD4BF).withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(22),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 18,
+          top: 16,
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFF2DD4BF).withValues(alpha: 0.28),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: const Color(0xFF5EEAD4).withValues(alpha: 0.65),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              LucideIcons.shieldCheck,
+              size: 16,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

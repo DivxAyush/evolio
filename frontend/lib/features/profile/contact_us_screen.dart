@@ -83,6 +83,126 @@ class _ContactUsScreenState extends ConsumerState<ContactUsScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
                   children: [
+                    // Rich Forest-Lime gradient banner with distinct geometric motif
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: colors.isDark
+                              ? const [
+                                  Color(0xFF1F4D2A),
+                                  Color(0xFF142E1B),
+                                  Color(0xFF0C170F),
+                                ]
+                              : const [
+                                  Color(0xFF2B6F29),
+                                  Color(0xFF1C4B1D),
+                                  Color(0xFF112E13),
+                                ],
+                        ),
+                        border: Border.all(
+                          color: colors.accent.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        children: [
+                          // Geometric element 1: Tilted striped stadium bar
+                          Positioned(
+                            right: 26,
+                            top: -22,
+                            child: Transform.rotate(
+                              angle: -0.52,
+                              child: Container(
+                                width: 42,
+                                height: 140,
+                                decoration: BoxDecoration(
+                                  color: colors.accent.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Geometric element 2: Hollow glowing orbit ring + message dot
+                          Positioned(
+                            right: -12,
+                            bottom: -18,
+                            child: Container(
+                              width: 82,
+                              height: 82,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: colors.accent.withValues(alpha: 0.45),
+                                  width: 8,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 20,
+                            top: 18,
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: colors.accent,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                LucideIcons.messageSquareHeart,
+                                size: 18,
+                                color: colors.accentText,
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 18, 86, 18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Direct Support',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        color: EvolioColors.limeGreen,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Evolio Help Desk',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Payment checks, feature ideas & bug reports answered directly here.',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.78),
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(

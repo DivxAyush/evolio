@@ -18,6 +18,8 @@ import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/storage/secure_storage_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
 import 'package:evolio/features/home/home_screen.dart';
+import 'package:evolio/features/profile/contact_us_screen.dart';
+import 'package:evolio/features/profile/profile_sheets.dart';
 import 'package:evolio/evopace/evopace_badges.dart';
 import 'package:evolio/evopace/evopace_screen.dart';
 import 'package:evolio/shared/providers/daily_provider.dart';
@@ -285,6 +287,28 @@ class _FakeSlowDioClient extends DioClient {
     }
     if (path == '/groups' || path == '/groups/invites') {
       return {'groups': const [], 'invites': const []};
+    }
+    if (path == '/payments/status') {
+      return {
+        'upiVpa': 'trivon@upi',
+        'payeeName': 'Trivon Evolio',
+        'amountInr': 39,
+        'durationDays': 30,
+        'yearlyAmountInr': 299,
+        'yearlyDurationDays': 365,
+        'isPro': false,
+        'latestRequest': {
+          'id': 'pay-rej-1',
+          'utr': 'UTR123456789',
+          'amountInr': 299,
+          'paymentApp': 'GPAY',
+          'status': 'REJECTED',
+          'rejectionReason': 'Old screenshot',
+        },
+      };
+    }
+    if (path == '/support') {
+      return {'messages': const []};
     }
     if (path == '/runs/summary') {
       return {
@@ -1958,5 +1982,82 @@ void main() {
     expect(decoded['todaySteps'], 6482);
     expect(decoded['todayDistanceMeters'], 4700);
     expect(decoded['remainingCount'], 1);
+  });
+
+  testWidgets('MembershipScreen hides rejected payment banner, shows 5 showcase slides & Contact/About/Terms hero banners cleanly', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    final fakeDio = _FakeSlowDioClient();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(sp),
+          dioClientProvider.overrideWithValue(fakeDio),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const MembershipScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('was not approved'), findsNothing);
+    expect(find.text('Whole meals from one snap'), findsOneWidget);
+
+    final pageView = find.byType(PageView);
+    for (var i = 0; i < 4; i++) {
+      await tester.drag(pageView, const Offset(-320, 0));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Photo flex & story recaps'), findsOneWidget);
+
+    // Contact Us hero
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('contact_hero_scope'),
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(sp),
+          dioClientProvider.overrideWithValue(fakeDio),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const ContactUsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Evolio Help Desk'), findsOneWidget);
+
+    // About Evolio, Terms, Privacy hero sheets
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('legal_sheets_scope'),
+        overrides: [sharedPreferencesProvider.overrideWithValue(sp)],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  AboutEvolioSheet(),
+                  TermsOfServiceSheet(),
+                  PrivacyPolicySheet(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Fair & Clear.'), findsOneWidget);
+    expect(find.text('Privacy First.'), findsOneWidget);
+    expect(find.text('evolio.'), findsOneWidget);
   });
 }
