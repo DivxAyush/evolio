@@ -14,7 +14,9 @@ import 'nutrition_provider.dart';
 final dailySyncingProvider = StateProvider<bool>((ref) => false);
 
 class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
-  final Set<String> _inFlightTaskIds = {};
+  final Map<String, bool> _desiredTaskStates = {};
+  final Map<String, bool> _lastConfirmedTaskStates = {};
+  final Map<String, Future<void>> _taskSyncLoops = {};
   String? _lastSyncedSignature;
 
   @override
@@ -102,7 +104,15 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     });
     try {
       final fresh = await _fetchAndPersist(auth.user?.id);
-      state = AsyncValue.data(fresh);
+      if (_desiredTaskStates.isNotEmpty) {
+        var merged = fresh;
+        for (final entry in _desiredTaskStates.entries) {
+          merged = _withTaskCompletion(merged, entry.key, entry.value);
+        }
+        state = AsyncValue.data(merged);
+      } else {
+        state = AsyncValue.data(fresh);
+      }
     } catch (_) {
     } finally {
       Future<void>.microtask(() {
@@ -121,7 +131,15 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     }
     try {
       final fresh = await _fetchAndPersist(auth.user?.id);
-      state = AsyncValue.data(fresh);
+      if (_desiredTaskStates.isNotEmpty) {
+        var merged = fresh;
+        for (final entry in _desiredTaskStates.entries) {
+          merged = _withTaskCompletion(merged, entry.key, entry.value);
+        }
+        state = AsyncValue.data(merged);
+      } else {
+        state = AsyncValue.data(fresh);
+      }
     } catch (e, st) {
       if (!state.hasValue) {
         state = AsyncValue.error(e, st);
@@ -171,19 +189,17 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     }
   }
 
-  Future<void> setTaskCompletion({
-    required String taskId,
-    required bool isCompleted,
-  }) async {
-    final current = state.valueOrNull;
-    if (current == null || current.localDate.isEmpty) return;
-    if (_inFlightTaskIds.contains(taskId)) return;
+  DailyViewModel _withTaskCompletion(
+    DailyViewModel source,
+    String taskId,
+    bool isCompleted,
+  ) {
+    final prevTask = source.tasks.where((t) => t.taskId == taskId).firstOrNull;
+    if (prevTask == null || prevTask.isCompleted == isCompleted) {
+      return source;
+    }
 
-    _inFlightTaskIds.add(taskId);
-    HapticFeedback.selectionClick();
-
-    final previousState = current;
-    final updatedTasks = current.tasks
+    final updatedTasks = source.tasks
         .map((t) => t.taskId == taskId ? t.copyWith(isCompleted: isCompleted) : t)
         .toList();
 
@@ -191,9 +207,8 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     final totalCount = updatedTasks.length;
     final foodTasks =
         updatedTasks.where((t) => t.category == TaskCategory.food).toList();
-    final habitTasks = updatedTasks
-        .where((t) => t.category == TaskCategory.dailyHabit)
-        .toList();
+    final habitTasks =
+        updatedTasks.where((t) => t.category == TaskCategory.dailyHabit).toList();
 
     final optimisticProgress = DailyProgress(
       totalTasks: totalCount,
@@ -207,60 +222,137 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       habitCompleted: habitTasks.where((t) => t.isCompleted).length,
     );
 
-    final targetTask = updatedTasks.where((t) => t.taskId == taskId).firstOrNull;
-    if (targetTask == null) {
-      _inFlightTaskIds.remove(taskId);
-      return;
-    }
-    var updatedNutrition = current.nutritionSummary;
-    if (targetTask.category == TaskCategory.food &&
-        targetTask.nutrition != null) {
+    var updatedNutrition = source.nutritionSummary;
+    if (prevTask.category == TaskCategory.food && prevTask.nutrition != null) {
       final delta = isCompleted ? 1 : -1;
-      final calDelta = ((targetTask.nutrition!.calories ?? 0) * delta).round();
-      final proDelta = (targetTask.nutrition!.proteinGrams ?? 0) * delta;
+      final calDelta = ((prevTask.nutrition!.calories ?? 0) * delta).round();
+      final proDelta = (prevTask.nutrition!.proteinGrams ?? 0) * delta;
       updatedNutrition = QuickNutritionSummary(
-        configured: current.nutritionSummary.configured,
-        calories: (current.nutritionSummary.calories + calDelta).clamp(0, 99999),
+        configured: source.nutritionSummary.configured,
+        calories: (source.nutritionSummary.calories + calDelta).clamp(0, 99999),
         proteinGrams:
-            (current.nutritionSummary.proteinGrams + proDelta).clamp(0, 9999),
-        targetCalories: current.nutritionSummary.targetCalories,
-        targetProteinGrams: current.nutritionSummary.targetProteinGrams,
-        fitnessGoal: current.nutritionSummary.fitnessGoal,
+            (source.nutritionSummary.proteinGrams + proDelta).clamp(0, 9999),
+        targetCalories: source.nutritionSummary.targetCalories,
+        targetProteinGrams: source.nutritionSummary.targetProteinGrams,
+        fitnessGoal: source.nutritionSummary.fitnessGoal,
       );
     }
 
-    final optimisticView = current.copyWith(
+    return source.copyWith(
       tasks: updatedTasks,
       progress: optimisticProgress,
       nutritionSummary: updatedNutrition,
     );
-    state = AsyncValue.data(optimisticView);
-    unawaited(HomeWidgetService.syncDailyTasks(optimisticView));
+  }
 
+  void _applyOptimisticTaskCompletion(
+    String taskId,
+    bool isCompleted, {
+    bool haptic = true,
+  }) {
+    final current = state.valueOrNull;
+    if (current == null || current.localDate.isEmpty) return;
+    if (haptic) {
+      HapticFeedback.selectionClick();
+    }
+    final nextView = _withTaskCompletion(current, taskId, isCompleted);
+    if (!identical(nextView, current)) {
+      state = AsyncValue.data(nextView);
+      unawaited(HomeWidgetService.syncDailyTasks(nextView));
+    }
+  }
+
+  Future<void> setTaskCompletion({
+    required String taskId,
+    required bool isCompleted,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null || current.localDate.isEmpty) return;
+    final targetTask =
+        current.tasks.where((t) => t.taskId == taskId).firstOrNull;
+    if (targetTask == null) return;
+
+    _lastConfirmedTaskStates.putIfAbsent(taskId, () => targetTask.isCompleted);
+    _desiredTaskStates[taskId] = isCompleted;
+    _applyOptimisticTaskCompletion(taskId, isCompleted);
+
+    final existingLoop = _taskSyncLoops[taskId];
+    if (existingLoop != null) {
+      return existingLoop;
+    }
+
+    final loop = _flushTaskCompletionLoop(taskId, current.localDate);
+    _taskSyncLoops[taskId] = loop;
+    return loop;
+  }
+
+  Future<void> _flushTaskCompletionLoop(
+    String taskId,
+    String localDate,
+  ) async {
+    bool? lastSentSuccess = _lastConfirmedTaskStates[taskId];
     try {
-      await ref.read(dioClientProvider).put(
-        '/daily/${current.localDate}/tasks/$taskId/completion',
-        data: {'isCompleted': isCompleted},
-      );
+      while (_desiredTaskStates.containsKey(taskId)) {
+        final targetVal = _desiredTaskStates[taskId]!;
+        if (lastSentSuccess == targetVal) {
+          _desiredTaskStates.remove(taskId);
+          break;
+        }
+        await ref.read(dioClientProvider).put(
+          '/daily/$localDate/tasks/$taskId/completion',
+          data: {'isCompleted': targetVal},
+        );
+        lastSentSuccess = targetVal;
+        _lastConfirmedTaskStates[taskId] = targetVal;
+        if (_desiredTaskStates[taskId] == targetVal) {
+          _desiredTaskStates.remove(taskId);
+          break;
+        }
+      }
 
+      final settled = lastSentSuccess;
+      final latestView = state.valueOrNull;
+      final targetTask =
+          latestView?.tasks.where((t) => t.taskId == taskId).firstOrNull;
+      if (settled != null && latestView != null && targetTask != null) {
+        unawaited(_syncAfterTaskSettled(latestView, targetTask, settled));
+      }
+    } catch (_) {
+      final revertTo = lastSentSuccess ?? _lastConfirmedTaskStates[taskId];
+      _desiredTaskStates.remove(taskId);
+      if (revertTo != null) {
+        _applyOptimisticTaskCompletion(taskId, revertTo, haptic: false);
+      }
+      rethrow;
+    } finally {
+      _taskSyncLoops.remove(taskId);
+    }
+  }
+
+  Future<void> _syncAfterTaskSettled(
+    DailyViewModel latestView,
+    DailyTaskItem targetTask,
+    bool isCompleted,
+  ) async {
+    try {
       final notificationService = ref.read(localNotificationServiceProvider);
       final prefs = ref.read(preferencesProvider);
 
       if (isCompleted) {
         await notificationService.cancelTaskOccurrence(
-          taskId: taskId,
-          localDate: current.localDate,
+          taskId: targetTask.taskId,
+          localDate: latestView.localDate,
         );
       } else if (targetTask.reminderEnabled &&
           targetTask.reminderTime != null &&
           prefs.notificationsEnabled &&
           prefs.taskRemindersEnabled) {
-        final effectivePlanId = current.plan?.id ?? targetTask.planId;
+        final effectivePlanId = latestView.plan?.id ?? targetTask.planId;
         await notificationService.scheduleTaskOccurrence(
-          taskId: taskId,
+          taskId: targetTask.taskId,
           planId: effectivePlanId,
           taskName: targetTask.name,
-          localDate: current.localDate,
+          localDate: latestView.localDate,
           hhmm: targetTask.reminderTime!,
           privateMode: prefs.notificationPrivacy,
           playSound: prefs.soundEnabled,
@@ -268,8 +360,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         );
       }
 
-      // Update today's incomplete-task daily reminder immediately
-      final remainingNames = updatedTasks
+      final remainingNames = latestView.tasks
           .where((t) => !t.isCompleted)
           .map((t) => t.name)
           .toList();
@@ -287,13 +378,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
         unawaited(ref.read(nutritionTodayProvider.notifier).silentRefresh());
         unawaited(ref.read(nutritionCalendarProvider.notifier).silentRefresh());
       }
-    } catch (e) {
-      state = AsyncValue.data(previousState);
-      unawaited(HomeWidgetService.syncDailyTasks(previousState));
-      rethrow;
-    } finally {
-      _inFlightTaskIds.remove(taskId);
-    }
+    } catch (_) {}
   }
 
   Future<void> _reconcileLocalReminders(DailyViewModel view) async {

@@ -1,12 +1,19 @@
+import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:evolio/core/network/dio_client.dart';
+import 'package:evolio/core/notifications/local_notification_service.dart';
 import 'package:evolio/core/services/connectivity_service.dart';
 import 'package:evolio/core/services/launch_navigation_service.dart';
 import 'package:evolio/core/storage/local_preferences_service.dart';
+import 'package:evolio/core/storage/secure_storage_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
+import 'package:evolio/shared/providers/daily_provider.dart';
 import 'package:evolio/shared/widgets/state_widgets.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
 import 'package:evolio/features/premium/membership_screen.dart';
@@ -43,6 +50,164 @@ class _TestAuthNotifier extends AuthNotifier {
   void setAuthState(AuthState next) {
     state = next;
   }
+}
+
+class _FakeSlowDioClient extends DioClient {
+  _FakeSlowDioClient()
+      : super(
+          secureStorage: SecureStorageService(),
+          onSessionInvalidated: () {},
+        );
+
+  final List<bool> completionPayloads = [];
+  final List<Map<String, dynamic>> preferencePatches = [];
+  bool soundEnabledServer = true;
+  Completer<void>? firstPutStarted;
+  Completer<void>? releaseFirstPut;
+  Completer<void>? firstPatchStarted;
+  Completer<void>? releaseFirstPatch;
+
+  @override
+  Future<Map<String, dynamic>> put(
+    String path, {
+    dynamic data,
+    CancelToken? cancelToken,
+  }) async {
+    final val = (data as Map<String, dynamic>)['isCompleted'] as bool;
+    completionPayloads.add(val);
+    if (completionPayloads.length == 1 && firstPutStarted != null) {
+      firstPutStarted!.complete();
+      await releaseFirstPut?.future;
+    }
+    return {'ok': true};
+  }
+
+  @override
+  Future<Map<String, dynamic>> patch(
+    String path, {
+    dynamic data,
+    CancelToken? cancelToken,
+  }) async {
+    final patch = Map<String, dynamic>.from(data as Map<String, dynamic>);
+    preferencePatches.add(patch);
+    if (preferencePatches.length == 1 && firstPatchStarted != null) {
+      firstPatchStarted!.complete();
+      await releaseFirstPatch?.future;
+    }
+    if (patch.containsKey('soundEnabled')) {
+      soundEnabledServer = patch['soundEnabled'] as bool;
+    }
+    return {
+      'user': {
+        'id': 'u-rapid-1',
+        'fullName': 'Ayush',
+        'email': 'ayush@example.com',
+        'timezone': 'Asia/Kolkata',
+        'isPro': false,
+        'role': 'USER',
+        'preferences': {
+          'themePreference': 'DARK',
+          'notificationsEnabled': true,
+          'taskRemindersEnabled': true,
+          'dailyReminderEnabled': true,
+          'dailyReminderTime': '22:00',
+          'notificationPrivacy': false,
+          'soundEnabled': soundEnabledServer,
+          'vibrationEnabled': true,
+        },
+      },
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    CancelToken? cancelToken,
+  }) async {
+    if (path == '/daily/today') {
+      final now = DateTime.now();
+      final todayIso =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      return {
+        'localDate': todayIso,
+        'isToday': true,
+        'weeklyStrip': const [],
+        'progress': {
+          'totalTasks': 1,
+          'completedTasks': 0,
+          'remainingTasks': 1,
+          'completionPercentage': 0,
+          'foodTotal': 0,
+          'foodCompleted': 0,
+          'habitTotal': 1,
+          'habitCompleted': 0,
+        },
+        'tasks': [
+          {
+            'taskId': 'task-1',
+            'planId': 'plan-1',
+            'name': 'Drink Water',
+            'tag': 'Health',
+            'description': '',
+            'category': 'DAILY_HABIT',
+            'reminderEnabled': false,
+            'isCompleted': false,
+          },
+        ],
+        'availablePlans': const [],
+      };
+    }
+    return {};
+  }
+}
+
+class _NoopNotificationService extends LocalNotificationService {
+  @override
+  Future<void> initialize({NotificationTapCallback? onTap}) async {}
+
+  @override
+  Future<void> cancelTaskOccurrence({
+    required String taskId,
+    required String localDate,
+  }) async {}
+
+  @override
+  Future<void> scheduleTaskOccurrence({
+    required String taskId,
+    required String planId,
+    required String taskName,
+    required String localDate,
+    required String hhmm,
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+    AndroidScheduleMode? scheduleMode,
+  }) async {}
+
+  @override
+  Future<void> updateTodayDailyReminder({
+    required bool notificationsEnabled,
+    required bool dailyReminderEnabled,
+    required String dailyReminderTime,
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+    required List<String> remainingTaskNames,
+  }) async {}
+
+  @override
+  Future<void> reconcileSchedules({
+    required bool notificationsEnabled,
+    required bool taskRemindersEnabled,
+    required bool dailyReminderEnabled,
+    required String dailyReminderTime,
+    required bool privateMode,
+    required bool playSound,
+    required bool enableVibration,
+    required List<ScheduledTaskReminderInput> tasks,
+    List<String> remainingTaskNames = const [],
+  }) async {}
 }
 
 void main() {
@@ -1123,5 +1288,161 @@ void main() {
 
     expect(find.byType(EvoBiteLimitPaywall), findsOneWidget);
     expect(find.text('Capture Food'), findsNothing);
+  });
+
+  test('TodayTasksNotifier.setTaskCompletion handles rapid ON -> immediate OFF without dropping 2nd tap', () async {
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final local = LocalPreferencesService(prefs);
+
+    await local.cacheDailySnapshot('u-rapid-1', {
+      'localDate': todayIso,
+      'isToday': true,
+      'weeklyStrip': const [],
+      'progress': {
+        'totalTasks': 1,
+        'completedTasks': 0,
+        'remainingTasks': 1,
+        'completionPercentage': 0,
+        'foodTotal': 0,
+        'foodCompleted': 0,
+        'habitTotal': 1,
+        'habitCompleted': 0,
+      },
+      'tasks': [
+        {
+          'taskId': 'task-1',
+          'planId': 'plan-1',
+          'name': 'Drink Water',
+          'tag': 'Health',
+          'description': '',
+          'category': 'DAILY_HABIT',
+          'reminderEnabled': false,
+          'isCompleted': false,
+        },
+      ],
+      'availablePlans': const [],
+    });
+
+    const user = UserModel(
+      id: 'u-rapid-1',
+      fullName: 'Ayush',
+      email: 'ayush@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: false,
+      role: 'USER',
+    );
+
+    final fakeDio = _FakeSlowDioClient()
+      ..firstPutStarted = Completer<void>()
+      ..releaseFirstPut = Completer<void>();
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        dioClientProvider.overrideWithValue(fakeDio),
+        localNotificationServiceProvider
+            .overrideWithValue(_NoopNotificationService()),
+        authProvider.overrideWith(
+          () => _TestAuthNotifier(
+            const AuthState(status: AuthStatus.authenticated, user: user),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final initial = await container.read(todayTasksProvider.future);
+    expect(initial.tasks.single.isCompleted, isFalse);
+
+    // Tap 1: Mark ON while PUT #1 hangs in flight
+    final tap1Future = container
+        .read(todayTasksProvider.notifier)
+        .setTaskCompletion(taskId: 'task-1', isCompleted: true);
+    await fakeDio.firstPutStarted!.future;
+    expect(
+      container.read(todayTasksProvider).valueOrNull?.tasks.single.isCompleted,
+      isTrue,
+    );
+
+    // Tap 2 IMMEDIATELY (<50ms later, before PUT #1 resolves): Mark OFF
+    final tap2Future = container
+        .read(todayTasksProvider.notifier)
+        .setTaskCompletion(taskId: 'task-1', isCompleted: false);
+
+    // Must turn OFF instantaneously in UI!
+    expect(
+      container.read(todayTasksProvider).valueOrNull?.tasks.single.isCompleted,
+      isFalse,
+    );
+
+    // Release slow PUT #1 and wait for sequential flush
+    fakeDio.releaseFirstPut!.complete();
+    await Future.wait([tap1Future, tap2Future]);
+
+    expect(fakeDio.completionPayloads, [true, false]);
+    expect(
+      container.read(todayTasksProvider).valueOrNull?.tasks.single.isCompleted,
+      isFalse,
+    );
+  });
+
+  test('AuthNotifier.updatePreferences preserves immediate OFF -> ON switch tap while slow PATCH #1 is in flight', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    final fakeDio = _FakeSlowDioClient()
+      ..firstPatchStarted = Completer<void>()
+      ..releaseFirstPatch = Completer<void>();
+
+    const initialUser = UserModel(
+      id: 'u-rapid-1',
+      fullName: 'Ayush',
+      email: 'ayush@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: false,
+      role: 'USER',
+      preferences: UserPreferences(soundEnabled: true),
+    );
+
+    final authNotifier = _TestAuthNotifier(
+      const AuthState(status: AuthStatus.authenticated, user: initialUser),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        dioClientProvider.overrideWithValue(fakeDio),
+        authProvider.overrideWith(() => authNotifier),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    // Tap 1: Turn Sound OFF (slow PATCH #1 hangs)
+    final p1 = container
+        .read(authProvider.notifier)
+        .updatePreferences({'soundEnabled': false});
+    await fakeDio.firstPatchStarted!.future;
+    expect(container.read(preferencesProvider).soundEnabled, isFalse);
+
+    // Tap 2 IMMEDIATELY: Turn Sound back ON while PATCH #1 is still in flight
+    final p2 = container
+        .read(authProvider.notifier)
+        .updatePreferences({'soundEnabled': true});
+    expect(container.read(preferencesProvider).soundEnabled, isTrue);
+
+    // Release slow PATCH #1 — state MUST NOT snap back to false!
+    fakeDio.releaseFirstPatch!.complete();
+    await Future.wait([p1, p2]);
+
+    expect(fakeDio.preferencePatches, [
+      {'soundEnabled': false},
+      {'soundEnabled': true},
+    ]);
+    expect(container.read(preferencesProvider).soundEnabled, isTrue);
   });
 }

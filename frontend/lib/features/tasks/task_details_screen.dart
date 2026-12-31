@@ -38,7 +38,6 @@ class TaskDetailsScreen extends ConsumerStatefulWidget {
 
 class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   bool? _completedOverride;
-  bool _toggling = false;
 
   @override
   void didUpdateWidget(covariant TaskDetailsScreen oldWidget) {
@@ -49,23 +48,18 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   }
 
   Future<void> _toggleCompletion(TaskModel task, bool currentCompleted) async {
-    if (_toggling) return;
-    setState(() => _toggling = true);
     final nextVal = !currentCompleted;
+    setState(() => _completedOverride = nextVal);
 
     try {
       await ref.read(todayTasksProvider.notifier).setTaskCompletion(
             taskId: task.id,
             isCompleted: nextVal,
           );
-      if (mounted) {
-        setState(() => _completedOverride = nextVal);
-      }
     } on AppException catch (e) {
       if (!mounted) return;
+      setState(() => _completedOverride = currentCompleted);
       EvolioToast.error(context, e.message);
-    } finally {
-      if (mounted) setState(() => _toggling = false);
     }
   }
 
@@ -312,7 +306,6 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                                   icon: isCompleted
                                       ? LucideIcons.circle
                                       : LucideIcons.circleCheck,
-                                  isLoading: _toggling,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
                                   ),

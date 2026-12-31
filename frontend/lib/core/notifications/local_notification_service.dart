@@ -19,7 +19,9 @@ class LocalNotificationService {
   bool _initialized = false;
   NotificationTapCallback? _onTap;
   Map<String, dynamic>? _pendingColdStartPayload;
-  Future<void> _reconcileChain = Future.value();
+  _ReconcileRequest? _queuedReconcile;
+  Future<void>? _reconcileDrainFuture;
+  int _reconcileGen = 0;
   _ProExpiryScheduleConfig? _proExpiryConfig;
 
   static const String _taskChannelId = 'evolio_task_reminders_v3';
@@ -523,46 +525,55 @@ class LocalNotificationService {
     required List<ScheduledTaskReminderInput> tasks,
     List<String> remainingTaskNames = const [],
   }) {
-    // Serialize reconciliations so concurrent calls never cancel each other.
-    _reconcileChain = _reconcileChain.then((_) async {
-      await _performReconcile(
-        notificationsEnabled: notificationsEnabled,
-        taskRemindersEnabled: taskRemindersEnabled,
-        dailyReminderEnabled: dailyReminderEnabled,
-        dailyReminderTime: dailyReminderTime,
-        privateMode: privateMode,
-        playSound: playSound,
-        enableVibration: enableVibration,
-        tasks: tasks,
-        remainingTaskNames: remainingTaskNames,
-      );
-    }).catchError((_) {});
-    return _reconcileChain;
+    _reconcileGen++;
+    _queuedReconcile = _ReconcileRequest(
+      gen: _reconcileGen,
+      notificationsEnabled: notificationsEnabled,
+      taskRemindersEnabled: taskRemindersEnabled,
+      dailyReminderEnabled: dailyReminderEnabled,
+      dailyReminderTime: dailyReminderTime,
+      privateMode: privateMode,
+      playSound: playSound,
+      enableVibration: enableVibration,
+      tasks: tasks,
+      remainingTaskNames: remainingTaskNames,
+    );
+    final existing = _reconcileDrainFuture;
+    if (existing != null) return existing;
+
+    final loop = _drainReconcileQueue();
+    _reconcileDrainFuture = loop;
+    return loop;
   }
 
-  Future<void> _performReconcile({
-    required bool notificationsEnabled,
-    required bool taskRemindersEnabled,
-    required bool dailyReminderEnabled,
-    required String dailyReminderTime,
-    required bool privateMode,
-    required bool playSound,
-    required bool enableVibration,
-    required List<ScheduledTaskReminderInput> tasks,
-    required List<String> remainingTaskNames,
-  }) async {
+  Future<void> _drainReconcileQueue() async {
+    try {
+      while (_queuedReconcile != null) {
+        final req = _queuedReconcile!;
+        _queuedReconcile = null;
+        await _performReconcile(req).catchError((_) {});
+      }
+    } finally {
+      _reconcileDrainFuture = null;
+    }
+  }
+
+  Future<void> _performReconcile(_ReconcileRequest req) async {
     await initialize();
+    if (req.gen != _reconcileGen) return;
     await _plugin.cancelAll();
-    if (!notificationsEnabled) return;
+    if (req.gen != _reconcileGen || !req.notificationsEnabled) return;
 
     final mode = await _resolveScheduleMode();
+    if (req.gen != _reconcileGen) return;
     final now = tz.TZDateTime.now(tz.local);
     final today = DateTime(now.year, now.month, now.day);
     final windowEnd = today.add(const Duration(days: _rollingWindowDays));
     var scheduledCount = 0;
 
-    if (taskRemindersEnabled) {
-      for (final item in tasks) {
+    if (req.taskRemindersEnabled) {
+      for (final item in req.tasks) {
+        if (req.gen != _reconcileGen) return;
         if (!item.reminderEnabled || item.reminderTime == null) continue;
         final planStart = _parseDateOnly(item.effectiveFromDate);
         final planEnd = _parseDateOnly(item.effectiveToDate);
@@ -576,6 +587,7 @@ class LocalNotificationService {
         var cursor = startCursor;
         while (!cursor.isAfter(limit) &&
             scheduledCount < _maxScheduledAlarms) {
+          if (req.gen != _reconcileGen) return;
           final dateStr = _isoDate(cursor);
           final isTodayCompleted =
               item.completedToday && dateStr == _isoDate(today);
@@ -586,9 +598,9 @@ class LocalNotificationService {
               taskName: item.taskName,
               localDate: dateStr,
               hhmm: item.reminderTime!,
-              privateMode: privateMode,
-              playSound: playSound,
-              enableVibration: enableVibration,
+              privateMode: req.privateMode,
+              playSound: req.playSound,
+              enableVibration: req.enableVibration,
               scheduleMode: mode,
             );
             scheduledCount++;
@@ -598,24 +610,26 @@ class LocalNotificationService {
       }
     }
 
-    if (dailyReminderEnabled) {
+    if (req.gen != _reconcileGen) return;
+    if (req.dailyReminderEnabled) {
       await updateTodayDailyReminder(
-        notificationsEnabled: notificationsEnabled,
-        dailyReminderEnabled: dailyReminderEnabled,
-        dailyReminderTime: dailyReminderTime,
-        privateMode: privateMode,
-        playSound: playSound,
-        enableVibration: enableVibration,
-        remainingTaskNames: remainingTaskNames,
+        notificationsEnabled: req.notificationsEnabled,
+        dailyReminderEnabled: req.dailyReminderEnabled,
+        dailyReminderTime: req.dailyReminderTime,
+        privateMode: req.privateMode,
+        playSound: req.playSound,
+        enableVibration: req.enableVibration,
+        remainingTaskNames: req.remainingTaskNames,
       );
 
       // Schedule upcoming days when user has tasks defined
-      if (tasks.isNotEmpty) {
-        final parts = dailyReminderTime.split(':');
+      if (req.tasks.isNotEmpty) {
+        final parts = req.dailyReminderTime.split(':');
         final hour = parts.length == 2 ? (int.tryParse(parts[0]) ?? 22) : 22;
         final minute = parts.length == 2 ? (int.tryParse(parts[1]) ?? 0) : 0;
 
         for (var i = 1; i <= 7 && scheduledCount < _maxScheduledAlarms; i++) {
+          if (req.gen != _reconcileGen) return;
           final target = today.add(Duration(days: i));
           final dateStr = _isoDate(target);
           final scheduled = tz.TZDateTime(
@@ -630,20 +644,20 @@ class LocalNotificationService {
 
           await _safeZonedSchedule(
             id: stableNotificationId('daily:$dateStr'),
-            title: privateMode ? 'Evolio' : 'Incomplete tasks check-in',
-            body: privateMode
+            title: req.privateMode ? 'Evolio' : 'Incomplete tasks check-in',
+            body: req.privateMode
                 ? 'Check in on your daily tasks.'
                 : 'Review any remaining tasks before day ends.',
             scheduled: scheduled,
             details: NotificationDetails(
               android: _buildDailyDetails(
-                privateMode: privateMode,
-                playSound: playSound,
-                enableVibration: enableVibration,
+                privateMode: req.privateMode,
+                playSound: req.playSound,
+                enableVibration: req.enableVibration,
               ),
               iOS: DarwinNotificationDetails(
                 presentAlert: true,
-                presentSound: playSound,
+                presentSound: req.playSound,
               ),
             ),
             mode: mode,
@@ -654,7 +668,7 @@ class LocalNotificationService {
       }
     }
 
-    if (_proExpiryConfig != null) {
+    if (req.gen == _reconcileGen && _proExpiryConfig != null) {
       await _scheduleProExpiryInternal(
         config: _proExpiryConfig!,
         mode: mode,
@@ -917,4 +931,30 @@ class _ProExpiryScheduleConfig {
   final bool privateMode;
   final bool playSound;
   final bool enableVibration;
+}
+
+class _ReconcileRequest {
+  const _ReconcileRequest({
+    required this.gen,
+    required this.notificationsEnabled,
+    required this.taskRemindersEnabled,
+    required this.dailyReminderEnabled,
+    required this.dailyReminderTime,
+    required this.privateMode,
+    required this.playSound,
+    required this.enableVibration,
+    required this.tasks,
+    required this.remainingTaskNames,
+  });
+
+  final int gen;
+  final bool notificationsEnabled;
+  final bool taskRemindersEnabled;
+  final bool dailyReminderEnabled;
+  final String dailyReminderTime;
+  final bool privateMode;
+  final bool playSound;
+  final bool enableVibration;
+  final List<ScheduledTaskReminderInput> tasks;
+  final List<String> remainingTaskNames;
 }

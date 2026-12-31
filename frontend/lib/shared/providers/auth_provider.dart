@@ -46,6 +46,10 @@ class AuthState {
 }
 
 class AuthNotifier extends Notifier<AuthState> {
+  final Map<String, dynamic> _pendingPrefPatch = {};
+  Future<void>? _prefSyncFuture;
+  UserPreferences? _lastConfirmedPreferences;
+
   @override
   AuthState build() {
     ref.listen<int>(sessionInvalidatedSignalProvider, (prev, next) {
@@ -127,6 +131,7 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final data = await ref.read(dioClientProvider).get('/users/me');
       if (state.status != AuthStatus.authenticated) return;
+      if (_prefSyncFuture != null || _pendingPrefPatch.isNotEmpty) return;
       final userJson = data['user'] as Map<String, dynamic>;
       await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
       final freshUser = UserModel.fromJson(userJson);
@@ -338,21 +343,31 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(user: user);
   }
 
+  UserPreferences _applyPatchToPreferences(
+    UserPreferences base,
+    Map<String, dynamic> patch,
+  ) {
+    return base.copyWith(
+      themePreference: patch['themePreference'] as String?,
+      notificationsEnabled: patch['notificationsEnabled'] as bool?,
+      taskRemindersEnabled: patch['taskRemindersEnabled'] as bool?,
+      dailyReminderEnabled: patch['dailyReminderEnabled'] as bool?,
+      dailyReminderTime: patch['dailyReminderTime'] as String?,
+      notificationPrivacy: patch['notificationPrivacy'] as bool?,
+      soundEnabled: patch['soundEnabled'] as bool?,
+      vibrationEnabled: patch['vibrationEnabled'] as bool?,
+    );
+  }
+
   Future<void> updatePreferences(Map<String, dynamic> patch) async {
     final prevUser = state.user;
     final prefsService = ref.read(localPreferencesServiceProvider);
     if (prevUser != null) {
-      final p = prevUser.preferences;
-      final optimisticPrefs = p.copyWith(
-        themePreference: patch['themePreference'] as String?,
-        notificationsEnabled: patch['notificationsEnabled'] as bool?,
-        taskRemindersEnabled: patch['taskRemindersEnabled'] as bool?,
-        dailyReminderEnabled: patch['dailyReminderEnabled'] as bool?,
-        dailyReminderTime: patch['dailyReminderTime'] as String?,
-        notificationPrivacy: patch['notificationPrivacy'] as bool?,
-        soundEnabled: patch['soundEnabled'] as bool?,
-        vibrationEnabled: patch['vibrationEnabled'] as bool?,
-      );
+      if (_prefSyncFuture == null && _pendingPrefPatch.isEmpty) {
+        _lastConfirmedPreferences = prevUser.preferences;
+      }
+      final optimisticPrefs =
+          _applyPatchToPreferences(prevUser.preferences, patch);
       state = state.copyWith(
         user: prevUser.copyWith(preferences: optimisticPrefs),
       );
@@ -369,20 +384,62 @@ class AuthNotifier extends Notifier<AuthState> {
       }
     }
 
+    _pendingPrefPatch.addAll(patch);
+    final existing = _prefSyncFuture;
+    if (existing != null) {
+      return existing;
+    }
+
+    final loop = _flushPreferencesLoop();
+    _prefSyncFuture = loop;
+    return loop;
+  }
+
+  Future<void> _flushPreferencesLoop() async {
+    final prefsService = ref.read(localPreferencesServiceProvider);
     try {
-      final data = await ref.read(dioClientProvider).patch(
-        '/users/me/preferences',
-        data: patch,
-      );
-      final userJson = data['user'] as Map<String, dynamic>;
-      await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
-      final user = UserModel.fromJson(userJson);
-      state = state.copyWith(user: user);
+      while (_pendingPrefPatch.isNotEmpty) {
+        final batch = Map<String, dynamic>.from(_pendingPrefPatch);
+        _pendingPrefPatch.clear();
+        final data = await ref.read(dioClientProvider).patch(
+          '/users/me/preferences',
+          data: batch,
+        );
+        final userJson = data['user'] as Map<String, dynamic>;
+        final confirmed = UserModel.fromJson(userJson);
+        _lastConfirmedPreferences = confirmed.preferences;
+
+        if (_pendingPrefPatch.isEmpty) {
+          await prefsService.cacheUserProfile(userJson);
+          if (state.status == AuthStatus.authenticated) {
+            state = state.copyWith(user: confirmed);
+          }
+          break;
+        }
+
+        // Preserve newer optimistic taps that arrived while this PATCH was in flight.
+        final overlaidPrefs = _applyPatchToPreferences(
+          confirmed.preferences,
+          _pendingPrefPatch,
+        );
+        if (state.status == AuthStatus.authenticated) {
+          state = state.copyWith(
+            user: confirmed.copyWith(preferences: overlaidPrefs),
+          );
+        }
+      }
     } catch (_) {
-      if (prevUser != null) {
-        state = state.copyWith(user: prevUser);
+      _pendingPrefPatch.clear();
+      final rollbackPrefs = _lastConfirmedPreferences;
+      final currentUser = state.user;
+      if (currentUser != null && rollbackPrefs != null) {
+        state = state.copyWith(
+          user: currentUser.copyWith(preferences: rollbackPrefs),
+        );
       }
       rethrow;
+    } finally {
+      _prefSyncFuture = null;
     }
   }
 
@@ -427,6 +484,8 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> _cleanupOnSignOut() async {
+    _pendingPrefPatch.clear();
+    _lastConfirmedPreferences = null;
     final userId = state.user?.id;
     await ref.read(localNotificationServiceProvider).cancelAll();
     unawaited(HomeWidgetService.clear());
