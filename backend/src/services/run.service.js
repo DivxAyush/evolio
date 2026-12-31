@@ -1,5 +1,7 @@
 import { DateTime } from 'luxon';
 import { DailyStepLog } from '../models/DailyStepLog.js';
+import { DailyTask } from '../models/DailyTask.js';
+import { EvoGroup } from '../models/EvoGroup.js';
 import { Run } from '../models/Run.js';
 import { userRepository } from '../repositories/user.repository.js';
 import {
@@ -335,6 +337,14 @@ export const runService = {
     const prevRange = getMonthRange(prevYear, prevMonth);
     const dates = enumerateLocalDates(startDate, endDate);
 
+    const safeQuery = async (fn, fallback) => {
+      try {
+        return await fn();
+      } catch {
+        return fallback;
+      }
+    };
+
     const [
       monthRuns,
       prevMonthRuns,
@@ -345,6 +355,12 @@ export const runService = {
       bestStepLog,
       allRunsForStepDays,
       bestPaceRun,
+      topDistanceRuns,
+      lifetimeAgg,
+      latestSessionDoc,
+      completedTasksCount,
+      activeTaskDates,
+      joinedGroupsCount,
     ] = await Promise.all([
       Run.find({ userId, localDate: { $gte: startDate, $lte: endDate } })
         .select('localDate distanceMeters movingSeconds caloriesBurned steps activityType avgPaceSecondsPerKm')
@@ -396,7 +412,57 @@ export const runService = {
         .select('bestPaceSecondsPerKm')
         .lean()
         .exec(),
+      safeQuery(
+        () =>
+          Run.find({ userId })
+            .sort({ distanceMeters: -1, startedAt: -1 })
+            .limit(2)
+            .select('title localDate distanceMeters movingSeconds avgPaceSecondsPerKm activityType')
+            .lean()
+            .exec(),
+        []
+      ),
+      safeQuery(
+        () =>
+          Run.aggregate([
+            { $match: { userId: user._id } },
+            {
+              $group: {
+                _id: null,
+                totalRuns: {
+                  $sum: { $cond: [{ $ne: ['$activityType', 'WALK'] }, 1, 0] },
+                },
+                totalSessions: { $sum: 1 },
+                totalDistanceMeters: { $sum: '$distanceMeters' },
+                totalMovingSeconds: { $sum: '$movingSeconds' },
+                totalCalories: { $sum: '$caloriesBurned' },
+              },
+            },
+          ]),
+        []
+      ),
+      safeQuery(
+        () => Run.findOne({ userId }).sort({ startedAt: -1 }).lean().exec(),
+        null
+      ),
+      safeQuery(
+        () => DailyTask.countDocuments({ userId, isCompleted: true }),
+        0
+      ),
+      safeQuery(
+        () => DailyTask.distinct('localDate', { userId, isCompleted: true }),
+        []
+      ),
+      safeQuery(
+        () => EvoGroup.countDocuments({ memberIds: user._id }),
+        0
+      ),
     ]);
+    const secondBestDistanceRun = topDistanceRuns?.[1] || null;
+    const lifetimeSummary =
+      lifetimeAgg?.[0] && lifetimeAgg[0].totalSessions != null
+        ? lifetimeAgg[0]
+        : null;
 
     const logStepsMap = new Map(
       monthStepLogs.map((l) => [l.localDate, Math.round(Number(l.steps) || 0)])
@@ -571,11 +637,34 @@ export const runService = {
         ),
         bestRunLocalDate: bestDistanceRun?.localDate || null,
         bestRunTitle: bestDistanceRun?.title || null,
+        secondBestRunDistanceMeters: Math.round(
+          Number(secondBestDistanceRun?.distanceMeters) || 0
+        ),
+        secondBestRunLocalDate: secondBestDistanceRun?.localDate || null,
         bestDaySteps,
         bestDayStepsLocalDate,
         bestPaceSecondsPerKm: Math.round(
           Number(bestPaceRun?.bestPaceSecondsPerKm) || 0
         ),
+      },
+      latestSession: latestSessionDoc
+        ? serializeRun(latestSessionDoc, { includeRoute: true })
+        : null,
+      lifetimeStats: {
+        totalRuns: Math.round(Number(lifetimeSummary?.totalRuns) || 0),
+        totalSessions: Math.round(Number(lifetimeSummary?.totalSessions) || 0),
+        totalDistanceMeters: Math.round(
+          Number(lifetimeSummary?.totalDistanceMeters) || 0
+        ),
+        totalMovingSeconds: Math.round(
+          Number(lifetimeSummary?.totalMovingSeconds) || 0
+        ),
+        totalCalories: Math.round(Number(lifetimeSummary?.totalCalories) || 0),
+        totalCompletedTasks: Math.round(Number(completedTasksCount) || 0),
+        activeTaskDaysCount: Array.isArray(activeTaskDates)
+          ? activeTaskDates.length
+          : 0,
+        joinedGroupsCount: Math.round(Number(joinedGroupsCount) || 0),
       },
     };
   },

@@ -309,4 +309,58 @@ describe('Groq Food Analysis Validation & Quotas', () => {
 
     assert.deepEqual(releasedScopes.sort(), ['GLOBAL', 'USER']);
   });
+
+  it('releases both USER and GLOBAL quota counters when image has no food (isFood: false)', async () => {
+    const jpeg = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 180, g: 180, b: 180 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const userId = new mongoose.Types.ObjectId().toString();
+
+    mock.method(AiUsage, 'findOneAndUpdate', () => ({
+      exec: async () => ({ requestCount: 1 }),
+    }));
+    const releasedScopes = [];
+    mock.method(AiUsage, 'updateOne', (filter) => ({
+      exec: async () => {
+        releasedScopes.push(filter.scope);
+        return { modifiedCount: 1 };
+      },
+    }));
+
+    const nonFoodGroq = {
+      chat: {
+        completions: {
+          create: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    isFood: false,
+                    isEstimated: true,
+                    mealName: '',
+                    foodItems: [],
+                    notes: ['No food detected in this image.'],
+                  }),
+                },
+              },
+            ],
+          }),
+        },
+      },
+    };
+
+    await assert.rejects(
+      () =>
+        foodAnalysisService.analyzeFoodImage(
+          { userId, userTimezone: 'Asia/Kolkata', buffer: jpeg },
+          { isGroqConfigured: () => true, getGroqClient: () => nonFoodGroq }
+        ),
+      ValidationError
+    );
+
+    assert.deepEqual(releasedScopes.sort(), ['GLOBAL', 'USER']);
+  });
 });

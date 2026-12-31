@@ -15,6 +15,8 @@ import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/storage/secure_storage_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
 import 'package:evolio/features/home/home_screen.dart';
+import 'package:evolio/evopace/evopace_badges.dart';
+import 'package:evolio/evopace/evopace_screen.dart';
 import 'package:evolio/shared/providers/daily_provider.dart';
 import 'package:evolio/shared/widgets/state_widgets.dart';
 import 'package:evolio/shared/widgets/task_card.dart';
@@ -190,6 +192,96 @@ class _FakeSlowDioClient extends DioClient {
     }
     if (path == '/tasks') {
       return {'tasks': const []};
+    }
+    if (path == '/runs/dashboard') {
+      final now = DateTime.now();
+      final todayIso =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      return {
+        'dashboard': {
+          'todayLocalDate': todayIso,
+          'selectedDate': todayIso,
+          'year': now.year,
+          'month': now.month,
+          'dayStats': {
+            'localDate': todayIso,
+            'distanceMeters': 5250,
+            'steps': 8420,
+            'movingSeconds': 1720,
+            'caloriesBurned': 345,
+            'runsCount': 1,
+            'walksCount': 0,
+            'sessionsCount': 1,
+            'avgPaceSecondsPerKm': 327,
+            'sessions': [
+              {
+                'id': 'run-bento-1',
+                'clientRunId': 'run-bento-1',
+                'title': 'Evening Tempo',
+                'activityType': 'RUN',
+                'steps': 6400,
+                'localDate': todayIso,
+                'startedAt': now.toUtc().toIso8601String(),
+                'endedAt': now.toUtc().toIso8601String(),
+                'durationSeconds': 1750,
+                'movingSeconds': 1720,
+                'distanceMeters': 5250,
+                'avgPaceSecondsPerKm': 327,
+                'bestPaceSecondsPerKm': 305,
+                'caloriesBurned': 345,
+                'splits': [
+                  {'km': 1, 'durationSeconds': 318, 'paceSecondsPerKm': 318},
+                  {'km': 2, 'durationSeconds': 325, 'paceSecondsPerKm': 325},
+                  {'km': 3, 'durationSeconds': 330, 'paceSecondsPerKm': 330},
+                ],
+                'routePoints': [
+                  {'lat': 26.4499, 'lng': 80.3319, 'ts': 1000, 'speed': 3.1},
+                  {'lat': 26.4532, 'lng': 80.3355, 'ts': 2000, 'speed': 3.2},
+                  {'lat': 26.4560, 'lng': 80.3388, 'ts': 3000, 'speed': 3.3},
+                ],
+              },
+            ],
+          },
+          'monthStats': {
+            'year': now.year,
+            'month': now.month,
+            'distanceMeters': 22400,
+            'steps': 48000,
+            'movingSeconds': 7400,
+            'caloriesBurned': 1420,
+            'runsCount': 5,
+            'walksCount': 0,
+            'sessionsCount': 5,
+            'prevMonthDistanceMeters': 15000,
+            'prevMonthSteps': 30000,
+            'distanceDeltaPercent': 49.3,
+            'dailySeries': const [],
+          },
+          'personalRecords': {
+            'bestRunDistanceMeters': 10200,
+            'bestRunLocalDate': todayIso,
+            'bestRunTitle': '10K Endurance',
+            'secondBestRunDistanceMeters': 5250,
+            'secondBestRunLocalDate': todayIso,
+            'bestDaySteps': 8420,
+            'bestDayStepsLocalDate': todayIso,
+            'bestPaceSecondsPerKm': 305,
+          },
+          'lifetimeStats': {
+            'totalRuns': 5,
+            'totalSessions': 5,
+            'totalDistanceMeters': 22400,
+            'totalMovingSeconds': 7400,
+            'totalCalories': 1420,
+            'totalCompletedTasks': 12,
+            'activeTaskDaysCount': 7,
+            'joinedGroupsCount': 1,
+          },
+        },
+      };
+    }
+    if (path == '/groups' || path == '/groups/invites') {
+      return {'groups': const [], 'invites': const []};
     }
     if (path == '/runs/summary') {
       return {
@@ -1694,5 +1786,81 @@ void main() {
 
     expect(fakeDio.completionPayloads, [true, false]);
     expect(find.byIcon(LucideIcons.check), findsNothing);
+  });
+
+  testWidgets('EvoPace Dashboard renders 5 bento boxes, Quick Start card, and all 10 Shield Badges cleanly', (tester) async {
+    tester.view.physicalSize = const Size(412, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final fakeDio = _FakeSlowDioClient();
+
+    const user = UserModel(
+      id: 'u-pace-1',
+      fullName: 'Ayush',
+      email: 'ayush@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: true,
+      role: 'USER',
+    );
+    final authNotifier = _TestAuthNotifier(
+      const AuthState(status: AuthStatus.authenticated, user: user),
+    );
+
+    final dashPayload =
+        (await fakeDio.get('/runs/dashboard'))['dashboard'] as Map<String, dynamic>;
+    final badges = evaluateEvoBadges(EvoPaceDashboardModel.fromJson(dashPayload));
+    expect(badges.length, 10);
+    expect(badges.every((b) => b.unlocked), isTrue);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          dioClientProvider.overrideWithValue(fakeDio),
+          authProvider.overrideWith(() => authNotifier),
+          localNotificationServiceProvider
+              .overrideWithValue(_NoopNotificationService()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const StridioScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start Outdoor Run'), findsOneWidget);
+    expect(find.text('EvoPace Intelligence'), findsOneWidget);
+    expect(find.text('Workout Analysis'), findsOneWidget);
+    expect(find.text('Route Flyover'), findsOneWidget);
+    expect(find.text('Best Efforts'), findsOneWidget);
+    expect(find.text('Badges & Goals'), findsOneWidget);
+    expect(find.text('10/10 Earned'), findsOneWidget);
+    expect(find.text('Badges (10/10)'), findsOneWidget);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          dioClientProvider.overrideWithValue(fakeDio),
+          authProvider.overrideWith(() => authNotifier),
+          localNotificationServiceProvider
+              .overrideWithValue(_NoopNotificationService()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const EvoBadgesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('10 Athletic Milestones'), findsOneWidget);
+    expect(find.text('10 / 10'), findsOneWidget);
+    expect(find.text('First Stride'), findsOneWidget);
+    expect(find.text('5K Finisher'), findsOneWidget);
   });
 }

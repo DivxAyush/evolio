@@ -633,6 +633,8 @@ class EvoPaceRecords {
     this.bestRunDistanceMeters = 0,
     this.bestRunLocalDate,
     this.bestRunTitle,
+    this.secondBestRunDistanceMeters = 0,
+    this.secondBestRunLocalDate,
     this.bestDaySteps = 0,
     this.bestDayStepsLocalDate,
     this.bestPaceSecondsPerKm = 0,
@@ -641,6 +643,8 @@ class EvoPaceRecords {
   final int bestRunDistanceMeters;
   final String? bestRunLocalDate;
   final String? bestRunTitle;
+  final int secondBestRunDistanceMeters;
+  final String? secondBestRunLocalDate;
   final int bestDaySteps;
   final String? bestDayStepsLocalDate;
   final int bestPaceSecondsPerKm;
@@ -651,10 +655,50 @@ class EvoPaceRecords {
           (json['bestRunDistanceMeters'] as num?)?.toInt() ?? 0,
       bestRunLocalDate: json['bestRunLocalDate'] as String?,
       bestRunTitle: json['bestRunTitle'] as String?,
+      secondBestRunDistanceMeters:
+          (json['secondBestRunDistanceMeters'] as num?)?.toInt() ?? 0,
+      secondBestRunLocalDate: json['secondBestRunLocalDate'] as String?,
       bestDaySteps: (json['bestDaySteps'] as num?)?.toInt() ?? 0,
       bestDayStepsLocalDate: json['bestDayStepsLocalDate'] as String?,
       bestPaceSecondsPerKm:
           (json['bestPaceSecondsPerKm'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class EvoPaceLifetimeStats {
+  const EvoPaceLifetimeStats({
+    this.totalRuns = 0,
+    this.totalSessions = 0,
+    this.totalDistanceMeters = 0,
+    this.totalMovingSeconds = 0,
+    this.totalCalories = 0,
+    this.totalCompletedTasks = 0,
+    this.activeTaskDaysCount = 0,
+    this.joinedGroupsCount = 0,
+  });
+
+  final int totalRuns;
+  final int totalSessions;
+  final int totalDistanceMeters;
+  final int totalMovingSeconds;
+  final int totalCalories;
+  final int totalCompletedTasks;
+  final int activeTaskDaysCount;
+  final int joinedGroupsCount;
+
+  factory EvoPaceLifetimeStats.fromJson(Map<String, dynamic> json) {
+    return EvoPaceLifetimeStats(
+      totalRuns: (json['totalRuns'] as num?)?.toInt() ?? 0,
+      totalSessions: (json['totalSessions'] as num?)?.toInt() ?? 0,
+      totalDistanceMeters: (json['totalDistanceMeters'] as num?)?.toInt() ?? 0,
+      totalMovingSeconds: (json['totalMovingSeconds'] as num?)?.toInt() ?? 0,
+      totalCalories: (json['totalCalories'] as num?)?.toInt() ?? 0,
+      totalCompletedTasks:
+          (json['totalCompletedTasks'] as num?)?.toInt() ?? 0,
+      activeTaskDaysCount:
+          (json['activeTaskDaysCount'] as num?)?.toInt() ?? 0,
+      joinedGroupsCount: (json['joinedGroupsCount'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -668,6 +712,8 @@ class EvoPaceDashboardModel {
     required this.dayStats,
     required this.monthStats,
     required this.personalRecords,
+    this.latestSession,
+    this.lifetimeStats = const EvoPaceLifetimeStats(),
   });
 
   final String todayLocalDate;
@@ -677,8 +723,11 @@ class EvoPaceDashboardModel {
   final EvoPaceDayStats dayStats;
   final EvoPaceMonthStats monthStats;
   final EvoPaceRecords personalRecords;
+  final RunModel? latestSession;
+  final EvoPaceLifetimeStats lifetimeStats;
 
   factory EvoPaceDashboardModel.fromJson(Map<String, dynamic> json) {
+    final latestRaw = json['latestSession'];
     return EvoPaceDashboardModel(
       todayLocalDate: (json['todayLocalDate'] as String?) ?? '',
       selectedDate: (json['selectedDate'] as String?) ?? '',
@@ -698,6 +747,14 @@ class EvoPaceDashboardModel {
           ? EvoPaceRecords.fromJson(
               json['personalRecords'] as Map<String, dynamic>)
           : const EvoPaceRecords(),
+      latestSession: latestRaw is Map<String, dynamic>
+          ? RunModel.fromJson(latestRaw)
+          : null,
+      lifetimeStats: json['lifetimeStats'] is Map<String, dynamic>
+          ? EvoPaceLifetimeStats.fromJson(
+              json['lifetimeStats'] as Map<String, dynamic>,
+            )
+          : const EvoPaceLifetimeStats(),
     );
   }
 }

@@ -140,7 +140,7 @@ export function validateAndComputeGroqFoodResult(rawJsonText) {
   }
 
   const data = validated.data;
-  if (!data.isFood) {
+  if (!data.isFood || !Array.isArray(data.foodItems) || data.foodItems.length === 0) {
     throw new ValidationError(
       'No recognizable food items were detected in this photograph.',
       [
@@ -303,14 +303,14 @@ export const foodAnalysisService = {
       );
     }
 
-    // 4. Validate response with Zod & compute backend totals
+    // 4. Validate response with Zod & compute backend totals.
+    // Never charge the user's or global daily scan quota if the image
+    // contained no recognizable food or failed validation.
     let result;
     try {
       result = validateAndComputeGroqFoodResult(rawContent);
     } catch (err) {
-      if (err instanceof ServiceUnavailableError) {
-        await releaseBothQuotas();
-      }
+      await releaseBothQuotas();
       throw err;
     }
 

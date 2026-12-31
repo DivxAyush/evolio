@@ -1054,6 +1054,26 @@ class EvoPaceDashboardNotifier extends AsyncNotifier<EvoPaceDashboardModel> {
         ? (daySteps >= cachedTodaySteps ? selectedDate : todayIso)
         : remote.personalRecords.bestDayStepsLocalDate;
 
+    final pendingRunsCount = pending
+        .where((e) => e.activityType == EvoPaceActivityType.run)
+        .length;
+    final pendingDist =
+        pending.fold<int>(0, (s, e) => s + e.distanceMeters);
+    final pendingMov =
+        pending.fold<int>(0, (s, e) => s + e.movingSeconds);
+    final pendingCal =
+        pending.fold<int>(0, (s, e) => s + e.caloriesBurned);
+
+    RunModel? latestSession = remote.latestSession;
+    if (pending.isNotEmpty) {
+      final sortedPending = [...pending]
+        ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+      if (latestSession == null ||
+          sortedPending.first.startedAt.isAfter(latestSession.startedAt)) {
+        latestSession = sortedPending.first;
+      }
+    }
+
     return EvoPaceDashboardModel(
       todayLocalDate: todayIso,
       selectedDate: remote.selectedDate,
@@ -1107,9 +1127,25 @@ class EvoPaceDashboardNotifier extends AsyncNotifier<EvoPaceDashboardModel> {
         bestRunDistanceMeters: bestDist,
         bestRunLocalDate: bestTitle != null ? bestDate : null,
         bestRunTitle: bestTitle,
+        secondBestRunDistanceMeters:
+            remote.personalRecords.secondBestRunDistanceMeters,
+        secondBestRunLocalDate: remote.personalRecords.secondBestRunLocalDate,
         bestDaySteps: bestSteps,
         bestDayStepsLocalDate: bestStepsDate,
         bestPaceSecondsPerKm: remote.personalRecords.bestPaceSecondsPerKm,
+      ),
+      latestSession: latestSession,
+      lifetimeStats: EvoPaceLifetimeStats(
+        totalRuns: remote.lifetimeStats.totalRuns + pendingRunsCount,
+        totalSessions: remote.lifetimeStats.totalSessions + pending.length,
+        totalDistanceMeters:
+            remote.lifetimeStats.totalDistanceMeters + pendingDist,
+        totalMovingSeconds:
+            remote.lifetimeStats.totalMovingSeconds + pendingMov,
+        totalCalories: remote.lifetimeStats.totalCalories + pendingCal,
+        totalCompletedTasks: remote.lifetimeStats.totalCompletedTasks,
+        activeTaskDaysCount: remote.lifetimeStats.activeTaskDaysCount,
+        joinedGroupsCount: remote.lifetimeStats.joinedGroupsCount,
       ),
     );
   }

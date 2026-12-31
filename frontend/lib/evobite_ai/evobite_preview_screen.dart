@@ -348,6 +348,27 @@ class _FoodPreviewScreenState extends ConsumerState<FoodPreviewScreen>
                             ),
                             onPressed: () => context.push('/premium'),
                           ),
+                        ] else ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Icon(
+                                LucideIcons.shieldCheck,
+                                size: 14,
+                                color: colors.success,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Daily scan count was not used — capture a clear food photo to try again.',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(color: colors.secondaryText),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                         const SizedBox(height: 12),
                       ],

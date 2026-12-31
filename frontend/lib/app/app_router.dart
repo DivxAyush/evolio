@@ -11,6 +11,7 @@ import '../evobite_ai/evobite_preview_screen.dart';
 import '../evobite_ai/evobite_provider.dart';
 import '../evobite_ai/evobite_result_screen.dart';
 import '../evobite_ai/evobite_scan_screen.dart';
+import '../evopace/evopace_badges.dart';
 import '../evopace/evopace_calendar_screen.dart';
 import '../evopace/evopace_live_screen.dart';
 import '../evopace/evopace_model.dart';
@@ -206,6 +207,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) =>
             const _BackToHomeGuard(child: StridioCalendarScreen()),
+      ),
+      GoRoute(
+        path: '/run/badges',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) =>
+            const _BackToHomeGuard(child: EvoBadgesScreen()),
       ),
       GoRoute(
         path: '/premium',
