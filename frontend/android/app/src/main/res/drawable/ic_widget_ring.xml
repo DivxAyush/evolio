@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp"
+    android:height="76dp"
+    android:viewportWidth="76"
+    android:viewportHeight="76">
+    <!-- Background ring track -->
+    <path
+        android:strokeColor="#382018"
+        android:strokeWidth="11"
+        android:pathData="M38,10 A28,28 0 1,1 37.9,10" />
+    <!-- Active arc ~58% -->
+    <path
+        android:strokeColor="#FF5E3A"
+        android:strokeWidth="11"
+        android:strokeLineCap="round"
+        android:pathData="M38,10 A28,28 0 1,1 18,57" />
+    <!-- 12 o'clock badge -->
+    <path android:fillColor="#FF5E3A" android:pathData="M38,10m-5.5,0a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0" />
+    <path
+        android:strokeColor="#111114"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M35.5,10H40.5M38.8,8L40.8,10L38.8,12" />
+</vector>

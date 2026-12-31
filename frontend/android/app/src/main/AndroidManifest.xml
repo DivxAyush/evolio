@@ -88,7 +88,7 @@
             android:foregroundServiceType="location"
             android:stopWithTask="false" />
 
-        <!-- Android Home Screen Widget: Remaining Tasks -->
+        <!-- Android Home Screen Widgets -->
         <receiver
             android:name=".RemainingTasksWidgetProvider"
             android:exported="true"
@@ -99,6 +99,78 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/evolio_tasks_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".StreakMascotWideWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_streak_wide_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/evolio_widget_streak_wide_info" />
+        </receiver>
+
+        <receiver
+            android:name=".StreakMascotMiniWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_streak_mini_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/evolio_widget_streak_mini_info" />
+        </receiver>
+
+        <receiver
+            android:name=".EnergyStepsRingWideWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ring_wide_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/evolio_widget_ring_wide_info" />
+        </receiver>
+
+        <receiver
+            android:name=".QuickActionsGridWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_grid_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/evolio_widget_quick_grid_info" />
+        </receiver>
+
+        <receiver
+            android:name=".EnergyRingMiniWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ring_mini_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/evolio_widget_ring_mini_info" />
+        </receiver>
+
+        <receiver
+            android:name=".QuickRunMiniWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_run_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/evolio_widget_quick_run_info" />
         </receiver>
 
         <service

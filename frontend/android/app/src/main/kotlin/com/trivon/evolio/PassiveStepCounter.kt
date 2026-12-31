@@ -367,6 +367,9 @@ class StepRolloverReceiver : BroadcastReceiver() {
             val pending = goAsync()
             PassiveStepCounter.flushAndRead(context) { _, _ ->
                 try {
+                    RemainingTasksWidgetProvider.updateAllWidgets(context)
+                } catch (_: Exception) {}
+                try {
                     pending.finish()
                 } catch (_: Exception) {}
             }
@@ -378,6 +381,9 @@ class StepRolloverReceiver : BroadcastReceiver() {
         ) {
             val pending = goAsync()
             PassiveStepCounter.flushAndRead(context) { _, _ ->
+                try {
+                    RemainingTasksWidgetProvider.updateAllWidgets(context)
+                } catch (_: Exception) {}
                 try {
                     pending.finish()
                 } catch (_: Exception) {}

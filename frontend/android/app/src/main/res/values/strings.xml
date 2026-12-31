@@ -1,5 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_widget_cd">Evolio Home Widget</string>
     <string name="widget_tasks_label">Remaining Tasks</string>
     <string name="widget_tasks_description">View today\'s remaining Evolio tasks right on your home screen.</string>
+
+    <string name="widget_streak_wide_label">Mascot Streak (4x2)</string>
+    <string name="widget_streak_wide_desc">Keep your streak lit with expressive Evolio mascot mood and 5-day progress.</string>
+
+    <string name="widget_streak_mini_label">Mascot Face (2x2)</string>
+    <string name="widget_streak_mini_desc">Expressive mascot face showing your live daily streak status.</string>
+
+    <string name="widget_ring_wide_label">Energy &amp; Steps Ring (4x2)</string>
+    <string name="widget_ring_wide_desc">Live calorie progress ring alongside today\'s steps and distance.</string>
+
+    <string name="widget_quick_grid_label">Quick Actions (4x2)</string>
+    <string name="widget_quick_grid_desc">One-tap shortcuts to Start Run, Scan Meal, Tasks &amp; Nutrition.</string>
+
+    <string name="widget_ring_mini_label">Energy Ring (2x2)</string>
+    <string name="widget_ring_mini_desc">Compact daily calorie ring on your home screen.</string>
+
+    <string name="widget_quick_run_label">Quick Start Run (2x2)</string>
+    <string name="widget_quick_run_desc">Launch an EvoPace GPS run directly from your home screen.</string>
 </resources>

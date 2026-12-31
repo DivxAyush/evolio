@@ -37,6 +37,7 @@ class RemainingTasksWidgetProvider : AppWidgetProvider() {
         }
 
         fun updateAllWidgets(context: Context) {
+            EvolioWidgetRegistry.refreshAll(context)
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, RemainingTasksWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)

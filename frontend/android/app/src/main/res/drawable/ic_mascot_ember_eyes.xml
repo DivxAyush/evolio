@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="110dp"
+    android:height="56dp"
+    android:viewportWidth="110"
+    android:viewportHeight="56">
+    <!-- Left glowing ember eye -->
+    <path android:fillColor="#F97316" android:pathData="M28,34m-17,0a17,11 0 1,0 34,0a17,11 0 1,0 -34,0" />
+    <path android:fillColor="#FDE047" android:pathData="M28,34m-10,0a10,6 0 1,0 20,0a10,6 0 1,0 -20,0" />
+    <!-- Right glowing ember eye -->
+    <path android:fillColor="#F97316" android:pathData="M82,34m-17,0a17,11 0 1,0 34,0a17,11 0 1,0 -34,0" />
+    <path android:fillColor="#FDE047" android:pathData="M82,34m-10,0a10,6 0 1,0 20,0a10,6 0 1,0 -10,0" />
+    <!-- Dark furrowed brows -->
+    <path android:strokeColor="#1D0B05" android:strokeWidth="12" android:strokeLineCap="round" android:pathData="M8,17L45,25M102,17L65,25" />
+</vector>

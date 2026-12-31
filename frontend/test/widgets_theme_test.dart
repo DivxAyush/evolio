@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -10,7 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:evolio/core/network/dio_client.dart';
 import 'package:evolio/core/notifications/local_notification_service.dart';
 import 'package:evolio/core/services/connectivity_service.dart';
+import 'package:evolio/core/services/home_widget_service.dart';
 import 'package:evolio/core/services/launch_navigation_service.dart';
+import 'package:evolio/shared/models/daily_model.dart';
 import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/storage/secure_storage_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
@@ -1864,5 +1867,96 @@ void main() {
     expect(find.text('10 / 10'), findsOneWidget);
     expect(find.text('First Stride'), findsOneWidget);
     expect(find.text('5K Finisher'), findsOneWidget);
+  });
+
+  test('HomeWidgetService.buildPayloadJson includes streakDays, 5-day strip, calories, steps & distance', () {
+    final view = DailyViewModel.fromJson({
+      'localDate': '2026-12-31',
+      'isToday': true,
+      'weeklyStrip': [
+        {
+          'localDate': '2026-12-27',
+          'weekdayShort': 'Sun',
+          'dayNumber': 27,
+          'status': 'ACHIEVED',
+          'isToday': false,
+          'isFuture': false,
+        },
+        {
+          'localDate': '2026-12-28',
+          'weekdayShort': 'Mon',
+          'dayNumber': 28,
+          'status': 'ACHIEVED',
+          'isToday': false,
+          'isFuture': false,
+        },
+        {
+          'localDate': '2026-12-29',
+          'weekdayShort': 'Tue',
+          'dayNumber': 29,
+          'status': 'ACHIEVED',
+          'isToday': false,
+          'isFuture': false,
+        },
+        {
+          'localDate': '2026-12-30',
+          'weekdayShort': 'Wed',
+          'dayNumber': 30,
+          'status': 'ACHIEVED',
+          'isToday': false,
+          'isFuture': false,
+        },
+        {
+          'localDate': '2026-12-31',
+          'weekdayShort': 'Thu',
+          'dayNumber': 31,
+          'status': 'NEUTRAL',
+          'isToday': true,
+          'isFuture': false,
+        },
+      ],
+      'progress': {
+        'totalTasks': 2,
+        'completedTasks': 1,
+        'remainingTasks': 1,
+        'completionPercentage': 50,
+        'foodTotal': 1,
+        'foodCompleted': 1,
+        'habitTotal': 1,
+        'habitCompleted': 0,
+      },
+      'nutritionSummary': {
+        'configured': true,
+        'calories': 480,
+        'proteinGrams': 32,
+        'targetCalories': 2200,
+        'targetProteinGrams': 135,
+      },
+      'runSummary': {
+        'hasData': true,
+        'todayDistanceMeters': 4700,
+        'todaySteps': 6482,
+      },
+      'tasks': [
+        {
+          'taskId': 't1',
+          'planId': 'p1',
+          'name': 'Drink Water',
+          'tag': 'Health',
+          'category': 'DAILY_HABIT',
+          'isCompleted': false,
+        },
+      ],
+    });
+
+    final decoded =
+        jsonDecode(HomeWidgetService.buildPayloadJson(view)) as Map<String, dynamic>;
+    expect(decoded['streakDays'], 4);
+    expect((decoded['weekDays'] as List).length, 5);
+    expect(decoded['calories'], 480);
+    expect(decoded['targetCalories'], 2200);
+    expect(decoded['todaySteps'], 6482);
+    expect(decoded['todayDistanceMeters'], 4700);
+    expect(decoded['remainingCount'], 1);
   });
 }
