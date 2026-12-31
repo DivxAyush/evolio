@@ -10,7 +10,6 @@ import '../shared/widgets/app_bottom_sheet.dart';
 import '../shared/widgets/app_buttons.dart';
 import '../shared/widgets/app_header.dart';
 import '../shared/widgets/evo_brand_marks.dart';
-import '../shared/widgets/evolio_permission_prompt.dart';
 import '../shared/widgets/evolio_toast.dart';
 import '../shared/widgets/state_widgets.dart';
 import 'evopace_chart.dart';
@@ -55,25 +54,17 @@ class _StridioScreenState extends ConsumerState<StridioScreen> {
       final native = ref.read(stridioNativeServiceProvider);
       var perm = await native.checkPermissions();
       if (!perm.foregroundGranted || !perm.backgroundGranted) {
-        if (!mounted) return;
-        final shouldRequest = await EvolioPermissionPrompt.show(
-          context,
-          kind: EvolioPermissionKind.location,
-        );
-        if (!shouldRequest) return;
         perm = await native.requestPermissions();
       }
       if (!mounted) return;
 
       if (!perm.foregroundGranted) {
-        final openSettings = await EvolioPermissionPrompt.show(
+        EvolioToast.error(
           context,
-          kind: EvolioPermissionKind.location,
-          openSettingsMode: true,
+          'Location permission is required to track runs.',
+          actionLabel: 'Settings',
+          onAction: native.openAppSettings,
         );
-        if (openSettings) {
-          await native.openAppSettings();
-        }
         return;
       }
 

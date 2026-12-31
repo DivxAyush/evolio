@@ -11,7 +11,6 @@ import '../shared/providers/auth_provider.dart';
 import '../shared/widgets/app_buttons.dart';
 import '../shared/widgets/app_header.dart';
 import '../shared/widgets/evo_brand_marks.dart';
-import '../shared/widgets/evolio_permission_prompt.dart';
 import '../shared/widgets/evolio_toast.dart';
 import 'evobite_limit_paywall.dart';
 import 'evobite_provider.dart';
@@ -76,32 +75,16 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     });
 
     final cameraGranted = await NativePlatformService.checkCameraPermission();
-    if (!cameraGranted && mounted) {
-      final shouldProceed = await EvolioPermissionPrompt.show(
-        context,
-        kind: EvolioPermissionKind.camera,
-        openSettingsMode: wasDenied,
-      );
+    if (!cameraGranted && wasDenied) {
       if (!mounted) return;
-      if (!shouldProceed) {
-        setState(() {
-          _initializing = false;
-          _permissionDenied = true;
-          _error =
-              'Camera permission is required to scan meals directly. You can still upload a photograph from your gallery.';
-        });
-        return;
-      }
-      if (wasDenied) {
-        setState(() {
-          _initializing = false;
-          _permissionDenied = true;
-          _error =
-              'Camera permission is required to scan meals directly. You can still upload a photograph from your gallery.';
-        });
-        await NativePlatformService.openAppSettings();
-        return;
-      }
+      setState(() {
+        _initializing = false;
+        _permissionDenied = true;
+        _error =
+            'Camera permission is required to scan meals directly. You can still upload a photograph from your gallery.';
+      });
+      await NativePlatformService.openAppSettings();
+      return;
     }
 
     try {

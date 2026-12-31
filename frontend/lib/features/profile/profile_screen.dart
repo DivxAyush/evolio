@@ -468,12 +468,6 @@ class ProfileScreen extends ConsumerWidget {
                   trailingText: notificationSummary,
                   onTap: () => context.push('/profile/notifications'),
                 ),
-                SettingsRow(
-                  icon: LucideIcons.footprints,
-                  title: 'EvoPace',
-                  subtitle: 'Monthly running calendar & route history',
-                  onTap: () => context.push('/run/calendar'),
-                ),
               ],
             ),
             const SizedBox(height: 20),

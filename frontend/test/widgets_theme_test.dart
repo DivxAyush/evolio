@@ -24,7 +24,6 @@ import 'package:evolio/shared/providers/pro_unlock_provider.dart';
 import 'package:evolio/shared/widgets/achievement_widgets.dart';
 import 'package:evolio/shared/widgets/pro_expiry_reminder_sheet.dart';
 import 'package:evolio/shared/widgets/evolio_logo.dart';
-import 'package:evolio/shared/widgets/evolio_permission_prompt.dart';
 import 'package:evolio/shared/widgets/evolio_toast.dart';
 import 'package:evolio/shared/widgets/floating_tab_bar.dart';
 import 'package:evolio/shared/widgets/pro_upgrade_gate.dart';
@@ -561,66 +560,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(actionTapped, isTrue);
     expect(find.text('Turn on GPS'), findsNothing);
-  });
-
-  testWidgets(
-      'EvolioPermissionPrompt displays compact animated prompt for allow, dismiss, and settings modes',
-      (tester) async {
-    bool? lastResult;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.darkTheme,
-        home: Scaffold(
-          body: Builder(
-            builder: (ctx) => Column(
-              children: [
-                ElevatedButton(
-                  onPressed: () async {
-                    lastResult = await EvolioPermissionPrompt.show(
-                      ctx,
-                      kind: EvolioPermissionKind.notifications,
-                    );
-                  },
-                  child: const Text('Ask Notif'),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    lastResult = await EvolioPermissionPrompt.show(
-                      ctx,
-                      kind: EvolioPermissionKind.location,
-                      openSettingsMode: true,
-                    );
-                  },
-                  child: const Text('Ask Settings'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('Ask Notif'));
-    await tester.pumpAndSettle();
-    expect(find.text('Never miss a routine.'), findsOneWidget);
-    expect(find.text('Allow'), findsOneWidget);
-    expect(find.text('Not now'), findsOneWidget);
-
-    await tester.tap(find.text('Allow'));
-    await tester.pumpAndSettle();
-    expect(lastResult, isTrue);
-    expect(find.text('Never miss a routine.'), findsNothing);
-
-    await tester.tap(find.text('Ask Settings'));
-    await tester.pumpAndSettle();
-    expect(find.text('Location access required'), findsOneWidget);
-    expect(find.text('Open Settings'), findsOneWidget);
-
-    await tester.tap(find.text('Not now'));
-    await tester.pumpAndSettle();
-    expect(lastResult, isFalse);
-    expect(find.text('Location access required'), findsNothing);
   });
 
   testWidgets(

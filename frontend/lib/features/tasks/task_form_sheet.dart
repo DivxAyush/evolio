@@ -12,7 +12,6 @@ import '../../shared/providers/plans_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_text_fields.dart';
-import '../../shared/widgets/evolio_permission_prompt.dart';
 import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/reminder_widgets.dart';
 import '../../shared/widgets/selectors.dart';
@@ -173,12 +172,6 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
   Future<bool> _ensureReminderPermission() async {
     final svc = ref.read(localNotificationServiceProvider);
     if (await svc.arePermissionsEnabled()) return true;
-    if (!mounted) return false;
-    final shouldRequest = await EvolioPermissionPrompt.show(
-      context,
-      kind: EvolioPermissionKind.notifications,
-    );
-    if (!shouldRequest || !mounted) return false;
     return svc.requestPermissions();
   }
 

@@ -21,7 +21,6 @@ import '../../shared/providers/plans_provider.dart';
 import '../../shared/providers/pro_unlock_provider.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_buttons.dart';
-import '../../shared/widgets/evolio_permission_prompt.dart';
 import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/app_media.dart';
 import '../../shared/widgets/pro_upgrade_gate.dart';
@@ -73,15 +72,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final enabled = await svc.arePermissionsEnabled();
     if (enabled || !mounted) return;
     if (localPrefs.isPermissionPromptDismissed('notifications_auto')) return;
-    final shouldRequest = await EvolioPermissionPrompt.show(
-      context,
-      kind: EvolioPermissionKind.notifications,
-    );
-    if (!mounted) return;
-    if (!shouldRequest) {
-      await localPrefs.setPermissionPromptDismissed('notifications_auto', true);
-      return;
-    }
+    await localPrefs.setPermissionPromptDismissed('notifications_auto', true);
     final granted = await svc.requestPermissions();
     if (granted && mounted) {
       ref.invalidate(todayTasksProvider);

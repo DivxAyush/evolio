@@ -12,7 +12,6 @@ import '../../shared/providers/core_providers.dart';
 import '../../shared/providers/daily_provider.dart';
 import '../../shared/widgets/app_buttons.dart';
 import '../../shared/widgets/app_header.dart';
-import '../../shared/widgets/evolio_permission_prompt.dart';
 import '../../shared/widgets/evolio_toast.dart';
 import '../../shared/widgets/reminder_widgets.dart';
 import '../../shared/widgets/settings_widgets.dart';
@@ -51,52 +50,20 @@ class _NotificationSettingsScreenState
 
   Future<void> _requestPermission() async {
     final svc = ref.read(localNotificationServiceProvider);
-    final wasNotifGranted = await svc.arePermissionsEnabled();
-    if (!wasNotifGranted) {
-      if (!mounted) return;
-      final shouldRequest = await EvolioPermissionPrompt.show(
-        context,
-        kind: EvolioPermissionKind.notifications,
-      );
-      if (!shouldRequest || !mounted) return;
-      final granted = await svc.requestPermissions();
-      final exact = await svc.canScheduleExactAlarms();
-      if (!mounted) return;
-      setState(() {
-        _osPermissionGranted = granted;
-        _exactAlarmsAllowed = exact;
-      });
-      if (!granted) {
-        final openSettings = await EvolioPermissionPrompt.show(
-          context,
-          kind: EvolioPermissionKind.notifications,
-          openSettingsMode: true,
-        );
-        if (openSettings) {
-          await NativePlatformService.openAppSettings();
-        }
-      }
-      return;
-    }
-
-    final wasExactGranted = await svc.canScheduleExactAlarms();
-    if (!wasExactGranted) {
-      if (!mounted) return;
-      final shouldEnable = await EvolioPermissionPrompt.show(
-        context,
-        kind: EvolioPermissionKind.exactAlarm,
-      );
-      if (!shouldEnable || !mounted) return;
-      await svc.requestPermissions();
-    }
-
-    final granted = await svc.arePermissionsEnabled();
+    final granted = await svc.requestPermissions();
     final exact = await svc.canScheduleExactAlarms();
-    if (mounted) {
-      setState(() {
-        _osPermissionGranted = granted;
-        _exactAlarmsAllowed = exact;
-      });
+    if (!mounted) return;
+    setState(() {
+      _osPermissionGranted = granted;
+      _exactAlarmsAllowed = exact;
+    });
+    if (!granted) {
+      EvolioToast.error(
+        context,
+        'Enable notifications in Settings for reminders.',
+        actionLabel: 'Settings',
+        onAction: NativePlatformService.openAppSettings,
+      );
     }
   }
 
