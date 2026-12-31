@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:evolio/core/network/dio_client.dart';
 import 'package:evolio/core/notifications/local_notification_service.dart';
@@ -13,8 +14,10 @@ import 'package:evolio/core/services/launch_navigation_service.dart';
 import 'package:evolio/core/storage/local_preferences_service.dart';
 import 'package:evolio/core/storage/secure_storage_service.dart';
 import 'package:evolio/core/theme/app_theme.dart';
+import 'package:evolio/features/home/home_screen.dart';
 import 'package:evolio/shared/providers/daily_provider.dart';
 import 'package:evolio/shared/widgets/state_widgets.dart';
+import 'package:evolio/shared/widgets/task_card.dart';
 import 'package:evolio/core/theme/evolio_colors.dart';
 import 'package:evolio/features/premium/membership_screen.dart';
 import 'package:evolio/features/profile/body_profile_sheet.dart';
@@ -66,6 +69,7 @@ class _FakeSlowDioClient extends DioClient {
   Completer<void>? releaseFirstPut;
   Completer<void>? firstPatchStarted;
   Completer<void>? releaseFirstPatch;
+  bool foodMode = false;
 
   @override
   Future<Map<String, dynamic>> put(
@@ -138,24 +142,88 @@ class _FakeSlowDioClient extends DioClient {
           'completedTasks': 0,
           'remainingTasks': 1,
           'completionPercentage': 0,
-          'foodTotal': 0,
+          'foodTotal': foodMode ? 1 : 0,
           'foodCompleted': 0,
-          'habitTotal': 1,
+          'habitTotal': foodMode ? 0 : 1,
           'habitCompleted': 0,
         },
-        'tasks': [
-          {
-            'taskId': 'task-1',
-            'planId': 'plan-1',
-            'name': 'Drink Water',
-            'tag': 'Health',
-            'description': '',
-            'category': 'DAILY_HABIT',
-            'reminderEnabled': false,
-            'isCompleted': false,
+        if (foodMode)
+          'nutritionSummary': {
+            'configured': true,
+            'calories': 0,
+            'proteinGrams': 0,
+            'targetCalories': 2200,
+            'targetProteinGrams': 130,
+            'fitnessGoal': 'WEIGHT_GAIN',
           },
+        'tasks': [
+          foodMode
+              ? {
+                  'taskId': 'food-task-1',
+                  'planId': 'plan-1',
+                  'name': 'Oats & Eggs',
+                  'tag': 'Breakfast',
+                  'description': 'Morning protein meal',
+                  'category': 'FOOD',
+                  'nutrition': {
+                    'calories': 420,
+                    'proteinGrams': 28,
+                    'carbsGrams': 40,
+                    'fatGrams': 12,
+                  },
+                  'reminderEnabled': false,
+                  'isCompleted': false,
+                }
+              : {
+                  'taskId': 'task-1',
+                  'planId': 'plan-1',
+                  'name': 'Drink Water',
+                  'tag': 'Health',
+                  'description': '',
+                  'category': 'DAILY_HABIT',
+                  'reminderEnabled': false,
+                  'isCompleted': false,
+                },
         ],
         'availablePlans': const [],
+      };
+    }
+    if (path == '/tasks') {
+      return {'tasks': const []};
+    }
+    if (path == '/runs/summary') {
+      return {
+        'todayRunsCount': 0,
+        'todayDistanceMeters': 0,
+        'todayDurationSeconds': 0,
+        'todayCalories': 0,
+        'todaySteps': 0,
+        'monthRunsCount': 0,
+        'monthDistanceMeters': 0,
+        'monthDurationSeconds': 0,
+        'totalRunsCount': 0,
+        'totalDistanceMeters': 0,
+      };
+    }
+    if (path == '/nutrition/today') {
+      return {
+        'localDate': '',
+        'todayLocalDate': '',
+        'isToday': true,
+        'targets': {},
+        'totals': {},
+        'taskTotals': {},
+        'taskItems': const [],
+        'extraTotals': {},
+        'extraItems': const [],
+      };
+    }
+    if (path == '/nutrition/calendar') {
+      final now = DateTime.now();
+      return {
+        'year': now.year,
+        'month': now.month,
+        'days': const [],
       };
     }
     return {};
@@ -1560,5 +1628,71 @@ void main() {
     unlock = container.read(proUnlockProvider);
     expect(unlock.isProActive, isTrue);
     expect(unlock.pendingWelcome, isTrue);
+  });
+
+  testWidgets('HomeScreen food task checkbox toggles ON and immediately OFF without waiting for slow API', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final fakeDio = _FakeSlowDioClient()
+      ..foodMode = true
+      ..firstPutStarted = Completer<void>()
+      ..releaseFirstPut = Completer<void>();
+
+    const user = UserModel(
+      id: 'u-food-1',
+      fullName: 'Ayush',
+      email: 'ayush@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: true,
+      role: 'USER',
+    );
+    final authNotifier = _TestAuthNotifier(
+      const AuthState(status: AuthStatus.authenticated, user: user),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          dioClientProvider.overrideWithValue(fakeDio),
+          authProvider.overrideWith(() => authNotifier),
+          localNotificationServiceProvider
+              .overrideWithValue(_NoopNotificationService()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Oats & Eggs'), findsOneWidget);
+    expect(find.textContaining('0/2200 kcal'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.check), findsNothing);
+
+    // Tap 1: check food task -> optimistic checked & 420 kcal immediately while PUT #1 hangs
+    await tester.tap(find.byType(TaskCheckbox));
+    await tester.pump();
+    await fakeDio.firstPutStarted!.future;
+    await tester.pump(const Duration(milliseconds: 220));
+
+    expect(find.byIcon(LucideIcons.check), findsOneWidget);
+    expect(find.textContaining('420/2200 kcal'), findsOneWidget);
+
+    // Tap 2 immediately while PUT #1 is STILL blocked -> unchecks right away
+    await tester.tap(find.byType(TaskCheckbox));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+
+    expect(find.byIcon(LucideIcons.check), findsNothing);
+    expect(find.textContaining('0/2200 kcal'), findsOneWidget);
+
+    // Unblock PUT #1 and let sequential PUT #2 finish
+    fakeDio.releaseFirstPut!.complete();
+    await tester.pumpAndSettle();
+
+    expect(fakeDio.completionPayloads, [true, false]);
+    expect(find.byIcon(LucideIcons.check), findsNothing);
   });
 }

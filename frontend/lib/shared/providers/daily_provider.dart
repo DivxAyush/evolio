@@ -17,6 +17,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
   final Map<String, bool> _desiredTaskStates = {};
   final Map<String, bool> _lastConfirmedTaskStates = {};
   final Map<String, Future<void>> _taskSyncLoops = {};
+  int _toggleRevision = 0;
   String? _lastSyncedSignature;
 
   @override
@@ -103,7 +104,11 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
       ref.read(dailySyncingProvider.notifier).state = true;
     });
     try {
+      final revBefore = _toggleRevision;
       final fresh = await _fetchAndPersist(auth.user?.id);
+      if (revBefore != _toggleRevision) {
+        return;
+      }
       if (_desiredTaskStates.isNotEmpty) {
         var merged = fresh;
         for (final entry in _desiredTaskStates.entries) {
@@ -273,6 +278,7 @@ class TodayTasksNotifier extends AsyncNotifier<DailyViewModel> {
     if (targetTask == null) return;
 
     _lastConfirmedTaskStates.putIfAbsent(taskId, () => targetTask.isCompleted);
+    _toggleRevision++;
     _desiredTaskStates[taskId] = isCompleted;
     _applyOptimisticTaskCompletion(taskId, isCompleted);
 
