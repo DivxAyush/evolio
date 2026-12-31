@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:evolio/core/services/connectivity_service.dart';
 import 'package:evolio/core/services/launch_navigation_service.dart';
@@ -718,5 +719,90 @@ void main() {
     expect(find.text('Evo Pass ends in 3 days'), findsOneWidget);
     expect(find.text('Renew Evo Pass'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
+  });
+
+  testWidgets('ShellRoute BackButtonListener returns non-home tabs to /home before exiting',
+      (tester) async {
+    var activePage = 0;
+    final router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        ShellRoute(
+          builder: (context, state, child) {
+            return StatefulBuilder(
+              builder: (ctx, setState) {
+                return BackButtonListener(
+                  onBackButtonPressed: () async {
+                    final route = ModalRoute.of(ctx);
+                    if (route != null && !route.isCurrent) return false;
+                    if (activePage != 0) {
+                      setState(() => activePage = 0);
+                      context.go('/home');
+                      return true;
+                    }
+                    return false;
+                  },
+                  child: PopScope(
+                    canPop: activePage == 0,
+                    onPopInvokedWithResult: (didPop, _) {
+                      if (!didPop && activePage != 0) {
+                        setState(() => activePage = 0);
+                        context.go('/home');
+                      }
+                    },
+                    child: Scaffold(
+                      body: Column(
+                        children: [
+                          Text('Page $activePage (${state.matchedLocation})'),
+                          ElevatedButton(
+                            onPressed: () {
+                              setState(() => activePage = 2);
+                              context.go('/nutrition');
+                            },
+                            child: const Text('Go Nutrition'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () {
+                              setState(() => activePage = 3);
+                              context.go('/profile');
+                            },
+                            child: const Text('Go Settings'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+          routes: [
+            GoRoute(path: '/home', builder: (_, __) => const SizedBox()),
+            GoRoute(path: '/nutrition', builder: (_, __) => const SizedBox()),
+            GoRoute(path: '/profile', builder: (_, __) => const SizedBox()),
+          ],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 0 (/home)'), findsOneWidget);
+
+    await tester.tap(find.text('Go Nutrition'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 2 (/nutrition)'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Page 0 (/home)'), findsOneWidget);
+
+    await tester.tap(find.text('Go Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 3 (/profile)'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Page 0 (/home)'), findsOneWidget);
   });
 }

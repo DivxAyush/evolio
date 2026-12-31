@@ -417,51 +417,68 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
       if (proUnlock.hasDot(ProFeatureDot.nutritionDashboard)) 3,
     };
 
-    return PopScope(
-      canPop: !_showTour && _pageIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) {
+          return false;
+        }
         if (_showTour) {
-          _dismissTour();
-          return;
+          unawaited(_dismissTour());
+          return true;
         }
         if (_pageIndex != 0) {
-          _animateToPage(0);
+          unawaited(_animateToPage(0));
+          return true;
         }
+        return false;
       },
-      child: Stack(
-        children: [
-          Scaffold(
-            extendBody: true,
-            body: PageView(
-              controller: _pageController,
-              physics: _showTour ? const NeverScrollableScrollPhysics() : null,
-              onPageChanged: _onPageChanged,
-              children: const [
-                _KeepAlivePage(child: HomeScreen()),
-                _KeepAlivePage(child: TasksScreen()),
-                _KeepAlivePage(child: NutritionScreen()),
-                _KeepAlivePage(child: ProfileScreen()),
-              ],
+      child: PopScope(
+        canPop: !_showTour && _pageIndex == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (_showTour) {
+            _dismissTour();
+            return;
+          }
+          if (_pageIndex != 0) {
+            _animateToPage(0);
+          }
+        },
+        child: Stack(
+          children: [
+            Scaffold(
+              extendBody: true,
+              body: PageView(
+                controller: _pageController,
+                physics: _showTour ? const NeverScrollableScrollPhysics() : null,
+                onPageChanged: _onPageChanged,
+                children: const [
+                  _KeepAlivePage(child: HomeScreen()),
+                  _KeepAlivePage(child: TasksScreen()),
+                  _KeepAlivePage(child: NutritionScreen()),
+                  _KeepAlivePage(child: ProfileScreen()),
+                ],
+              ),
+              bottomNavigationBar: FloatingTabBar(
+                currentIndex: _showTour
+                    ? AppTourOverlay.steps[_tourStep].tabIndex
+                    : _visualTabIndex,
+                tabKeys: _tabKeys,
+                badgedIndices: badgedTabs,
+                onSelect: _onSelectTab,
+              ),
             ),
-            bottomNavigationBar: FloatingTabBar(
-              currentIndex: _showTour
-                  ? AppTourOverlay.steps[_tourStep].tabIndex
-                  : _visualTabIndex,
-              tabKeys: _tabKeys,
-              badgedIndices: badgedTabs,
-              onSelect: _onSelectTab,
-            ),
-          ),
-          if (_showTour)
-            AppTourOverlay(
-              stepIndex: _tourStep,
-              tabKeys: _tabKeys,
-              onStepSelected: _goToTourStep,
-              onSkip: _dismissTour,
-              onFinish: _dismissTour,
-            ),
-        ],
+            if (_showTour)
+              AppTourOverlay(
+                stepIndex: _tourStep,
+                tabKeys: _tabKeys,
+                onStepSelected: _goToTourStep,
+                onSkip: _dismissTour,
+                onFinish: _dismissTour,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -474,14 +491,27 @@ class _BackToHomeGuard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: context.canPop(),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
-          context.go('/home');
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) {
+          return false;
         }
+        if (!context.canPop()) {
+          context.go('/home');
+          return true;
+        }
+        return false;
       },
-      child: child,
+      child: PopScope(
+        canPop: context.canPop(),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            context.go('/home');
+          }
+        },
+        child: child,
+      ),
     );
   }
 }
