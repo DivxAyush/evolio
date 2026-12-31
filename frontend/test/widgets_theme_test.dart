@@ -517,7 +517,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Everything,\nno limits.'), findsOneWidget);
-    expect(find.text('Start Evo Pass for ₹299'), findsOneWidget);
+    expect(find.text('Start Evo Pass for ₹299 / Yearly'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Terms of Use'),
@@ -529,14 +529,16 @@ void main() {
     expect(find.text('20 AI scans every day'), findsOneWidget);
     expect(find.text('Save 30%+'), findsOneWidget);
     expect(find.text('₹299'), findsOneWidget);
+    expect(find.text('/ Yearly'), findsOneWidget);
     expect(find.text('₹39'), findsOneWidget);
+    expect(find.text('/ Monthly'), findsOneWidget);
     expect(find.text('Terms of Use'), findsOneWidget);
     expect(find.text('Privacy Policy'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Monthly'));
     await tester.tap(find.text('Monthly'));
     await tester.pump(const Duration(milliseconds: 220));
-    expect(find.text('Start Evo Pass for ₹39'), findsOneWidget);
+    expect(find.text('Start Evo Pass for ₹39 / Monthly'), findsOneWidget);
   });
 
   test('StridioFormat & RunSummaryModel parse and format metrics accurately', () {

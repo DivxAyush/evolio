@@ -321,8 +321,9 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                                             badgeText: config.effectiveSavingsLabel,
                                             priceText:
                                                 '₹${config.yearlyAmountInr}',
+                                            periodText: '/ Yearly',
                                             subtitle:
-                                                '₹$monthlyEquiv/mo eq. · ${config.yearlyDurationDays}d',
+                                                '₹$monthlyEquiv/mo eq. · ${config.yearlyDurationDays} days',
                                             selected: isYearly,
                                             onTap: () => setState(
                                               () => _selectedPlanId = 'YEARLY',
@@ -334,6 +335,7 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                                           child: _PlanOptionCard(
                                             title: 'Monthly',
                                             priceText: '₹${config.amountInr}',
+                                            periodText: '/ Monthly',
                                             subtitle:
                                                 '${config.durationDays} days · Manual UPI',
                                             selected: !isYearly,
@@ -501,8 +503,8 @@ class _MembershipScreenState extends ConsumerState<MembershipScreen> {
                                 isPending
                                     ? 'Verification Pending...'
                                     : isProActive
-                                        ? 'Extend Evo Pass for ₹$selectedAmount'
-                                        : 'Start Evo Pass for ₹$selectedAmount',
+                                        ? 'Extend Evo Pass for ₹$selectedAmount / ${isYearly ? 'Yearly' : 'Monthly'}'
+                                        : 'Start Evo Pass for ₹$selectedAmount / ${isYearly ? 'Yearly' : 'Monthly'}',
                               ),
                             ),
                           ),
@@ -1110,6 +1112,7 @@ class _PlanOptionCard extends StatelessWidget {
   const _PlanOptionCard({
     required this.title,
     required this.priceText,
+    required this.periodText,
     required this.subtitle,
     required this.selected,
     required this.onTap,
@@ -1119,6 +1122,7 @@ class _PlanOptionCard extends StatelessWidget {
   final String title;
   final String? badgeText;
   final String priceText;
+  final String periodText;
   final String subtitle;
   final bool selected;
   final VoidCallback onTap;
@@ -1185,14 +1189,32 @@ class _PlanOptionCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              priceText,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 25,
-                    letterSpacing: -0.5,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  priceText,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 24,
+                        letterSpacing: -0.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    periodText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: colors.secondaryText,
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
+                ),
+              ],
             ),
             const SizedBox(height: 4),
             Text(
