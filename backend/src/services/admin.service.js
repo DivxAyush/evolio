@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { AdminEvent } from '../models/AdminEvent.js';
 import { AiUsage } from '../models/AiUsage.js';
 import { DailyTask } from '../models/DailyTask.js';
 import { FoodLog } from '../models/FoodLog.js';
@@ -54,16 +55,38 @@ export const adminService = {
   async getDashboard() {
     const now = new Date();
     const userFilter = { role: { $ne: 'ADMIN' } };
+    const monthNames = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    // Compute last 6 months keys in IST (Asia/Kolkata) cleanly without external lib churn.
+    const istNow = new Date(now.getTime() + 330 * 60 * 1000);
+    const curYear = istNow.getUTCFullYear();
+    const curMonth = istNow.getUTCMonth(); // 0-indexed
+    const recentMonths = [];
+    for (let i = 5; i >= 0; i--) {
+      const dt = new Date(Date.UTC(curYear, curMonth - i, 1));
+      const y = dt.getUTCFullYear();
+      const m = dt.getUTCMonth();
+      recentMonths.push({
+        month: `${y}-${String(m + 1).padStart(2, '0')}`,
+        label: `${monthNames[m]} ${y}`,
+      });
+    }
+    const currentMonthKey = recentMonths[recentMonths.length - 1].month;
+    const prevMonthKey = recentMonths[recentMonths.length - 2].month;
 
     const [
       totalUsers,
       proUsers,
       pendingPayments,
       approvedStats,
+      monthlyAgg,
       openMessages,
       unreadPayments,
       unreadMessages,
       unreadSignups,
+      unreadDeleted,
       recentPending,
       recentSupport,
     ] = await Promise.all([
@@ -83,10 +106,27 @@ export const adminService = {
           },
         },
       ]),
+      PaymentRequest.aggregate([
+        { $match: { status: 'APPROVED' } },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: '%Y-%m',
+                date: { $ifNull: ['$reviewedAt', '$createdAt'] },
+                timezone: 'Asia/Kolkata',
+              },
+            },
+            incomeInr: { $sum: '$amountInr' },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
       SupportMessage.countDocuments({ status: 'OPEN' }),
       PaymentRequest.countDocuments({ adminRead: false }),
       SupportMessage.countDocuments({ adminRead: false }),
       User.countDocuments({ ...userFilter, adminSignupRead: false }),
+      AdminEvent.countDocuments({ type: 'USER_DELETED', adminRead: false }),
       PaymentRequest.find({ status: 'PENDING' })
         .sort({ createdAt: -1 })
         .limit(5)
@@ -103,6 +143,23 @@ export const adminService = {
 
     const approvedPaymentsCount = approvedStats?.[0]?.count || 0;
     const totalApprovedRevenueInr = approvedStats?.[0]?.total || 0;
+    const byMonth = new Map(
+      (monthlyAgg || []).map((row) => [
+        row._id,
+        { incomeInr: row.incomeInr || 0, count: row.count || 0 },
+      ])
+    );
+    const monthlyIncomeHistory = recentMonths.map((item) => {
+      const hit = byMonth.get(item.month);
+      return {
+        month: item.month,
+        label: item.label,
+        incomeInr: hit?.incomeInr || 0,
+        count: hit?.count || 0,
+      };
+    });
+    const curStats = byMonth.get(currentMonthKey);
+    const prevStats = byMonth.get(prevMonthKey);
 
     return {
       stats: {
@@ -112,10 +169,17 @@ export const adminService = {
         pendingPayments,
         approvedPaymentsCount,
         totalApprovedRevenueInr,
+        currentMonthIncomeInr: curStats?.incomeInr || 0,
+        currentMonthApprovedCount: curStats?.count || 0,
+        previousMonthIncomeInr: prevStats?.incomeInr || 0,
+        currentMonthLabel: recentMonths[recentMonths.length - 1].label,
         openMessages,
         newSignupsCount: unreadSignups,
-        unreadAlerts: unreadPayments + unreadMessages + unreadSignups,
+        deletedUsersCount: unreadDeleted,
+        unreadAlerts:
+          unreadPayments + unreadMessages + unreadSignups + unreadDeleted,
       },
+      monthlyIncomeHistory,
       recentPendingPayments: recentPending.map(serializePaymentRequest),
       recentSupportMessages: recentSupport.map(serializeSupportMessage),
     };
@@ -187,7 +251,12 @@ export const adminService = {
 
     await purgeUserAccountData(
       user._id,
-      user.profileMediaId ? [user.profileMediaId] : []
+      user.profileMediaId ? [user.profileMediaId] : [],
+      {
+        fullName: user.fullName,
+        email: user.email,
+        actor: 'ADMIN',
+      }
     );
 
     return {
@@ -434,23 +503,28 @@ export const adminService = {
   },
 
   async getNotificationsFeed() {
-    const [payments, messages, newUsers] = await Promise.all([
+    const [payments, messages, newUsers, deletedEvents] = await Promise.all([
       PaymentRequest.find({})
         .sort({ createdAt: -1 })
-        .limit(60)
+        .limit(100)
         .populate('userId', 'fullName email proExpiresAt')
         .lean()
         .exec(),
       SupportMessage.find({})
         .sort({ createdAt: -1 })
-        .limit(60)
+        .limit(80)
         .populate('userId', 'fullName email')
         .lean()
         .exec(),
       User.find({ role: { $ne: 'ADMIN' } })
         .select('fullName email +passwordHash proExpiresAt createdAt adminSignupRead')
         .sort({ createdAt: -1 })
-        .limit(40)
+        .limit(60)
+        .lean()
+        .exec(),
+      AdminEvent.find({ type: 'USER_DELETED' })
+        .sort({ createdAt: -1 })
+        .limit(60)
         .lean()
         .exec(),
     ]);
@@ -465,6 +539,7 @@ export const adminService = {
         payment: s,
         support: null,
         newUser: null,
+        deletedUser: null,
       };
     });
 
@@ -478,6 +553,7 @@ export const adminService = {
         payment: null,
         support: s,
         newUser: null,
+        deletedUser: null,
       };
     });
 
@@ -491,16 +567,37 @@ export const adminService = {
         payment: null,
         support: null,
         newUser: formatted,
+        deletedUser: null,
       };
     });
 
-    const alerts = [...paymentAlerts, ...supportAlerts, ...signupAlerts].sort(
-      (a, b) => {
-        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return tb - ta;
-      }
-    );
+    const deletedAlerts = deletedEvents.map((ev) => ({
+      id: `del_${ev._id.toString()}`,
+      type: 'DELETED_USER',
+      createdAt: ev.createdAt ? new Date(ev.createdAt).toISOString() : null,
+      unread: !ev.adminRead,
+      payment: null,
+      support: null,
+      newUser: null,
+      deletedUser: {
+        id: ev.targetUserId,
+        fullName: ev.fullName || 'Deleted User',
+        email: ev.email || '',
+        actor: ev.actor || 'SELF',
+        deletedAt: ev.createdAt ? new Date(ev.createdAt).toISOString() : null,
+      },
+    }));
+
+    const alerts = [
+      ...paymentAlerts,
+      ...supportAlerts,
+      ...signupAlerts,
+      ...deletedAlerts,
+    ].sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta;
+    });
 
     const unreadCount = alerts.filter((a) => a.unread).length;
     return { unreadCount, alerts };
@@ -519,6 +616,10 @@ export const adminService = {
       User.updateMany(
         { adminSignupRead: false },
         { $set: { adminSignupRead: true } }
+      ),
+      AdminEvent.updateMany(
+        { adminRead: false },
+        { $set: { adminRead: true } }
       ),
     ]);
     return { ok: true };

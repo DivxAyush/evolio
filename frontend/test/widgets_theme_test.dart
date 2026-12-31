@@ -254,9 +254,10 @@ void main() {
       isPro: false,
     );
     final uri = cfg.buildUpiUri(userEmail: 'test@example.com');
-    expect(uri, contains('upi://pay?pa=trivon%40upi'));
-    expect(uri, contains('am=30'));
+    expect(uri, contains('upi://pay?pa=trivon@upi'));
+    expect(uri, contains('am=30.00'));
     expect(uri, contains('cu=INR'));
+    expect(uri, isNot(contains('%40')));
   });
 
   test('ProUnlockNotifier triggers welcome & red dots on activation and clears dots on tap',
@@ -804,5 +805,96 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Page 0 (/home)'), findsOneWidget);
+  });
+
+  test('PaymentConfigStatus.buildUpiUri preserves @ in pa, formats am=30.00, and keeps tn clean', () {
+    const config = PaymentConfigStatus(
+      upiVpa: 'BHARATPE250B0X9B7N89159@unitype',
+      payeeName: 'Trivon Technologies',
+      amountInr: 30,
+      durationDays: 30,
+      isPro: false,
+    );
+
+    final raw = config.buildUpiUri(userEmail: 'ayush@example.com');
+    final uri = Uri.parse(raw);
+    expect(raw, contains('pa=BHARATPE250B0X9B7N89159@unitype'));
+    expect(raw, isNot(contains('%40')));
+    expect(uri.queryParameters['am'], '30.00');
+    expect(uri.queryParameters['tn'], 'Evo Pass 30 Days');
+  });
+
+  test('ThemeNotifier persists Light mode across restarts via SharedPreferences', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final local = LocalPreferencesService(prefs);
+
+    expect(local.hasExplicitThemePreference(), isFalse);
+    expect(local.getThemeMode(), ThemeMode.dark);
+
+    final container = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(themeProvider.notifier).setThemeMode(ThemeMode.light);
+    expect(local.hasExplicitThemePreference(), isTrue);
+    expect(local.getThemeMode(), ThemeMode.light);
+
+    // Simulate cold restart with fresh container reading same SharedPreferences
+    final restarted = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(restarted.dispose);
+    expect(restarted.read(themeProvider), ThemeMode.light);
+  });
+
+  test('AdminStatsModel and AdminAlertItem parse monthly income & DELETED_USER alerts', () {
+    final dash = AdminDashboardModel.fromJson({
+      'stats': {
+        'totalUsers': 10,
+        'proUsers': 3,
+        'freeUsers': 7,
+        'pendingPayments': 1,
+        'approvedPaymentsCount': 3,
+        'totalApprovedRevenueInr': 90,
+        'currentMonthIncomeInr': 60,
+        'currentMonthApprovedCount': 2,
+        'previousMonthIncomeInr': 30,
+        'currentMonthLabel': 'Dec 2026',
+        'openMessages': 1,
+        'newSignupsCount': 2,
+        'deletedUsersCount': 1,
+        'unreadAlerts': 5,
+      },
+      'monthlyIncomeHistory': [
+        {'month': '2026-11', 'label': 'Nov 2026', 'incomeInr': 30, 'count': 1},
+        {'month': '2026-12', 'label': 'Dec 2026', 'incomeInr': 60, 'count': 2},
+      ],
+    });
+
+    expect(dash.stats.currentMonthIncomeInr, 60);
+    expect(dash.stats.previousMonthIncomeInr, 30);
+    expect(dash.stats.deletedUsersCount, 1);
+    expect(dash.monthlyIncomeHistory.length, 2);
+    expect(dash.monthlyIncomeHistory.last.label, 'Dec 2026');
+
+    final alert = AdminAlertItem.fromJson({
+      'id': 'del-1',
+      'type': 'DELETED_USER',
+      'unread': true,
+      'createdAt': '2026-12-31T08:00:00.000Z',
+      'deletedUser': {
+        'id': 'del-1',
+        'fullName': 'Rohan Verma',
+        'email': 'rohan@example.com',
+        'actor': 'SELF',
+        'deletedAt': '2026-12-31T08:00:00.000Z',
+      },
+    });
+
+    expect(alert.type, 'DELETED_USER');
+    expect(alert.deletedUser?.isSelfDeleted, isTrue);
+    expect(alert.deletedUser?.fullName, 'Rohan Verma');
   });
 }

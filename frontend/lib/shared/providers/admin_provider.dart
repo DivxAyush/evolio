@@ -62,10 +62,16 @@ class AdminDashboardNotifier extends AsyncNotifier<AdminDashboardModel> {
           pendingPayments: s.pendingPayments,
           approvedPaymentsCount: s.approvedPaymentsCount,
           totalApprovedRevenueInr: s.totalApprovedRevenueInr,
+          currentMonthIncomeInr: s.currentMonthIncomeInr,
+          currentMonthApprovedCount: s.currentMonthApprovedCount,
+          previousMonthIncomeInr: s.previousMonthIncomeInr,
+          currentMonthLabel: s.currentMonthLabel,
           openMessages: s.openMessages,
           newSignupsCount: s.newSignupsCount,
+          deletedUsersCount: s.deletedUsersCount,
           unreadAlerts: s.unreadAlerts,
         ),
+        monthlyIncomeHistory: current.monthlyIncomeHistory,
         recentPendingPayments: current.recentPendingPayments,
         recentSupportMessages: current.recentSupportMessages,
       ),
@@ -83,6 +89,17 @@ class AdminDashboardNotifier extends AsyncNotifier<AdminDashboardModel> {
     final isNowPro = updated.isApproved;
     final nextPro = (isNowPro && !userWasPro) ? s.proUsers + 1 : s.proUsers;
 
+    final nextHistory = [...current.monthlyIncomeHistory];
+    if (updated.isApproved && nextHistory.isNotEmpty) {
+      final last = nextHistory.last;
+      nextHistory[nextHistory.length - 1] = MonthlyIncomePoint(
+        month: last.month,
+        label: last.label,
+        incomeInr: last.incomeInr + updated.amountInr,
+        count: last.count + 1,
+      );
+    }
+
     state = AsyncValue.data(
       AdminDashboardModel(
         stats: AdminStatsModel(
@@ -97,10 +114,20 @@ class AdminDashboardNotifier extends AsyncNotifier<AdminDashboardModel> {
           totalApprovedRevenueInr: updated.isApproved
               ? s.totalApprovedRevenueInr + updated.amountInr
               : s.totalApprovedRevenueInr,
+          currentMonthIncomeInr: updated.isApproved
+              ? s.currentMonthIncomeInr + updated.amountInr
+              : s.currentMonthIncomeInr,
+          currentMonthApprovedCount: updated.isApproved
+              ? s.currentMonthApprovedCount + 1
+              : s.currentMonthApprovedCount,
+          previousMonthIncomeInr: s.previousMonthIncomeInr,
+          currentMonthLabel: s.currentMonthLabel,
           openMessages: s.openMessages,
           newSignupsCount: s.newSignupsCount,
+          deletedUsersCount: s.deletedUsersCount,
           unreadAlerts: math.max(0, s.unreadAlerts - 1),
         ),
+        monthlyIncomeHistory: nextHistory,
         recentPendingPayments: nextPendingList,
         recentSupportMessages: current.recentSupportMessages,
       ),
@@ -125,11 +152,17 @@ class AdminDashboardNotifier extends AsyncNotifier<AdminDashboardModel> {
           pendingPayments: s.pendingPayments,
           approvedPaymentsCount: s.approvedPaymentsCount,
           totalApprovedRevenueInr: s.totalApprovedRevenueInr,
+          currentMonthIncomeInr: s.currentMonthIncomeInr,
+          currentMonthApprovedCount: s.currentMonthApprovedCount,
+          previousMonthIncomeInr: s.previousMonthIncomeInr,
+          currentMonthLabel: s.currentMonthLabel,
           openMessages:
               updated.isResolved ? math.max(0, s.openMessages - 1) : s.openMessages,
           newSignupsCount: s.newSignupsCount,
+          deletedUsersCount: s.deletedUsersCount,
           unreadAlerts: s.unreadAlerts,
         ),
+        monthlyIncomeHistory: current.monthlyIncomeHistory,
         recentPendingPayments: current.recentPendingPayments,
         recentSupportMessages: nextMsgs,
       ),
@@ -150,10 +183,16 @@ class AdminDashboardNotifier extends AsyncNotifier<AdminDashboardModel> {
           pendingPayments: s.pendingPayments,
           approvedPaymentsCount: s.approvedPaymentsCount,
           totalApprovedRevenueInr: s.totalApprovedRevenueInr,
+          currentMonthIncomeInr: s.currentMonthIncomeInr,
+          currentMonthApprovedCount: s.currentMonthApprovedCount,
+          previousMonthIncomeInr: s.previousMonthIncomeInr,
+          currentMonthLabel: s.currentMonthLabel,
           openMessages: s.openMessages,
           newSignupsCount: s.newSignupsCount,
-          unreadAlerts: s.unreadAlerts,
+          deletedUsersCount: s.deletedUsersCount + 1,
+          unreadAlerts: s.unreadAlerts + 1,
         ),
+        monthlyIncomeHistory: current.monthlyIncomeHistory,
         recentPendingPayments: current.recentPendingPayments
             .where((p) => p.userId != userId)
             .toList(),
@@ -177,10 +216,16 @@ class AdminDashboardNotifier extends AsyncNotifier<AdminDashboardModel> {
           pendingPayments: s.pendingPayments,
           approvedPaymentsCount: s.approvedPaymentsCount,
           totalApprovedRevenueInr: s.totalApprovedRevenueInr,
+          currentMonthIncomeInr: s.currentMonthIncomeInr,
+          currentMonthApprovedCount: s.currentMonthApprovedCount,
+          previousMonthIncomeInr: s.previousMonthIncomeInr,
+          currentMonthLabel: s.currentMonthLabel,
           openMessages: s.openMessages,
           newSignupsCount: 0,
+          deletedUsersCount: 0,
           unreadAlerts: 0,
         ),
+        monthlyIncomeHistory: current.monthlyIncomeHistory,
         recentPendingPayments: current.recentPendingPayments,
         recentSupportMessages: current.recentSupportMessages,
       ),
@@ -375,6 +420,7 @@ class AdminNotificationsNotifier
           payment: updated,
           support: a.support,
           newUser: a.newUser,
+          deletedUser: a.deletedUser,
         );
       }
       return a;
@@ -400,6 +446,7 @@ class AdminNotificationsNotifier
           payment: a.payment,
           support: updated,
           newUser: a.newUser,
+          deletedUser: a.deletedUser,
         );
       }
       return a;
@@ -442,6 +489,7 @@ class AdminNotificationsNotifier
               payment: a.payment,
               support: a.support,
               newUser: a.newUser,
+              deletedUser: a.deletedUser,
             ),
           )
           .toList();

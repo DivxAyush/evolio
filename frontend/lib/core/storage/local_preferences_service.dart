@@ -21,6 +21,8 @@ class LocalPreferencesService {
   static const _proExpiryPopupPrefix = 'evolio_pro_expiry_popup_';
   static const _proExpiryNotifPrefix = 'evolio_pro_expiry_notif_';
 
+  bool hasExplicitThemePreference() => _prefs.containsKey(_themeKey);
+
   ThemeMode getThemeMode() {
     final value = _prefs.getString(_themeKey);
     return switch (value) {

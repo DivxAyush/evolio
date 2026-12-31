@@ -9,6 +9,7 @@ import { User } from '../src/models/User.js';
 import { adminService } from '../src/services/admin.service.js';
 import { mediaService } from '../src/services/media.service.js';
 import { Achievement } from '../src/models/Achievement.js';
+import { AdminEvent } from '../src/models/AdminEvent.js';
 import { AiUsage } from '../src/models/AiUsage.js';
 import { DailyStepLog } from '../src/models/DailyStepLog.js';
 import { DailyTask } from '../src/models/DailyTask.js';
@@ -415,5 +416,112 @@ describe('Pro Gating, UPI Payments, Support & Admin APIs', () => {
     );
     assert.equal(replied.status, 'RESOLVED');
     assert.equal(replied.adminReply, 'Done!');
+  });
+
+  it('adminService.getDashboard computes monthly income history and deleted-account badge', async () => {
+    const now = new Date();
+    const curMonth = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+    }).format(now);
+
+    let userCountIdx = 0;
+    mock.method(User, 'countDocuments', async () => [12, 4, 2][userCountIdx++] ?? 0);
+
+    let payCountIdx = 0;
+    mock.method(PaymentRequest, 'countDocuments', async () => [1, 2][payCountIdx++] ?? 0);
+
+    let aggIdx = 0;
+    mock.method(PaymentRequest, 'aggregate', async () => {
+      aggIdx += 1;
+      if (aggIdx === 1) return [{ _id: null, count: 5, total: 150 }];
+      return [{ _id: curMonth, incomeInr: 90, count: 3 }];
+    });
+
+    mock.method(SupportMessage, 'countDocuments', async () => 1);
+    mock.method(AdminEvent, 'countDocuments', async () => 2);
+    mock.method(PaymentRequest, 'find', () => ({
+      sort: () => ({
+        limit: () => ({
+          populate: () => ({ lean: () => ({ exec: async () => [] }) }),
+        }),
+      }),
+    }));
+    mock.method(SupportMessage, 'find', () => ({
+      sort: () => ({
+        limit: () => ({
+          populate: () => ({ lean: () => ({ exec: async () => [] }) }),
+        }),
+      }),
+    }));
+
+    const dash = await adminService.getDashboard();
+    assert.equal(dash.stats.currentMonthIncomeInr, 90);
+    assert.equal(dash.stats.currentMonthApprovedCount, 3);
+    assert.equal(dash.stats.totalApprovedRevenueInr, 150);
+    assert.equal(dash.stats.deletedUsersCount, 2);
+    assert.equal(dash.monthlyIncomeHistory.length, 6);
+    assert.equal(
+      dash.monthlyIncomeHistory[dash.monthlyIncomeHistory.length - 1].incomeInr,
+      90
+    );
+  });
+
+  it('adminService.getNotificationsFeed serializes DELETED_USER events alongside signups, payments & support', async () => {
+    const delId = new mongoose.Types.ObjectId();
+    mock.method(PaymentRequest, 'find', () => ({
+      sort: () => ({
+        limit: () => ({
+          populate: () => ({ lean: () => ({ exec: async () => [] }) }),
+        }),
+      }),
+    }));
+    mock.method(SupportMessage, 'find', () => ({
+      sort: () => ({
+        limit: () => ({
+          populate: () => ({ lean: () => ({ exec: async () => [] }) }),
+        }),
+      }),
+    }));
+    mock.method(User, 'find', () => ({
+      select: () => ({
+        sort: () => ({
+          limit: () => ({
+            lean: () => ({ exec: async () => [] }),
+          }),
+        }),
+      }),
+    }));
+    mock.method(AdminEvent, 'find', () => ({
+      sort: () => ({
+        limit: () => ({
+          lean: () => ({
+            exec: async () => [
+              {
+                _id: delId,
+                type: 'USER_DELETED',
+                fullName: 'Rohan',
+                email: 'rohan@example.com',
+                actor: 'SELF',
+                adminRead: false,
+                createdAt: new Date(),
+              },
+            ],
+          }),
+        }),
+      }),
+    }));
+    mock.method(PaymentRequest, 'countDocuments', async () => 0);
+    mock.method(SupportMessage, 'countDocuments', async () => 0);
+    mock.method(User, 'countDocuments', async () => 0);
+    mock.method(AdminEvent, 'countDocuments', async () => 1);
+
+    const feed = await adminService.getNotificationsFeed();
+    assert.equal(feed.unreadCount, 1);
+    assert.equal(feed.alerts.length, 1);
+    assert.equal(feed.alerts[0].type, 'DELETED_USER');
+    assert.equal(feed.alerts[0].deletedUser.email, 'rohan@example.com');
+    assert.equal(feed.alerts[0].deletedUser.actor, 'SELF');
   });
 });

@@ -665,9 +665,12 @@ class _UpiPaymentSheetState extends ConsumerState<_UpiPaymentSheet> {
                     child: Row(
                       children: [
                         Container(
-                          width: 44,
-                          height: 28,
-                          padding: const EdgeInsets.all(4),
+                          width: 50,
+                          height: 30,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(8),

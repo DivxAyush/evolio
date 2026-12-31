@@ -101,10 +101,14 @@ class PaymentConfigStatus {
   final PaymentRequestModel? latestRequest;
 
   String buildUpiUri({required String userEmail}) {
-    final note = Uri.encodeComponent('Evo Pass 1 Month ($userEmail)');
-    final pn = Uri.encodeComponent(payeeName);
-    final pa = Uri.encodeComponent(upiVpa);
-    return 'upi://pay?pa=$pa&pn=$pn&am=$amountInr&cu=INR&tn=$note';
+    // NPCI UPI Linking 1.6 requires literal '@' in pa (not %40), 2-decimal am,
+    // and clean alphanumeric/space tn without email '@' or brackets which cause
+    // PhonePe ("Something went wrong") and Paytm ("Invalid UPI ID") rejections.
+    final cleanPa = upiVpa.trim();
+    final pn = Uri.encodeComponent(payeeName.trim());
+    final am = amountInr.toStringAsFixed(2);
+    final tn = Uri.encodeComponent('Evo Pass $durationDays Days');
+    return 'upi://pay?pa=$cleanPa&pn=$pn&am=$am&cu=INR&tn=$tn';
   }
 
   factory PaymentConfigStatus.fromJson(Map<String, dynamic> json) {
@@ -172,6 +176,29 @@ class SupportMessageModel {
   }
 }
 
+class MonthlyIncomePoint {
+  const MonthlyIncomePoint({
+    required this.month,
+    required this.label,
+    this.incomeInr = 0,
+    this.count = 0,
+  });
+
+  final String month;
+  final String label;
+  final int incomeInr;
+  final int count;
+
+  factory MonthlyIncomePoint.fromJson(Map<String, dynamic> json) {
+    return MonthlyIncomePoint(
+      month: (json['month'] as String?) ?? '',
+      label: (json['label'] as String?) ?? '',
+      incomeInr: (json['incomeInr'] as num?)?.toInt() ?? 0,
+      count: (json['count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class AdminStatsModel {
   const AdminStatsModel({
     this.totalUsers = 0,
@@ -180,8 +207,13 @@ class AdminStatsModel {
     this.pendingPayments = 0,
     this.approvedPaymentsCount = 0,
     this.totalApprovedRevenueInr = 0,
+    this.currentMonthIncomeInr = 0,
+    this.currentMonthApprovedCount = 0,
+    this.previousMonthIncomeInr = 0,
+    this.currentMonthLabel = '',
     this.openMessages = 0,
     this.newSignupsCount = 0,
+    this.deletedUsersCount = 0,
     this.unreadAlerts = 0,
   });
 
@@ -191,8 +223,13 @@ class AdminStatsModel {
   final int pendingPayments;
   final int approvedPaymentsCount;
   final int totalApprovedRevenueInr;
+  final int currentMonthIncomeInr;
+  final int currentMonthApprovedCount;
+  final int previousMonthIncomeInr;
+  final String currentMonthLabel;
   final int openMessages;
   final int newSignupsCount;
+  final int deletedUsersCount;
   final int unreadAlerts;
 
   factory AdminStatsModel.fromJson(Map<String, dynamic> json) {
@@ -205,8 +242,16 @@ class AdminStatsModel {
           (json['approvedPaymentsCount'] as num?)?.toInt() ?? 0,
       totalApprovedRevenueInr:
           (json['totalApprovedRevenueInr'] as num?)?.toInt() ?? 0,
+      currentMonthIncomeInr:
+          (json['currentMonthIncomeInr'] as num?)?.toInt() ?? 0,
+      currentMonthApprovedCount:
+          (json['currentMonthApprovedCount'] as num?)?.toInt() ?? 0,
+      previousMonthIncomeInr:
+          (json['previousMonthIncomeInr'] as num?)?.toInt() ?? 0,
+      currentMonthLabel: (json['currentMonthLabel'] as String?) ?? '',
       openMessages: (json['openMessages'] as num?)?.toInt() ?? 0,
       newSignupsCount: (json['newSignupsCount'] as num?)?.toInt() ?? 0,
+      deletedUsersCount: (json['deletedUsersCount'] as num?)?.toInt() ?? 0,
       unreadAlerts: (json['unreadAlerts'] as num?)?.toInt() ?? 0,
     );
   }
@@ -215,22 +260,29 @@ class AdminStatsModel {
 class AdminDashboardModel {
   const AdminDashboardModel({
     required this.stats,
+    this.monthlyIncomeHistory = const [],
     required this.recentPendingPayments,
     required this.recentSupportMessages,
   });
 
   final AdminStatsModel stats;
+  final List<MonthlyIncomePoint> monthlyIncomeHistory;
   final List<PaymentRequestModel> recentPendingPayments;
   final List<SupportMessageModel> recentSupportMessages;
 
   factory AdminDashboardModel.fromJson(Map<String, dynamic> json) {
     final statsRaw = json['stats'];
+    final historyRaw = (json['monthlyIncomeHistory'] as List?) ?? [];
     final paysRaw = (json['recentPendingPayments'] as List?) ?? [];
     final msgsRaw = (json['recentSupportMessages'] as List?) ?? [];
     return AdminDashboardModel(
       stats: statsRaw is Map<String, dynamic>
           ? AdminStatsModel.fromJson(statsRaw)
           : const AdminStatsModel(),
+      monthlyIncomeHistory: historyRaw
+          .whereType<Map<String, dynamic>>()
+          .map(MonthlyIncomePoint.fromJson)
+          .toList(),
       recentPendingPayments: paysRaw
           .whereType<Map<String, dynamic>>()
           .map(PaymentRequestModel.fromJson)
@@ -277,6 +329,35 @@ class AdminUserModel {
   }
 }
 
+class AdminDeletedUserModel {
+  const AdminDeletedUserModel({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    this.actor = 'SELF',
+    this.deletedAt,
+  });
+
+  final String id;
+  final String fullName;
+  final String email;
+  final String actor; // SELF | ADMIN
+  final DateTime? deletedAt;
+
+  bool get isSelfDeleted => actor.toUpperCase() == 'SELF';
+
+  factory AdminDeletedUserModel.fromJson(Map<String, dynamic> json) {
+    final rawDeleted = json['deletedAt'] as String?;
+    return AdminDeletedUserModel(
+      id: (json['id'] as String?) ?? '',
+      fullName: (json['fullName'] as String?) ?? 'Deleted User',
+      email: (json['email'] as String?) ?? '',
+      actor: (json['actor'] as String?) ?? 'SELF',
+      deletedAt: rawDeleted != null ? DateTime.tryParse(rawDeleted) : null,
+    );
+  }
+}
+
 class AdminAlertItem {
   const AdminAlertItem({
     required this.id,
@@ -286,21 +367,24 @@ class AdminAlertItem {
     this.payment,
     this.support,
     this.newUser,
+    this.deletedUser,
   });
 
   final String id;
-  final String type; // PAYMENT_REQUEST | SUPPORT_MESSAGE | NEW_USER
+  final String type; // PAYMENT_REQUEST | SUPPORT_MESSAGE | NEW_USER | DELETED_USER
   final bool unread;
   final DateTime? createdAt;
   final PaymentRequestModel? payment;
   final SupportMessageModel? support;
   final AdminUserModel? newUser;
+  final AdminDeletedUserModel? deletedUser;
 
   factory AdminAlertItem.fromJson(Map<String, dynamic> json) {
     final rawCreated = json['createdAt'] as String?;
     final rawPayment = json['payment'];
     final rawSupport = json['support'];
     final rawNewUser = json['newUser'];
+    final rawDeleted = json['deletedUser'];
     return AdminAlertItem(
       id: (json['id'] as String?) ?? '',
       type: (json['type'] as String?) ?? 'PAYMENT_REQUEST',
@@ -314,6 +398,9 @@ class AdminAlertItem {
           : null,
       newUser: rawNewUser is Map<String, dynamic>
           ? AdminUserModel.fromJson(rawNewUser)
+          : null,
+      deletedUser: rawDeleted is Map<String, dynamic>
+          ? AdminDeletedUserModel.fromJson(rawDeleted)
           : null,
     );
   }

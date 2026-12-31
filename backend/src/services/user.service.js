@@ -1,4 +1,6 @@
+import mongoose from 'mongoose';
 import { Achievement } from '../models/Achievement.js';
+import { AdminEvent } from '../models/AdminEvent.js';
 import { AiUsage } from '../models/AiUsage.js';
 import { DailyStepLog } from '../models/DailyStepLog.js';
 import { DailyTask } from '../models/DailyTask.js';
@@ -17,7 +19,11 @@ import { serializeUser, ensureUserCode, verifyUserPassword } from './auth.servic
 import { encryptPassword } from '../utils/password-crypto.js';
 import { mediaService } from './media.service.js';
 
-export async function purgeUserAccountData(userId, extraMediaIds = []) {
+export async function purgeUserAccountData(
+  userId,
+  extraMediaIds = [],
+  auditMeta = null
+) {
   await mediaService.deleteAllUserMedia(userId, extraMediaIds);
   await Promise.all([
     Achievement.deleteMany({ userId }),
@@ -39,6 +45,18 @@ export async function purgeUserAccountData(userId, extraMediaIds = []) {
     refreshTokenRepository.deleteAllForUser(userId),
   ]);
   await userRepository.deleteById(userId);
+  if (auditMeta && mongoose.connection.readyState === 1) {
+    try {
+      await AdminEvent.create({
+        type: 'USER_DELETED',
+        targetUserId: userId.toString(),
+        fullName: auditMeta.fullName || 'Deleted User',
+        email: auditMeta.email || '',
+        actor: auditMeta.actor === 'ADMIN' ? 'ADMIN' : 'SELF',
+        adminRead: false,
+      });
+    } catch (_) {}
+  }
 }
 
 export const userService = {
@@ -146,7 +164,12 @@ export const userService = {
 
     await purgeUserAccountData(
       userId,
-      user.profileMediaId ? [user.profileMediaId] : []
+      user.profileMediaId ? [user.profileMediaId] : [],
+      {
+        fullName: user.fullName,
+        email: user.email,
+        actor: 'SELF',
+      }
     );
   },
 };

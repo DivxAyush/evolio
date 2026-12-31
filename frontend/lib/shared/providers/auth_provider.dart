@@ -82,7 +82,7 @@ class AuthNotifier extends Notifier<AuthState> {
     if (cachedJson != null) {
       try {
         final cachedUser = UserModel.fromJson(cachedJson);
-        _syncThemeFromUser(cachedUser);
+        _syncThemeFromUser(cachedUser, onlyIfUnset: true);
         _syncPlatformStateForUser(cachedUser);
         state = state.copyWith(
           status: AuthStatus.authenticated,
@@ -99,7 +99,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final userJson = data['user'] as Map<String, dynamic>;
       await prefs.cacheUserProfile(userJson);
       final user = UserModel.fromJson(userJson);
-      _syncThemeFromUser(user);
+      _syncThemeFromUser(user, onlyIfUnset: true);
       _syncPlatformStateForUser(user);
       state = state.copyWith(
         status: AuthStatus.authenticated,
@@ -130,7 +130,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final userJson = data['user'] as Map<String, dynamic>;
       await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
       final freshUser = UserModel.fromJson(userJson);
-      _syncThemeFromUser(freshUser);
+      _syncThemeFromUser(freshUser, onlyIfUnset: true);
       _syncPlatformStateForUser(freshUser);
       state = state.copyWith(user: freshUser);
     } on UnauthorizedAppException {
@@ -238,7 +238,11 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  void _syncThemeFromUser(UserModel user) {
+  void _syncThemeFromUser(UserModel user, {bool onlyIfUnset = false}) {
+    final localPrefs = ref.read(localPreferencesServiceProvider);
+    if (onlyIfUnset && localPrefs.hasExplicitThemePreference()) {
+      return;
+    }
     final code = user.preferences.themePreference;
     final mode = switch (code) {
       'LIGHT' => ThemeMode.light,
@@ -336,6 +340,7 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> updatePreferences(Map<String, dynamic> patch) async {
     final prevUser = state.user;
+    final prefsService = ref.read(localPreferencesServiceProvider);
     if (prevUser != null) {
       final p = prevUser.preferences;
       final optimisticPrefs = p.copyWith(
@@ -351,6 +356,17 @@ class AuthNotifier extends Notifier<AuthState> {
       state = state.copyWith(
         user: prevUser.copyWith(preferences: optimisticPrefs),
       );
+      final cached = prefsService.getCachedUserProfile();
+      if (cached != null) {
+        final rawPrefs = (cached['preferences'] is Map<String, dynamic>)
+            ? Map<String, dynamic>.from(
+                cached['preferences'] as Map<String, dynamic>,
+              )
+            : <String, dynamic>{};
+        rawPrefs.addAll(patch);
+        cached['preferences'] = rawPrefs;
+        unawaited(prefsService.cacheUserProfile(cached));
+      }
     }
 
     try {
