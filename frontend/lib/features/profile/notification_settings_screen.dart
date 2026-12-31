@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -28,7 +29,6 @@ class _NotificationSettingsScreenState
     extends ConsumerState<NotificationSettingsScreen> {
   bool _osPermissionGranted = true;
   bool _exactAlarmsAllowed = true;
-  bool _saving = false;
 
   @override
   void initState() {
@@ -68,40 +68,17 @@ class _NotificationSettingsScreenState
   }
 
   Future<void> _updatePref(Map<String, dynamic> patch) async {
-    if (_saving) return;
-    setState(() => _saving = true);
+    unawaited(HapticFeedback.selectionClick());
     try {
       if (patch['notificationsEnabled'] == true && !_osPermissionGranted) {
-        await _requestPermission();
+        unawaited(_requestPermission());
       }
       await ref.read(authProvider.notifier).updatePreferences(patch);
       unawaited(ref.read(todayTasksProvider.notifier).resyncRemindersAndWidget());
     } on AppException catch (e) {
       if (!mounted) return;
       EvolioToast.error(context, e.message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _sendTestNotification() async {
-    final svc = ref.read(localNotificationServiceProvider);
-    if (!_osPermissionGranted) {
-      await _requestPermission();
-      if (!_osPermissionGranted) {
-        if (!mounted) return;
-        EvolioToast.error(context, 'Allow notifications first');
-        return;
-      }
-    }
-    final prefs = ref.read(preferencesProvider);
-    await svc.showInstantTestNotification(
-      privateMode: prefs.notificationPrivacy,
-      playSound: prefs.soundEnabled,
-      enableVibration: prefs.vibrationEnabled,
-    );
-    if (!mounted) return;
-    EvolioToast.show(context, 'Test notification sent');
+    } catch (_) {}
   }
 
   @override
@@ -262,19 +239,6 @@ class _NotificationSettingsScreenState
                         value: prefs.vibrationEnabled,
                         enabled: prefs.notificationsEnabled,
                         onChanged: (v) => _updatePref({'vibrationEnabled': v}),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-
-                  SettingsGroupCard(
-                    children: [
-                      SettingsRow(
-                        icon: LucideIcons.bell,
-                        title: 'Send Test Notification',
-                        subtitle:
-                            'Verify sound, lock-screen style & tap routing',
-                        onTap: _sendTestNotification,
                       ),
                     ],
                   ),

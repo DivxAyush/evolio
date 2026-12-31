@@ -559,6 +559,74 @@ class PrivacyPolicySheet extends StatelessWidget {
   }
 }
 
+class TermsOfServiceSheet extends StatelessWidget {
+  const TermsOfServiceSheet({super.key});
+
+  static Future<void> show(BuildContext context) {
+    return AppBottomSheet.show(
+      context: context,
+      builder: (_) => const TermsOfServiceSheet(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.evolioColors;
+    return AppBottomSheet(
+      title: 'Terms & Conditions',
+      maxHeightFactor: 0.78,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Evolio Terms of Service · Effective December 2026',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.secondaryText,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'By using Evolio (developed by Trivon), you agree to the following terms governing your account, wellness tracking, and optional Evo Pass access.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 14),
+          const _PolicySection(
+            title: '1. Wellness & Informational Purpose Only',
+            body:
+                '• Evolio provides habit checklists, calorie/protein estimates, AI meal scanning, step tracking, and GPS run telemetry strictly for personal wellness and fitness tracking.\n'
+                '• It does not provide medical advice, diagnosis, or treatment. Always consult a qualified healthcare professional before making significant dietary or exercise changes.',
+          ),
+          const _PolicySection(
+            title: '2. Your Account & Conduct',
+            body:
+                '• You are responsible for maintaining the confidentiality of your account credentials and for all activity under your account.\n'
+                '• Do not abuse APIs, automate bulk requests, upload unlawful imagery, or interfere with group leaderboards.',
+          ),
+          const _PolicySection(
+            title: '3. AI Food Analysis & Accuracy',
+            body:
+                '• Nutrition estimates returned by EvoBite AI are approximations based on visual food recognition and portion heuristics.\n'
+                '• Review and adjust macro values anytime before logging meals.',
+          ),
+          const _PolicySection(
+            title: '4. Evo Pass & Payments',
+            body:
+                '• Optional Evo Pass upgrades unlock expanded daily scan quotas, personalized nutrition targets, and Pro features for the selected duration.\n'
+                '• Submitted UPI transaction references are verified before activation; support requests can be raised anytime via Contact Us.',
+          ),
+          const _PolicySection(
+            title: '5. Account Termination & Updates',
+            body:
+                '• You may delete your account at any time from Settings → Delete Account.\n'
+                '• We may update these terms periodically to reflect new features or legal requirements.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PolicySection extends StatelessWidget {
   const _PolicySection({required this.title, required this.body});
 

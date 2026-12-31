@@ -163,6 +163,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     }
     _navigating = true;
 
+    unawaited(HapticFeedback.lightImpact());
     if (!_reduceMotion) {
       try {
         await _exitController.forward();

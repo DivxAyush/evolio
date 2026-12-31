@@ -487,6 +487,11 @@ class ProfileScreen extends ConsumerWidget {
                   title: 'Privacy Policy',
                   onTap: () => PrivacyPolicySheet.show(context),
                 ),
+                SettingsRow(
+                  icon: LucideIcons.fileText,
+                  title: 'Terms & Conditions',
+                  onTap: () => TermsOfServiceSheet.show(context),
+                ),
               ],
             ),
             const SizedBox(height: 20),

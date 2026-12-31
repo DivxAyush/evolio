@@ -335,14 +335,39 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> updatePreferences(Map<String, dynamic> patch) async {
-    final data = await ref.read(dioClientProvider).patch(
-      '/users/me/preferences',
-      data: patch,
-    );
-    final userJson = data['user'] as Map<String, dynamic>;
-    await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
-    final user = UserModel.fromJson(userJson);
-    state = state.copyWith(user: user);
+    final prevUser = state.user;
+    if (prevUser != null) {
+      final p = prevUser.preferences;
+      final optimisticPrefs = p.copyWith(
+        themePreference: patch['themePreference'] as String?,
+        notificationsEnabled: patch['notificationsEnabled'] as bool?,
+        taskRemindersEnabled: patch['taskRemindersEnabled'] as bool?,
+        dailyReminderEnabled: patch['dailyReminderEnabled'] as bool?,
+        dailyReminderTime: patch['dailyReminderTime'] as String?,
+        notificationPrivacy: patch['notificationPrivacy'] as bool?,
+        soundEnabled: patch['soundEnabled'] as bool?,
+        vibrationEnabled: patch['vibrationEnabled'] as bool?,
+      );
+      state = state.copyWith(
+        user: prevUser.copyWith(preferences: optimisticPrefs),
+      );
+    }
+
+    try {
+      final data = await ref.read(dioClientProvider).patch(
+        '/users/me/preferences',
+        data: patch,
+      );
+      final userJson = data['user'] as Map<String, dynamic>;
+      await ref.read(localPreferencesServiceProvider).cacheUserProfile(userJson);
+      final user = UserModel.fromJson(userJson);
+      state = state.copyWith(user: user);
+    } catch (_) {
+      if (prevUser != null) {
+        state = state.copyWith(user: prevUser);
+      }
+      rethrow;
+    }
   }
 
   Future<void> changePassword({

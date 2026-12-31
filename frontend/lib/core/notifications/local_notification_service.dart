@@ -22,18 +22,25 @@ class LocalNotificationService {
   Future<void> _reconcileChain = Future.value();
   _ProExpiryScheduleConfig? _proExpiryConfig;
 
-  static const String _taskChannelId = 'evolio_task_reminders_v2';
+  static const String _taskChannelId = 'evolio_task_reminders_v3';
   static const String _taskChannelName = 'Task Reminders';
   static const String _taskChannelDesc =
       'Scheduled reminders for your daily food and habit tasks.';
-  static const String _dailyChannelId = 'evolio_daily_summary_v2';
+  static const String _dailyChannelId = 'evolio_daily_summary_v3';
   static const String _dailyChannelName = 'Daily Completion Reminder';
   static const String _dailyChannelDesc =
       'Compact check-in reminder when today still has incomplete tasks.';
-  static const String _membershipChannelId = 'evolio_membership_v1';
+  static const String _membershipChannelId = 'evolio_membership_v2';
   static const String _membershipChannelName = 'Evo Pass Reminders';
   static const String _membershipChannelDesc =
       'Daily renewal alerts during the final 3 days of your Evo Pass.';
+
+  String _variantChannelId(
+    String base, {
+    required bool playSound,
+    required bool enableVibration,
+  }) =>
+      '${base}_s${playSound ? 1 : 0}_v${enableVibration ? 1 : 0}';
 
   static const int _rollingWindowDays = 14;
   static const int _maxScheduledAlarms = 180;
@@ -102,42 +109,42 @@ class LocalNotificationService {
     if (!kIsWeb && Platform.isAndroid) {
       final androidImpl = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
-      await androidImpl?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _taskChannelId,
-          _taskChannelName,
-          description: _taskChannelDesc,
-          importance: Importance.max,
-          playSound: true,
-          enableVibration: true,
-          enableLights: true,
-          ledColor: _accentColor,
-        ),
-      );
-      await androidImpl?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _dailyChannelId,
-          _dailyChannelName,
-          description: _dailyChannelDesc,
-          importance: Importance.high,
-          playSound: true,
-          enableVibration: true,
-          enableLights: true,
-          ledColor: _accentColor,
-        ),
-      );
-      await androidImpl?.createNotificationChannel(
-        const AndroidNotificationChannel(
+      // Android 8+ locks sound & vibration on each NotificationChannel at creation
+      // time, so register dedicated channels for each (sound, vibration) toggle.
+      final channelSpecs = [
+        (_taskChannelId, _taskChannelName, _taskChannelDesc, Importance.max),
+        (_dailyChannelId, _dailyChannelName, _dailyChannelDesc, Importance.high),
+        (
           _membershipChannelId,
           _membershipChannelName,
-          description: _membershipChannelDesc,
-          importance: Importance.high,
-          playSound: true,
-          enableVibration: true,
-          enableLights: true,
-          ledColor: _accentColor,
+          _membershipChannelDesc,
+          Importance.high,
         ),
-      );
+      ];
+      for (final (baseId, name, desc, highImportance) in channelSpecs) {
+        for (final playSound in const [true, false]) {
+          for (final enableVibration in const [true, false]) {
+            await androidImpl?.createNotificationChannel(
+              AndroidNotificationChannel(
+                _variantChannelId(
+                  baseId,
+                  playSound: playSound,
+                  enableVibration: enableVibration,
+                ),
+                name,
+                description: desc,
+                importance: (!playSound && !enableVibration)
+                    ? Importance.defaultImportance
+                    : highImportance,
+                playSound: playSound,
+                enableVibration: enableVibration,
+                enableLights: true,
+                ledColor: _accentColor,
+              ),
+            );
+          }
+        }
+      }
     }
 
     _initialized = true;
@@ -186,10 +193,10 @@ class LocalNotificationService {
   }) async {
     await initialize();
     final title = privateMode
-        ? 'New EvoPace Invite'
+        ? 'Evolio'
         : '$inviterName invited you';
     final body = privateMode
-        ? 'Tap to view your pending group invitation.'
+        ? 'You have a new update.'
         : 'Join "$groupName" on EvoPace and accept to start competing.';
     await _plugin.show(
       stableNotificationId('group_invite:$inviteId'),
@@ -306,14 +313,19 @@ class LocalNotificationService {
     required bool playSound,
     required bool enableVibration,
   }) {
+    final silentMode = !playSound && !enableVibration;
     return AndroidNotificationDetails(
-      _taskChannelId,
+      _variantChannelId(
+        _taskChannelId,
+        playSound: playSound,
+        enableVibration: enableVibration,
+      ),
       _taskChannelName,
       channelDescription: _taskChannelDesc,
-      importance: Importance.max,
-      priority: Priority.high,
+      importance: silentMode ? Importance.defaultImportance : Importance.max,
+      priority: silentMode ? Priority.defaultPriority : Priority.high,
       color: _accentColor,
-      subText: 'Task Reminder',
+      subText: privateMode ? 'Private Reminder' : 'Task Reminder',
       category: AndroidNotificationCategory.reminder,
       visibility: privateMode
           ? NotificationVisibility.private
@@ -321,6 +333,7 @@ class LocalNotificationService {
       styleInformation: const DefaultStyleInformation(true, true),
       playSound: playSound,
       enableVibration: enableVibration,
+      silent: silentMode,
       autoCancel: true,
     );
   }
@@ -330,14 +343,19 @@ class LocalNotificationService {
     required bool playSound,
     required bool enableVibration,
   }) {
+    final silentMode = !playSound && !enableVibration;
     return AndroidNotificationDetails(
-      _dailyChannelId,
+      _variantChannelId(
+        _dailyChannelId,
+        playSound: playSound,
+        enableVibration: enableVibration,
+      ),
       _dailyChannelName,
       channelDescription: _dailyChannelDesc,
-      importance: Importance.high,
-      priority: Priority.high,
+      importance: silentMode ? Importance.defaultImportance : Importance.high,
+      priority: silentMode ? Priority.defaultPriority : Priority.high,
       color: _accentColor,
-      subText: 'Daily Check-in',
+      subText: privateMode ? 'Private Check-in' : 'Daily Check-in',
       category: AndroidNotificationCategory.reminder,
       visibility: privateMode
           ? NotificationVisibility.private
@@ -345,6 +363,7 @@ class LocalNotificationService {
       styleInformation: const DefaultStyleInformation(true, true),
       playSound: playSound,
       enableVibration: enableVibration,
+      silent: silentMode,
       autoCancel: true,
     );
   }
@@ -740,15 +759,20 @@ class LocalNotificationService {
         DateTime(expiryLocal.year, expiryLocal.month, expiryLocal.day);
     var showedImmediate = false;
 
+    final silentMode = !config.playSound && !config.enableVibration;
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
-        _membershipChannelId,
+        _variantChannelId(
+          _membershipChannelId,
+          playSound: config.playSound,
+          enableVibration: config.enableVibration,
+        ),
         _membershipChannelName,
         channelDescription: _membershipChannelDesc,
-        importance: Importance.high,
-        priority: Priority.high,
+        importance: silentMode ? Importance.defaultImportance : Importance.high,
+        priority: silentMode ? Priority.defaultPriority : Priority.high,
         color: _accentColor,
-        subText: 'Evo Pass',
+        subText: config.privateMode ? 'Private Reminder' : 'Evo Pass',
         category: AndroidNotificationCategory.reminder,
         visibility: config.privateMode
             ? NotificationVisibility.private
@@ -756,6 +780,7 @@ class LocalNotificationService {
         styleInformation: const DefaultStyleInformation(true, true),
         playSound: config.playSound,
         enableVibration: config.enableVibration,
+        silent: silentMode,
         autoCancel: true,
       ),
       iOS: DarwinNotificationDetails(
