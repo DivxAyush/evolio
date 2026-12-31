@@ -323,6 +323,7 @@ export const foodAnalysisService = {
         isPro: Boolean(isPro),
         usedToday: userReservation.requestCount,
         remainingToday: Math.max(0, dailyLimit - userReservation.requestCount),
+        quotaDate,
       },
     };
   },

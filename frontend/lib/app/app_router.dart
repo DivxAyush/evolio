@@ -8,6 +8,7 @@ import '../features/admin/admin_user_detail_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
 import '../evobite_ai/evobite_preview_screen.dart';
+import '../evobite_ai/evobite_provider.dart';
 import '../evobite_ai/evobite_result_screen.dart';
 import '../evobite_ai/evobite_scan_screen.dart';
 import '../evopace/evopace_calendar_screen.dart';
@@ -268,7 +269,10 @@ class _SwipeableMainShellState extends ConsumerState<_SwipeableMainShell> {
     super.initState();
     _pageIndex = _routeToPageIndex(widget.location);
     _pageController = PageController(initialPage: _pageIndex);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeStartTour());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(aiQuotaProvider);
+      _maybeStartTour();
+    });
   }
 
   Future<void> _animateToPage(int targetPage, {bool syncRoute = true}) async {

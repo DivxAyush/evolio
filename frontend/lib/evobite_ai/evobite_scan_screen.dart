@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -28,18 +29,50 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   List<CameraDescription> _cameras = [];
   int _cameraIndex = 0;
   FlashMode _flashMode = FlashMode.off;
-  bool _initializing = true;
+  bool _initializing = false;
+  bool _cameraBootRequested = false;
   bool _permissionDenied = false;
   bool _capturing = false;
   String? _error;
 
   final ImagePicker _picker = ImagePicker();
 
+  bool _canUseScanner() {
+    final isPro = ref.read(userProvider)?.isProActive ?? false;
+    final q = ref.read(aiQuotaProvider).valueOrNull;
+    return isPro || (q != null && q.remainingToday > 0);
+  }
+
+  void _ensureCameraStarted() {
+    if (!mounted ||
+        _initializing ||
+        _cameraBootRequested ||
+        (_controller != null && _controller!.value.isInitialized)) {
+      return;
+    }
+    if (!_canUseScanner()) return;
+    _cameraBootRequested = true;
+    unawaited(_initCamera().whenComplete(() {
+      _cameraBootRequested = false;
+    }));
+  }
+
+  void _releaseCamera() {
+    final controller = _controller;
+    if (controller == null) return;
+    _controller = null;
+    unawaited(controller.dispose());
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _initCamera();
+    Future.microtask(() => ref.read(aiQuotaProvider.notifier).silentRefresh());
+    if (_canUseScanner()) {
+      _ensureCameraStarted();
+    }
   }
 
   @override
@@ -65,8 +98,8 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     } else if (state == AppLifecycleState.resumed) {
       if (!mounted) return;
       final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
-      if (isCurrentRoute && _controller == null && !_initializing) {
-        _initCamera();
+      if (isCurrentRoute && _controller == null && !_initializing && _canUseScanner()) {
+        _ensureCameraStarted();
       }
     }
   }
@@ -160,6 +193,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   }
 
   Future<void> _capturePhoto() async {
+    if (!_canUseScanner()) return;
     final controller = _controller;
     if (_capturing || controller == null || !controller.value.isInitialized) {
       return;
@@ -179,6 +213,7 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
   }
 
   Future<void> _pickFromGallery() async {
+    if (!_canUseScanner()) return;
     try {
       final picked = await _picker.pickImage(
         source: ImageSource.gallery,
@@ -198,10 +233,55 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
     final colors = context.evolioColors;
     final isProActive = ref.watch(userProvider)?.isProActive ?? false;
     final quotaAsync = ref.watch(aiQuotaProvider);
+
+    if (quotaAsync.isLoading && !quotaAsync.hasValue) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              AppHeader(
+                title: 'EvoBite AI',
+                onBack: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/home');
+                  }
+                },
+              ),
+              Expanded(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(
+                        color: EvolioColors.limeGreen,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Checking today\'s scan quota...',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: colors.secondaryText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final quota =
         quotaAsync.valueOrNull ?? AiQuotaStatus.fallback(isProActive);
 
     if (!isProActive && quota.remainingToday <= 0) {
+      if (_controller != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _releaseCamera());
+      }
       return EvoBiteLimitPaywall(
         usedScans: quota.usedToday,
         freeDailyLimit: quota.freeDailyLimit,
@@ -215,6 +295,14 @@ class _FoodScanScreenState extends ConsumerState<FoodScanScreen>
         },
         onUnlock: () => context.push('/premium'),
       );
+    }
+
+    if (_controller == null &&
+        !_initializing &&
+        !_cameraBootRequested &&
+        _error == null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _ensureCameraStarted());
     }
 
     return Scaffold(

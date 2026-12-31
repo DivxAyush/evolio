@@ -928,4 +928,88 @@ void main() {
     expect(alert.deletedUser?.isSelfDeleted, isTrue);
     expect(alert.deletedUser?.fullName, 'Rohan Verma');
   });
+
+  test('AiQuotaNotifier updates immediately on applyQuota and persists today quota across restarts', () async {
+    final now = DateTime.now();
+    final todayIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final local = LocalPreferencesService(prefs);
+
+    // Pre-seed today's cached quota (1 used, 1 left) before simulating cold restart
+    await local.cacheScopedJson('u-quota-1', 'ai_quota', {
+      'dailyLimit': 2,
+      'freeDailyLimit': 2,
+      'proDailyLimit': 20,
+      'usedToday': 1,
+      'remainingToday': 1,
+      'isPro': false,
+      'quotaDate': todayIso,
+    });
+
+    const freeUser = UserModel(
+      id: 'u-quota-1',
+      fullName: 'Ayush',
+      email: 'ayush@example.com',
+      timezone: 'Asia/Kolkata',
+      isPro: false,
+      role: 'USER',
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authProvider.overrideWith(
+          () => _TestAuthNotifier(
+            const AuthState(
+              status: AuthStatus.authenticated,
+              user: freeUser,
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final restored = await container.read(aiQuotaProvider.future);
+    expect(restored.usedToday, 1);
+    expect(restored.remainingToday, 1);
+
+    // Simulate 2nd scan response updating quota synchronously without refetching
+    await container.read(aiQuotaProvider.notifier).applyQuota(
+          AiQuotaStatus(
+            dailyLimit: 2,
+            freeDailyLimit: 2,
+            proDailyLimit: 20,
+            usedToday: 2,
+            remainingToday: 0,
+            isPro: false,
+            quotaDate: todayIso,
+          ),
+        );
+    final updated = container.read(aiQuotaProvider).valueOrNull;
+    expect(updated?.usedToday, 2);
+    expect(updated?.remainingToday, 0);
+
+    // Fresh container (app restart) immediately sees remainingToday == 0 from SharedPreferences
+    final restarted = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authProvider.overrideWith(
+          () => _TestAuthNotifier(
+            const AuthState(
+              status: AuthStatus.authenticated,
+              user: freeUser,
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(restarted.dispose);
+    final coldLoaded = await restarted.read(aiQuotaProvider.future);
+    expect(coldLoaded.usedToday, 2);
+    expect(coldLoaded.remainingToday, 0);
+  });
 }
